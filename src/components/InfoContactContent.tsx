@@ -2,13 +2,15 @@
 
 import { ContactEmailCopy } from "@/components/ContactEmailCopy";
 import { ContactInstagramLink } from "@/components/ContactInstagramLink";
+import { ContactTextLink } from "@/components/ContactTextLink";
 import { InfoLineReveal } from "@/components/InfoLineReveal";
 import { InfoStagger } from "@/components/InfoStagger";
 import { useLocale } from "@/components/LocaleProvider";
+import { profile } from "@/lib/site";
 
-const INSTAGRAM_HREF = "https://www.instagram.com/skmng.co/";
+const INSTAGRAM_HREF = profile.instagram;
 const INSTAGRAM_HANDLE = "SKMNG.CO";
-const CONTACT_EMAIL = "info@skmng.co";
+const CONTACT_EMAIL = profile.email;
 
 /** Matches last bio paragraph stagger: (n - 1) * 0.14 + 0.06 */
 const INFO_FOOTER_ANIM_DELAY_S = 0.34;
@@ -66,6 +68,14 @@ export function InfoContactContent() {
                   </span>
                   <div className="flex min-w-0 justify-start text-left md:justify-end md:text-right">
                     <ContactInstagramLink href={INSTAGRAM_HREF} handle={INSTAGRAM_HANDLE} />
+                  </div>
+                  <span className="justify-self-start text-foreground md:justify-self-end">
+                    {messages.info.bookLabel}
+                  </span>
+                  <div className="flex min-w-0 justify-start text-left md:justify-end md:text-right">
+                    <ContactTextLink href={profile.book} label={messages.a11y.openBook}>
+                      {messages.info.bookTitle}
+                    </ContactTextLink>
                   </div>
                 </div>
               </InfoStagger>

@@ -49,6 +49,8 @@ export const profile = {
   instagram: "https://www.instagram.com/skmng.co/",
   instagramHandle: "skmng.co",
   cosmos: "https://www.cosmos.so/skmng.co",
+  bookTitle: "A Journey of Solitude",
+  book: "https://www.blurb.co.uk/b/12674695-a-journey-of-solitude",
 } as const;
 
 /** External profiles for schema.org `sameAs`. */

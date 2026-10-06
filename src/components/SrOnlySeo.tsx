@@ -33,6 +33,8 @@ export function SrSiteNav() {
         <a href={profile.instagram} rel="me">
           @{profile.instagramHandle}
         </a>
+        . Photobook:{" "}
+        <a href={profile.book}>{profile.bookTitle}</a>
         .
       </p>
     </nav>
