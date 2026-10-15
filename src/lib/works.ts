@@ -25,10 +25,10 @@ export type WorkCategoryGroup = {
   projects: WorkProject[];
 };
 
-const PORTRAIT_PROJECT_SLUGS = new Set(["JESSIM", "TALLA"]);
+const PORTRAIT_PROJECT_SLUGS = new Set(["JESSIM", "TALLA", "TAMARA"]);
 
 /** Portrait category order (directory list). */
-const PORTRAIT_PROJECT_ORDER = ["JESSIM", "TALLA"];
+const PORTRAIT_PROJECT_ORDER = ["JESSIM", "TALLA", "TAMARA"];
 
 export function getProjectCategory(slug: string): WorkCategoryId {
   return PORTRAIT_PROJECT_SLUGS.has(slug) ? "PORTRAIT" : "INTERIOR";

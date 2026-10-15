@@ -33,6 +33,7 @@ const PROJECT_THUMBNAILS: Record<string, string> = {
   "EXP.CO-ONSEN": "L1040766.jpg",
   "JESSIM": "L1020430.jpg",
   "SLEEEP.MYOKO": "L1080743.jpg",
+  "TAMARA": "L1052166.jpg",
 };
 
 function workAssetKey(projectSlug: string, fileName: string) {
