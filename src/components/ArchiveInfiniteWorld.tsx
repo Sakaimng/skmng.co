@@ -41,14 +41,10 @@ const MOBILE_SCALE_ZOOM_OUT_EASE = 0.16;
 const MOBILE_SCALE_RESET_EASE = 0.09;
 const MOBILE_ACTIVITY_ATTACK = 0.28;
 const MOBILE_ACTIVITY_RELEASE = 0.1;
-/** Longer coast than before — feels smoother after a flick. */
 const MOBILE_VEL_DECAY = 0.925;
 const DESKTOP_VEL_DECAY = 0.93;
-/** Finger travel → camera travel multiplier on touch pans. */
+/** Slightly faster wheel pan on coarse/touch devices (trackpads / mice). */
 const MOBILE_PAN_GAIN = 1.45;
-/** How much of the last drag delta seeds release inertia. */
-const MOBILE_DRAG_VEL = 0.95;
-const DESKTOP_DRAG_VEL = 0.55;
 const MOBILE_FEEL_MQ = "(max-width: 767px), ((hover: none) and (pointer: coarse))";
 const PERSPECTIVE = 1100;
 const VIS_PAD = 1.15;
@@ -181,7 +177,6 @@ export function ArchiveInfiniteWorld({
   const rafRef = useRef(0);
   const reduceMotionRef = useRef(false);
   const mobileFeelRef = useRef(false);
-  const draggingRef = useRef(false);
   const visibleKeyRef = useRef("");
   const syncBucketRef = useRef("");
   const cardElsRef = useRef(new Map<string, HTMLElement>());
@@ -244,7 +239,9 @@ export function ArchiveInfiniteWorld({
 
     if (reduceMotionRef.current) {
       for (const el of cardElsRef.current.values()) {
-        el.style.transform = "";
+        const visual = el.querySelector<HTMLElement>(".sb-world-card__visual");
+        if (visual) visual.style.transform = "";
+        el.style.zIndex = "";
       }
       return;
     }
@@ -267,8 +264,15 @@ export function ArchiveInfiniteWorld({
         -GLOBE_ROT_X_MAX,
         Math.min(GLOBE_ROT_X_MAX, (-cy / viewH) * GLOBE_ROT_X),
       );
-      el.style.transform = `rotateY(${rotY.toFixed(4)}rad) rotateX(${rotX.toFixed(4)}rad)`;
-      el.style.zIndex = String(Math.round(2000 - Math.hypot(cx, cy)));
+      // Tilt only the visual — keep the hit button axis-aligned so clicks match.
+      const visual = el.querySelector<HTMLElement>(".sb-world-card__visual");
+      if (visual) {
+        visual.style.transform = `rotateY(${rotY.toFixed(4)}rad) rotateX(${rotX.toFixed(4)}rad)`;
+      }
+      // Never drop below 1 or cards fall under stage scaffolding and become inert.
+      el.style.zIndex = String(
+        Math.max(1, Math.round(2000 - Math.hypot(cx, cy))),
+      );
     }
   }, []);
 
@@ -283,9 +287,7 @@ export function ArchiveInfiniteWorld({
       const mobileFeel = mobileFeelRef.current;
       const velDecay = mobileFeel ? MOBILE_VEL_DECAY : DESKTOP_VEL_DECAY;
       let keepGoing = false;
-      // While a finger is down, camera follows the pointer directly — coast only after release.
       if (
-        !draggingRef.current &&
         !reduceMotionRef.current &&
         (Math.abs(v.x) > 0.05 || Math.abs(v.y) > 0.05)
       ) {
@@ -294,15 +296,14 @@ export function ArchiveInfiniteWorld({
         v.x *= velDecay;
         v.y *= velDecay;
         keepGoing = true;
-      } else if (!draggingRef.current) {
+      } else {
         v.x = 0;
         v.y = 0;
       }
 
       const speed = Math.hypot(v.x, v.y);
       if (userScrolledRef.current && !reduceMotionRef.current) {
-        const activityTarget =
-          draggingRef.current || speed > SCROLL_ACTIVE_EPS ? 1 : 0;
+        const activityTarget = speed > SCROLL_ACTIVE_EPS ? 1 : 0;
         const activityEase =
           activityTarget > scrollActivityRef.current
             ? mobileFeel
@@ -329,10 +330,9 @@ export function ArchiveInfiniteWorld({
       }
 
       if (
-        draggingRef.current ||
-        (userScrolledRef.current &&
-          (Math.abs(scrollScaleRef.current - 1) > 0.001 ||
-            scrollActivityRef.current > 0.001))
+        userScrolledRef.current &&
+        (Math.abs(scrollScaleRef.current - 1) > 0.001 ||
+          scrollActivityRef.current > 0.001)
       ) {
         keepGoing = true;
       }
@@ -445,6 +445,7 @@ export function ArchiveInfiniteWorld({
     const stage = stageRef.current;
     if (!stage) return;
 
+    // Wheel/trackpad pan only — no pointer drag so card clicks stay reliable.
     const onWheel = (event: WheelEvent) => {
       event.preventDefault();
       const gain = mobileFeelRef.current ? MOBILE_PAN_GAIN : 1;
@@ -459,119 +460,9 @@ export function ArchiveInfiniteWorld({
       schedule();
     };
 
-    // Touch / pen / mouse-drag pan (mobile has no wheel).
-    const DRAG_THRESHOLD_PX = mobileFeelRef.current ? 4 : 8;
-    let pointerId: number | null = null;
-    let dragging = false;
-    let lastX = 0;
-    let lastY = 0;
-    let startX = 0;
-    let startY = 0;
-    let suppressClick: ((event: Event) => void) | null = null;
-
-    const clearClickSuppress = () => {
-      if (!suppressClick) return;
-      stage.removeEventListener("click", suppressClick, true);
-      suppressClick = null;
-    };
-
-    const onPointerDown = (event: PointerEvent) => {
-      if (pointerId !== null) return;
-      if (event.pointerType === "mouse" && event.button !== 0) return;
-      pointerId = event.pointerId;
-      dragging = false;
-      draggingRef.current = false;
-      // Kill residual coast so the new swipe starts clean.
-      velRef.current.x = 0;
-      velRef.current.y = 0;
-      lastX = event.clientX;
-      lastY = event.clientY;
-      startX = event.clientX;
-      startY = event.clientY;
-      clearClickSuppress();
-      try {
-        stage.setPointerCapture(event.pointerId);
-      } catch {
-        /* ignore */
-      }
-    };
-
-    const onPointerMove = (event: PointerEvent) => {
-      if (event.pointerId !== pointerId) return;
-      const rawDx = event.clientX - lastX;
-      const rawDy = event.clientY - lastY;
-      lastX = event.clientX;
-      lastY = event.clientY;
-      if (!dragging) {
-        if (Math.hypot(event.clientX - startX, event.clientY - startY) < DRAG_THRESHOLD_PX) {
-          return;
-        }
-        dragging = true;
-        draggingRef.current = true;
-        userScrolledRef.current = true;
-        // Jump activity so zoom-out starts immediately on touch pans.
-        if (mobileFeelRef.current) {
-          scrollActivityRef.current = Math.max(scrollActivityRef.current, 0.75);
-        }
-      }
-      event.preventDefault();
-      const mobileFeel = mobileFeelRef.current;
-      const gain = mobileFeel ? MOBILE_PAN_GAIN : 1;
-      const dx = rawDx * gain;
-      const dy = rawDy * gain;
-      // Finger moves content with the drag (camera opposite the pointer delta).
-      camRef.current.x -= dx;
-      camRef.current.y -= dy;
-      // EMA velocity so release inertia matches the swipe without frame spikes.
-      const velGain = mobileFeel ? MOBILE_DRAG_VEL : DESKTOP_DRAG_VEL;
-      const blend = mobileFeel ? 0.35 : 0.5;
-      velRef.current.x = velRef.current.x * (1 - blend) + -dx * velGain * blend;
-      velRef.current.y = velRef.current.y * (1 - blend) + -dy * velGain * blend;
-      schedule();
-    };
-
-    const onPointerUp = (event: PointerEvent) => {
-      if (event.pointerId !== pointerId) return;
-      pointerId = null;
-      try {
-        if (stage.hasPointerCapture(event.pointerId)) {
-          stage.releasePointerCapture(event.pointerId);
-        }
-      } catch {
-        /* ignore */
-      }
-      draggingRef.current = false;
-      if (!dragging) return;
-      dragging = false;
-      // Slight flick boost on mobile so a short swipe still coasts.
-      if (mobileFeelRef.current) {
-        velRef.current.x *= 1.25;
-        velRef.current.y *= 1.25;
-      }
-      schedule();
-      // Pan started on a card button — block the synthetic click that would open it.
-      clearClickSuppress();
-      suppressClick = (clickEvent: Event) => {
-        clickEvent.preventDefault();
-        clickEvent.stopPropagation();
-        clearClickSuppress();
-      };
-      stage.addEventListener("click", suppressClick, true);
-      window.setTimeout(clearClickSuppress, 50);
-    };
-
     stage.addEventListener("wheel", onWheel, { passive: false });
-    stage.addEventListener("pointerdown", onPointerDown);
-    stage.addEventListener("pointermove", onPointerMove, { passive: false });
-    stage.addEventListener("pointerup", onPointerUp);
-    stage.addEventListener("pointercancel", onPointerUp);
     return () => {
-      clearClickSuppress();
       stage.removeEventListener("wheel", onWheel);
-      stage.removeEventListener("pointerdown", onPointerDown);
-      stage.removeEventListener("pointermove", onPointerMove);
-      stage.removeEventListener("pointerup", onPointerUp);
-      stage.removeEventListener("pointercancel", onPointerUp);
     };
   }, [interactionEnabled, schedule]);
 
@@ -591,7 +482,6 @@ export function ArchiveInfiniteWorld({
       role="list"
       aria-label="Archive grid, scroll to pan in any direction"
       style={{
-        touchAction: "none",
         perspective: `${PERSPECTIVE}px`,
       }}
     >
@@ -624,26 +514,28 @@ export function ArchiveInfiniteWorld({
                     aria-label={`Open ${label}, image ${card.index + 1} of ${images.length}`}
                     onClick={() => openCard(card.image.id)}
                   >
-                    <span className="sb-world-card__frame">
-                      <Image
-                        src={card.image.url}
-                        alt={label}
-                        fill
-                        quality={GRID_IMAGE_QUALITY}
-                        sizes={`${CARD_W}px`}
-                        {...(card.worldX === 0 && card.worldY === 0
-                          ? { priority: true as const }
-                          : {
-                              loading:
-                                Math.abs(card.worldX) <= CELL_W &&
-                                Math.abs(card.worldY) <= CELL_H
-                                  ? ("eager" as const)
-                                  : ("lazy" as const),
-                            })}
-                        decoding="async"
-                        className="sb-world-card__img object-cover"
-                        draggable={false}
-                      />
+                    <span className="sb-world-card__visual">
+                      <span className="sb-world-card__frame">
+                        <Image
+                          src={card.image.url}
+                          alt={label}
+                          fill
+                          quality={GRID_IMAGE_QUALITY}
+                          sizes={`${CARD_W}px`}
+                          {...(card.worldX === 0 && card.worldY === 0
+                            ? { priority: true as const }
+                            : {
+                                loading:
+                                  Math.abs(card.worldX) <= CELL_W &&
+                                  Math.abs(card.worldY) <= CELL_H
+                                    ? ("eager" as const)
+                                    : ("lazy" as const),
+                              })}
+                          decoding="async"
+                          className="sb-world-card__img object-cover"
+                          draggable={false}
+                        />
+                      </span>
                     </span>
                   </button>
                   <div className="sb-world-card__meta">

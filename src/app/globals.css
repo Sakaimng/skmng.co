@@ -1135,15 +1135,13 @@ body[data-archive-lightbox-open="1"] .sb-archive {
   inset: 0;
   z-index: 1;
   overflow: hidden;
-  cursor: grab;
-  touch-action: none;
+  cursor: default;
+  touch-action: manipulation;
   user-select: none;
   -webkit-user-select: none;
   perspective-origin: 50% 45%;
-}
-
-.sb-stage:active {
-  cursor: grabbing;
+  /* Stage keeps wheel pan; nested scaffolding is none so only card buttons steal hits. */
+  pointer-events: auto;
 }
 
 .sb-stage[data-intro="running"] {
@@ -1168,12 +1166,14 @@ body[data-archive-lightbox-open="1"] .sb-archive {
   transform-origin: 50% 50%;
   transform-style: preserve-3d;
   will-change: transform;
+  pointer-events: none;
 }
 
 .sb-globe-rig {
   position: absolute;
   inset: 0;
   transform-style: preserve-3d;
+  pointer-events: none;
 }
 
 .sb-world {
@@ -1183,6 +1183,7 @@ body[data-archive-lightbox-open="1"] .sb-archive {
   transform: translate3d(var(--sb-cam-x, 0px), var(--sb-cam-y, 0px), 0);
   will-change: transform;
   contain: layout style;
+  pointer-events: none;
 }
 
 .sb-world-card {
@@ -1192,6 +1193,7 @@ body[data-archive-lightbox-open="1"] .sb-archive {
   transform-origin: center center;
   border-radius: var(--sb-radius);
   contain: layout style;
+  pointer-events: none;
 }
 
 .sb-world-card__hit {
@@ -1209,6 +1211,17 @@ body[data-archive-lightbox-open="1"] .sb-archive {
   height: 100%;
   position: relative;
   text-align: left;
+  border-radius: var(--sb-radius);
+  pointer-events: auto;
+}
+
+.sb-world-card__visual {
+  display: block;
+  width: 100%;
+  height: 100%;
+  transform-origin: center center;
+  transform-style: preserve-3d;
+  pointer-events: none;
   border-radius: var(--sb-radius);
 }
 
@@ -1965,7 +1978,9 @@ body[data-archive-lightbox-open="1"] .sb-archive {
   opacity: 0;
 }
 
+.work-transition-veil,
 .work-project-transition-overlay {
+  z-index: 48;
   opacity: 0;
   visibility: hidden;
 }
@@ -2951,13 +2966,6 @@ html:not(.dark)
   background: var(--background);
   color: var(--foreground);
   font-family: var(--site-font-family);
-}
-
-/* Hidden until the intro layout effect hands opacity to GSAP. */
-.project-case[data-intro="1"] [data-case-frame],
-.project-case[data-intro="1"] [data-case-copy],
-.project-case[data-intro="1"] .project-case__rail {
-  opacity: 0;
 }
 
 @media (min-width: 768px) {

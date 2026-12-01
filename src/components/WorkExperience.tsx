@@ -133,6 +133,9 @@ export function WorkExperience({ projects, selectedSlug }: WorkExperienceProps) 
   const [activeSlug, setActiveSlug] = useState<string | null>(selectedSlug ?? null);
   const [returningToDirectory, setReturningToDirectory] = useState(false);
   const [returnLandingActive, setReturnLandingActive] = useState(false);
+  // NOTE: pending-reveal must start false to match the server render
+  // (sessionStorage is client-only). The layout veil covers the handoff;
+  // this flag is synced in a layout effect before paint.
   const [pendingProjectTitleReveal, setPendingProjectTitleReveal] = useState(false);
   const [titleRevealInProgress, setTitleRevealInProgress] = useState(false);
   const [entryBridgeSlug, setEntryBridgeSlug] = useState<string | null>(null);
@@ -207,15 +210,16 @@ export function WorkExperience({ projects, selectedSlug }: WorkExperienceProps) 
         return;
       }
 
-      finishInitialHeroReady({ syncOverlayFadeOut: true });
-
       gsap.killTweensOf(overlay);
-      // Stay opaque until the shared veil begins clearing, then fade with it.
+      // Case study is already in its final layout underneath this cover.
       gsap.set(overlay, { autoAlpha: 1, visibility: "visible" });
       overlayOutTlRef.current = gsap.to(overlay, {
         autoAlpha: 0,
         duration: WORK_OVERLAY_OUT_S,
         ease: "power2.inOut",
+        onStart: () => {
+          finishInitialHeroReady({ syncOverlayFadeOut: true });
+        },
         onComplete: () => {
           gsap.set(overlay, { visibility: "hidden" });
           overlayOutTlRef.current = null;
@@ -265,10 +269,8 @@ export function WorkExperience({ projects, selectedSlug }: WorkExperienceProps) 
       titleRevealInProgressRef.current = true;
       setTitleRevealInProgress(true);
 
-      finishInitialHeroReady({ syncOverlayFadeOut: true });
-
       gsap.killTweensOf(overlay);
-      gsap.set(overlay, { visibility: "visible" });
+      gsap.set(overlay, { autoAlpha: 1, visibility: "visible" });
       hideProjectTitleForReveal(titleEl);
 
       titleRevealTlRef.current = gsap.timeline({
@@ -287,6 +289,9 @@ export function WorkExperience({ projects, selectedSlug }: WorkExperienceProps) 
         {
           autoAlpha: 0,
           duration: WORK_OVERLAY_OUT_S,
+          onStart: () => {
+            finishInitialHeroReady({ syncOverlayFadeOut: true });
+          },
           ease: "power2.inOut",
         },
         0,
@@ -319,8 +324,10 @@ export function WorkExperience({ projects, selectedSlug }: WorkExperienceProps) 
     setPendingProjectTitleReveal(pendingReveal);
 
     const overlay = overlayRef.current;
-    if (overlay && pendingReveal) {
-      gsap.set(overlay, { autoAlpha: 1, visibility: "visible" });
+    if (pendingReveal) {
+      // Lock the layout veil before this commit paints the incoming case study.
+      dispatchWorkProjectLoading(true);
+      if (overlay) gsap.set(overlay, { autoAlpha: 1, visibility: "visible" });
     }
 
     setTitleRevealSyncSlug(selectedSlug);
@@ -775,7 +782,7 @@ export function WorkExperience({ projects, selectedSlug }: WorkExperienceProps) 
 
         <div
           ref={overlayRef}
-          className="work-project-transition-overlay pointer-events-none fixed inset-0 z-[15] bg-background opacity-0 invisible"
+          className="work-project-transition-overlay pointer-events-none fixed inset-0 bg-background opacity-0 invisible"
           aria-hidden
         />
 
@@ -790,9 +797,7 @@ export function WorkExperience({ projects, selectedSlug }: WorkExperienceProps) 
                 onAdvanceToNext={handleProjectTransition}
                 onInitialHeroReady={() => {
                   if (pendingProjectTitleReveal) {
-                    requestAnimationFrame(() => {
-                      revealProjectTitleOutro();
-                    });
+                    revealProjectTitleOutro();
                     return;
                   }
 

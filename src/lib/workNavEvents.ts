@@ -108,10 +108,18 @@ export function clearWorkActiveSlug() {
   window.dispatchEvent(new CustomEvent("skmng:work-chrome-store-change"));
 }
 
+/** True while the project landing cover must stay opaque across the route swap. */
+let projectCoverLocked = false;
+
+export function isProjectCoverLocked() {
+  return projectCoverLocked;
+}
+
 export function dispatchWorkProjectLoading(
   loading: boolean,
   options?: { fadeOutDuration?: number },
 ) {
+  projectCoverLocked = loading;
   if (typeof window === "undefined") return;
   window.dispatchEvent(
     new CustomEvent(WORK_PROJECT_LOADING_EVENT, {

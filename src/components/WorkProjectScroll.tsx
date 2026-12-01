@@ -97,13 +97,14 @@ function scrollDuration(distance: number, scrollSpan: number) {
 
 function ProjectPhoto({
   image,
-  priority = false,
+  eager = false,
   className,
   alt,
   sizes,
 }: {
   image: AssetImage;
-  priority?: boolean;
+  /** Above-the-fold frame. Eager + preload so it is decoded before the cover lifts. */
+  eager?: boolean;
   className: string;
   alt: string;
   sizes: string;
@@ -116,7 +117,8 @@ function ProjectPhoto({
       height={image.height ?? 1080}
       quality={COVER_IMAGE_QUALITY}
       sizes={sizes}
-      priority={priority}
+      preload={eager}
+      loading={eager ? "eager" : "lazy"}
       draggable={false}
       className={className}
     />
@@ -143,6 +145,7 @@ export const WorkProjectScroll = memo(function WorkProjectScroll({
   const nextVeilRef = useRef<HTMLDivElement>(null);
   const prevVeilRef = useRef<HTMLDivElement>(null);
   const heroReadyRef = useRef(false);
+  const introStartedRef = useRef(false);
   const navArmedRef = useRef(false);
   const navigatingRef = useRef(false);
   const nextTravelRef = useRef(0);
@@ -185,105 +188,57 @@ export const WorkProjectScroll = memo(function WorkProjectScroll({
   }, []);
 
   useEffect(() => {
-    if (deferHeroReady || heroReadyRef.current) return;
-    heroReadyRef.current = true;
-    onInitialHeroReady?.();
-  }, [deferHeroReady, onInitialHeroReady, project.slug]);
+    if (deferHeroReady || introStartedRef.current) return;
 
-  useLayoutEffect(() => {
-    const reduce = window.matchMedia(
-      "(prefers-reduced-motion: reduce)",
-    ).matches;
-    const root = caseRootRef.current;
     const column = columnRef.current;
-    const rail = railRef.current;
-    if (!column || !root) return;
+    if (!column) return;
 
-    const frames = Array.from(
-      column.querySelectorAll<HTMLElement>("[data-case-frame]"),
-    );
-    const copy = Array.from(
-      column.querySelectorAll<HTMLElement>("[data-case-copy]"),
-    );
+    let cancelled = false;
 
-    if (reduce) {
-      root.dataset.intro = "0";
-      gsap.set([...frames, ...copy, rail].filter(Boolean), {
-        opacity: 1,
-        y: 0,
-        filter: "none",
-      });
-      frames.forEach((frame) => {
-        const photo = frame.querySelector("img");
-        if (photo) gsap.set(photo, { scale: 1 });
-      });
+    const reveal = () => {
+      if (cancelled || introStartedRef.current) return;
+      introStartedRef.current = true;
+      heroReadyRef.current = true;
+      onInitialHeroReady?.();
+    };
+
+    const hero = column.querySelector<HTMLImageElement>(
+      "[data-case-frame='0'] img",
+    );
+    if (!hero) {
+      reveal();
       return;
     }
 
-    // CSS keeps these hidden until GSAP takes over — avoids a one-frame flash.
-    root.dataset.intro = "1";
-    gsap.set(frames, { opacity: 0, y: 75 });
-    gsap.set(copy, { opacity: 0, y: 5, filter: "blur(4px)" });
-    if (rail) gsap.set(rail, { opacity: 0, filter: "blur(5px)" });
-    frames.forEach((frame) => {
-      const photo = frame.querySelector("img");
-      if (photo) gsap.set(photo, { scale: 1.15 });
-    });
-    root.dataset.intro = "0";
-
-    const tweens: gsap.core.Tween[] = [];
-    copy.forEach((el, index) => {
-      tweens.push(
-        gsap.to(el, {
-          y: 0,
-          opacity: 1,
-          filter: "blur(0px)",
-          duration: 1.75,
-          delay: 0.2 + index * 0.05,
-          ease: "power3.out",
-        }),
-      );
-    });
-    frames.forEach((frame) => {
-      const index = Number(frame.dataset.caseFrame ?? 0);
-      const delay = 0.12 + index * 0.1;
-      tweens.push(
-        gsap.to(frame, {
-          opacity: 1,
-          y: 0,
-          duration: 1.5,
-          delay,
-          ease: "power3.out",
-        }),
-      );
-      const photo = frame.querySelector("img");
-      if (photo) {
-        tweens.push(
-          gsap.to(photo, {
-            scale: 1,
-            duration: 1.75,
-            delay,
-            ease: "power3.out",
-          }),
-        );
+    let settled = false;
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      reveal();
+    };
+    const whenDecoded = () => {
+      if (typeof hero.decode === "function") {
+        hero.decode().then(finish, finish);
+        return;
       }
-    });
-    if (rail) {
-      tweens.push(
-        gsap.to(rail, {
-          opacity: 1,
-          filter: "blur(0px)",
-          duration: 1.75,
-          delay: 0.08,
-          ease: "power3.inOut",
-        }),
-      );
+      finish();
+    };
+
+    if (hero.complete && hero.naturalWidth > 0) {
+      whenDecoded();
+    } else {
+      hero.addEventListener("load", whenDecoded, { once: true });
+      hero.addEventListener("error", finish, { once: true });
     }
+    const timer = window.setTimeout(finish, 2500);
 
     return () => {
-      tweens.forEach((tween) => tween.kill());
+      cancelled = true;
+      window.clearTimeout(timer);
+      hero.removeEventListener("load", whenDecoded);
+      hero.removeEventListener("error", finish);
     };
-  }, [project.slug]);
+  }, [deferHeroReady, onInitialHeroReady, project.slug]);
 
   useEffect(() => {
     const root = scrollRootRef.current;
@@ -490,7 +445,7 @@ export const WorkProjectScroll = memo(function WorkProjectScroll({
   );
 
   return (
-    <div ref={caseRootRef} className="project-case" data-intro="1">
+    <div ref={caseRootRef} className="project-case">
       <div ref={nextVeilRef} className="project-case__veil" aria-hidden />
       <div ref={prevVeilRef} className="project-case__veil" aria-hidden />
 
@@ -518,6 +473,7 @@ export const WorkProjectScroll = memo(function WorkProjectScroll({
                     <ProjectPhoto
                       image={block.left}
                       alt={`${project.title} photograph`}
+                      eager={block.mediaIndex === 0}
                       sizes="(max-width: 767px) 100vw, 25vw"
                       className="project-case__photo"
                     />
@@ -529,6 +485,7 @@ export const WorkProjectScroll = memo(function WorkProjectScroll({
                     <ProjectPhoto
                       image={block.right}
                       alt={`${project.title} photograph`}
+                      eager={block.mediaIndex === 0}
                       sizes="(max-width: 767px) 100vw, 25vw"
                       className="project-case__photo"
                     />
@@ -550,7 +507,7 @@ export const WorkProjectScroll = memo(function WorkProjectScroll({
                 <ProjectPhoto
                   image={image}
                   alt={`${project.title} photograph`}
-                  priority={block.mediaIndex === 0}
+                  eager={block.mediaIndex === 0}
                   sizes={
                     block.type === "portrait"
                       ? "(max-width: 767px) 100vw, 25vw"

@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import { gsap } from "gsap";
 
 import {
+  isProjectCoverLocked,
   WORK_NAV_LOADING_FADE_OUT_S,
   WORK_PROJECT_LOADING_EVENT,
 } from "@/lib/workNavEvents";
@@ -19,6 +20,14 @@ export function WorkTransitionVeil() {
   const veilRef = useRef<HTMLDivElement>(null);
   const tweenRef = useRef<gsap.core.Tween | null>(null);
   const safetyRef = useRef<number | null>(null);
+
+  // Re-assert before paint. The route swap can wipe inline opacity for one frame
+  // and reveal the incoming image blocks.
+  useLayoutEffect(() => {
+    const veil = veilRef.current;
+    if (!veil || !isProjectCoverLocked()) return;
+    gsap.set(veil, { autoAlpha: 1, visibility: "visible" });
+  });
 
   useEffect(() => {
     const veil = veilRef.current;
@@ -99,7 +108,7 @@ export function WorkTransitionVeil() {
   return (
     <div
       ref={veilRef}
-      className="work-transition-veil pointer-events-none fixed inset-0 z-[14] bg-background opacity-0 invisible"
+      className="work-transition-veil pointer-events-none fixed inset-0 bg-background opacity-0 invisible"
       aria-hidden
     />
   );
