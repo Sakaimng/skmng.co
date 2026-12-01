@@ -96,6 +96,8 @@ const CLICK_MAX_MS = 300;
 
 const PARALLAX_Y = 0.6;
 const PARALLAX_X = 0.4;
+/** Mobile travel basis as a multiple of the screen extent (desktop ≈ 1.6 × height). */
+const MOBILE_PARALLAX_BASIS = 1.6;
 
 const LIST_REST_OPACITY = 0.3;
 const LIST_HOVER_OPACITY = 0.75;
@@ -1052,19 +1054,21 @@ export class ProjectGalleryEngine {
   };
 
   private updateParallax() {
-    if (this.isMobile) {
-      for (const plane of this.planes) {
-        plane.uniforms.parallaxX = 0;
-        plane.uniforms.parallaxY = 0;
-      }
-      return;
-    }
-    const width = this.viewport.width || 1;
+    // Desktop normalises travel by the viewport width. On a phone the planes are
+    // tall relative to the width, so that basis saturates within a fraction of a
+    // frame and the slide never reads as parallax. Normalise by the screen's own
+    // extent on each axis so the image drifts across the whole visible travel.
+    const basisX = this.isMobile
+      ? (this.viewport.width || 1) * MOBILE_PARALLAX_BASIS
+      : this.viewport.width || 1;
+    const basisY = this.isMobile
+      ? (this.viewport.height || 1) * MOBILE_PARALLAX_BASIS
+      : this.viewport.width || 1;
     for (const plane of this.planes) {
       plane.uniforms.parallaxY =
-        clamp(plane.position.y / width, -1, 1) * PARALLAX_Y;
+        clamp(plane.position.y / basisY, -1, 1) * PARALLAX_Y;
       plane.uniforms.parallaxX =
-        clamp(plane.position.x / width, -1, 1) * PARALLAX_X;
+        clamp(plane.position.x / basisX, -1, 1) * PARALLAX_X;
     }
   }
 
