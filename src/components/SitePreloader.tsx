@@ -24,10 +24,9 @@ import {
 } from "@/lib/preloaderLogoAnimation";
 import { SCRAMBLE_CHARS } from "@/lib/scrambleChars";
 
-/** Branded intro ceiling — can finish earlier once warmup images decode. */
-const PRELOADER_DURATION_MS = 2400;
-const PRELOADER_MIN_MS = 1200;
-const PRELOADER_FAST_MS = 900;
+/** Full branded intro. Save-Data / 2G shorten via shouldPreferFastHomeBoot. */
+const PRELOADER_DURATION_MS = 3600;
+const PRELOADER_FAST_MS = 1600;
 const PRELOADER_COUNTER_DURATION_S =
   PRELOADER_DURATION_MS / 1000 - PRELOADER_COUNTER_DELAY_S;
 /** Same red as `.live-indicator-dot` (globals.css) */
@@ -66,6 +65,7 @@ export function SitePreloader({
     const root = rootRef.current;
     if (!root) return;
 
+    let cancelled = false;
     resetHomePreloaderStartFlag();
     root.removeAttribute("data-preloader-active");
 
@@ -79,28 +79,34 @@ export function SitePreloader({
       pctRef.current.textContent = formatPercent(0);
     }
 
-    const reduceMotion = window.matchMedia(
-      "(prefers-reduced-motion: reduce)",
-    ).matches;
-    gsap.set(root, { autoAlpha: reduceMotion ? 1 : 0 });
+    // Keep the solid brand field opaque from first paint. Hiding the root here
+    // (autoAlpha 0 → fade in) punched a one-frame hole through the overlay.
+    gsap.set(root, { autoAlpha: 1, clearProps: "opacity,visibility" });
 
     const beginSequence = () => {
+      if (cancelled) return;
       root.setAttribute("data-preloader-active", "1");
       setSequenceReady(true);
       dispatchHomePreloaderStart();
     };
 
+    const reduceMotion = window.matchMedia(
+      "(prefers-reduced-motion: reduce)",
+    ).matches;
     if (reduceMotion) {
       beginSequence();
-      return;
+      return () => {
+        cancelled = true;
+      };
     }
 
-    gsap.to(root, {
-      autoAlpha: 1,
-      duration: PRELOADER_FADE_IN_S,
-      ease: "power3.out",
-      onComplete: beginSequence,
-    });
+    // Preserve prior timing without fading the shell away.
+    const settle = gsap.delayedCall(PRELOADER_FADE_IN_S, beginSequence);
+
+    return () => {
+      cancelled = true;
+      settle.kill();
+    };
   }, []);
 
   useLayoutEffect(() => {
@@ -109,10 +115,15 @@ export function SitePreloader({
     const logoRoot = logoRevealRef.current;
     if (!logoRoot) return;
 
+    const fastBoot = shouldPreferFastHomeBoot();
+    const counterDuration = fastBoot
+      ? Math.max(0.9, PRELOADER_FAST_MS / 1000 - PRELOADER_COUNTER_DELAY_S)
+      : PRELOADER_COUNTER_DURATION_S;
+
     introTlRef.current?.kill();
     const introTl = buildPreloaderLogoIntro(logoRoot, {
       delay: PRELOADER_COUNTER_DELAY_S,
-      counterDuration: PRELOADER_COUNTER_DURATION_S,
+      counterDuration,
     });
     introTlRef.current = introTl;
 
@@ -128,16 +139,12 @@ export function SitePreloader({
     const pctEl = pctRef.current;
     const root = rootRef.current;
     let cancelled = false;
-    let completed = false;
     let scrambleRafId = 0;
     let postTl: ReturnType<typeof gsap.timeline> | null = null;
-    let ceilingTimer = 0;
-    let minHoldTimer = 0;
-    const startedAt = performance.now();
     const fastBoot = shouldPreferFastHomeBoot();
-    const minHoldMs = fastBoot ? PRELOADER_FAST_MS : PRELOADER_MIN_MS;
-    const warmupTotal = Math.max(1, preloadImages.length);
-    let warmupLoaded = 0;
+    const counterDuration = fastBoot
+      ? Math.max(0.9, PRELOADER_FAST_MS / 1000 - PRELOADER_COUNTER_DELAY_S)
+      : PRELOADER_COUNTER_DURATION_S;
 
     const finishPreloader = () => {
       if (cancelled) return;
@@ -246,9 +253,6 @@ export function SitePreloader({
 
     let lastPctValue = -1;
     const counter = { value: 0 };
-    const counterDuration = fastBoot
-      ? Math.max(0.45, PRELOADER_FAST_MS / 1000 - PRELOADER_COUNTER_DELAY_S)
-      : PRELOADER_COUNTER_DURATION_S;
     const tween = gsap.to(counter, {
       value: 100,
       duration: counterDuration,
@@ -264,59 +268,18 @@ export function SitePreloader({
         }
       },
       onComplete() {
-        beginExit();
+        if (cancelled) return;
+        playCompleteSequence();
       },
     });
-
-    function beginExit() {
-      if (cancelled || completed) return;
-      completed = true;
-      window.clearTimeout(ceilingTimer);
-      window.clearTimeout(minHoldTimer);
-      tween.kill();
-      if (pctEl) pctEl.textContent = formatPercent(100);
-      playCompleteSequence();
-    }
-
-    function maybeEarlyExit() {
-      if (cancelled || completed) return;
-      const heldLongEnough = performance.now() - startedAt >= minHoldMs;
-      const warmed =
-        warmupLoaded >= warmupTotal ||
-        performance.now() - startedAt >= PRELOADER_DURATION_MS;
-      if (heldLongEnough && warmed) beginExit();
-    }
-
-    function onWarmupProgress() {
-      warmupLoaded += 1;
-      maybeEarlyExit();
-    }
-
-    // Ceiling — never wait longer than the branded intro budget.
-    ceilingTimer = window.setTimeout(beginExit, PRELOADER_DURATION_MS);
-    minHoldTimer = window.setTimeout(maybeEarlyExit, minHoldMs);
-
-    const warmupRoot = root?.querySelector("[data-preloader-warmup]");
-    const warmupImgs = warmupRoot
-      ? Array.from(warmupRoot.querySelectorAll("img"))
-      : [];
-    for (const img of warmupImgs) {
-      if (img.complete) onWarmupProgress();
-      else {
-        img.addEventListener("load", onWarmupProgress, { once: true });
-        img.addEventListener("error", onWarmupProgress, { once: true });
-      }
-    }
 
     return () => {
       cancelled = true;
       tween.kill();
       postTl?.kill();
-      window.clearTimeout(ceilingTimer);
-      window.clearTimeout(minHoldTimer);
       cancelAnimationFrame(scrambleRafId);
     };
-  }, [preloadImages.length, sequenceReady]);
+  }, [sequenceReady]);
 
   return (
     <div
@@ -357,7 +320,11 @@ export function SitePreloader({
         </div>
 
         <div className="max-md:absolute max-md:inset-0 max-md:z-0 max-md:flex max-md:items-center max-md:justify-center max-md:overflow-visible md:relative md:z-auto md:col-start-2 md:flex md:h-screen md:min-h-0 md:min-w-0 md:w-full md:items-center md:justify-center md:overflow-visible md:py-0">
-          <div ref={logoRevealRef} className="preloader-logo-stage relative shrink-0">
+          <div
+            ref={logoRevealRef}
+            className="preloader-logo-stage relative shrink-0"
+            aria-hidden
+          >
             <PreloaderLogoWordmark className="block h-full w-full" />
           </div>
         </div>

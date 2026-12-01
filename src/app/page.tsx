@@ -1,9 +1,8 @@
 import type { Metadata } from "next";
-import { Suspense } from "react";
 import { ArchiveExperience } from "@/components/ArchiveExperience";
-import { HomeBootShell } from "@/components/HomeBootShell";
 import { JsonLd } from "@/components/JsonLd";
 import { SrPageIntro } from "@/components/SrOnlySeo";
+import { ARCHIVE_LIGHTBOX_IMAGE_QUERY } from "@/lib/archiveLightboxLink";
 import { defaultOgImagePath, defaultOgImageSize } from "@/lib/site";
 import { getArchiveImages } from "@/lib/assets";
 import { homeGraph } from "@/lib/seoSchema";
@@ -37,8 +36,17 @@ export const metadata: Metadata = {
   },
 };
 
-export default async function Home() {
+export default async function Home({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
   const images = await getArchiveImages();
+  const sp = await searchParams;
+  const raw = sp[ARCHIVE_LIGHTBOX_IMAGE_QUERY];
+  const initialImageId =
+    typeof raw === "string" ? raw : Array.isArray(raw) ? (raw[0] ?? null) : null;
+
   return (
     <>
       <SrPageIntro
@@ -48,9 +56,9 @@ export default async function Home() {
         ]}
       />
       <JsonLd id="home-jsonld" data={homeGraph(images)} />
-      <Suspense fallback={<HomeBootShell />}>
-        <ArchiveExperience images={images} />
-      </Suspense>
+      {/* No Suspense around the experience — useSearchParams lives in a child
+          so the branded preloader can SSR and finish without remounting. */}
+      <ArchiveExperience images={images} initialImageId={initialImageId} />
     </>
   );
 }

@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 
 import { SiteHeader } from "@/components/SiteHeader";
 import { ARCHIVE_LIGHTBOX_IMAGE_QUERY } from "@/lib/archiveLightboxLink";
+import { HOME_INTRO_SEEN_KEY } from "@/lib/homeBoot";
 import {
   isSiteBooted,
   markSiteBooted,
@@ -53,6 +54,8 @@ export function GlobalSiteHeader() {
     if (isFullPageReload()) {
       window.sessionStorage.removeItem(SITE_BOOT_STORAGE_KEY);
       window.sessionStorage.removeItem(PENDING_NAV_REVEAL_KEY);
+      // Allow the branded home intro to replay after reload.
+      window.sessionStorage.removeItem(HOME_INTRO_SEEN_KEY);
       // Lightbox sessions persist a defer-chrome lock across reload; clear it
       // unless this URL is itself an open lightbox deep link.
       if (

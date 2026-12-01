@@ -753,6 +753,16 @@ header .nav-link .nav-split-target::after,
   backface-visibility: hidden;
 }
 
+/*
+ * Keep the wordmark invisible on first HTML paint. GSAP sets inline autoAlpha
+ * when the draw starts — without this, SSR/hydration flashes the full logo
+ * for a frame before useLayoutEffect can hide it.
+ */
+[data-preloader-root] .preloader-logo-stage {
+  opacity: 0;
+  visibility: hidden;
+}
+
 [data-preloader-root] .preloader-wordmark-letter,
 [data-preloader-root] .preloader-wordmark-letter path {
   color: var(--foreground);

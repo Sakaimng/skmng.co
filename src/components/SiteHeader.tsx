@@ -700,7 +700,11 @@ export function SiteHeader({
               aria-label="SKMNG, Home"
               data-nav-href="/"
             >
-              <span className="nav-split-target inline-block overflow-hidden uppercase leading-none">
+              <span
+                className={`nav-split-target inline-block overflow-hidden uppercase leading-none ${
+                  isPreloading ? "opacity-0" : ""
+                }`}
+              >
                 SKMNG
               </span>
             </button>
@@ -738,7 +742,11 @@ export function SiteHeader({
                     data-nav-href={item.href}
                     className="nav-link site-chrome-text w-fit shrink-0 cursor-auto whitespace-nowrap leading-none transition"
                   >
-                    <span className="nav-split-target nav-item-label inline-block overflow-hidden leading-none">
+                    <span
+                      className={`nav-split-target nav-item-label inline-block overflow-hidden leading-none ${
+                        isPreloading ? "opacity-0" : ""
+                      }`}
+                    >
                       {item.label}
                     </span>
                   </button>

@@ -1,9 +1,6 @@
-import { PreloaderLogoWordmark } from "@/components/PreloaderLogoWordmark";
-
 /**
- * Static Suspense fallback for the home archive client boundary.
- * Paints the branded shell in the first HTML response so the page is never an
- * empty black frame while JS boots / searchParams hydrate.
+ * Static boot shell — solid brand field only.
+ * No wordmark here: a visible logo before GSAP starts causes a refresh flicker.
  */
 export function HomeBootShell() {
   return (
@@ -15,12 +12,6 @@ export function HomeBootShell() {
       aria-live="polite"
       aria-busy="true"
       aria-label="Loading site"
-    >
-      <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-        <div className="preloader-logo-stage relative shrink-0 opacity-90">
-          <PreloaderLogoWordmark className="block h-full w-full" />
-        </div>
-      </div>
-    </div>
+    />
   );
 }

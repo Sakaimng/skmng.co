@@ -2,6 +2,7 @@
 
 import {
   memo,
+  Suspense,
   useCallback,
   useEffect,
   useId,
@@ -38,9 +39,7 @@ import { ArchiveInfiniteWorld } from "@/components/ArchiveInfiniteWorld";
 import { SitePreloader } from "@/components/SitePreloader";
 import {
   HOME_BOOT_REVEAL_DELAY_S,
-  hasSeenHomeIntro,
   markHomeIntroSeen,
-  shouldPreferFastHomeBoot,
 } from "@/lib/homeBoot";
 import { LightboxCrossfadeImage } from "@/components/LightboxCrossfadeImage";
 import { lightboxDisplayName } from "@/lib/lightboxLabel";
@@ -57,31 +56,47 @@ const HOME_PRELOADER_BYPASS_QUERY = "no-preloader";
 const PRELOADER_WARMUP_COUNT = 3;
 
 /**
- * "playing" survives a dev remount so the overlay is not skipped.
- * "done" skips it on later visits in the same page load.
+ * "playing" survives a Strict/dev remount so the overlay is not skipped mid-run.
+ * "done" skips it on later soft visits in the same page load.
  */
 let homeBootPhase: "playing" | "done" | null = null;
 
-function shouldSkipHomePreloader() {
+function shouldSkipHomePreloader(initialImageId: string | null) {
+  if (typeof window === "undefined") return false;
   const params = new URLSearchParams(window.location.search);
+  // Full reloads always replay the branded intro. Soft nav is handled by
+  // homeBootPhase === "done". Only reduced-motion skips the overlay entirely.
   return (
+    Boolean(initialImageId) ||
     params.has(HOME_PRELOADER_BYPASS_QUERY) ||
     params.has(ARCHIVE_LIGHTBOX_IMAGE_QUERY) ||
     shouldSkipArchiveEnterAnimations() ||
-    hasSeenHomeIntro() ||
-    shouldPreferFastHomeBoot()
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches
   );
 }
 
 /**
  * Prefer a branded preloader shell over an empty black pending frame.
- * First paint (SSR + hydrate) stays on "preloader"; skip paths flip in
- * useLayoutEffect before browser paint so server/client class trees match.
+ * Keep SSR + first client paint on "preloader" so the overlay hydrates.
  */
 function resolveInitialBootState(): "preloader" | "content" {
   if (homeBootPhase === "done") return "content";
   if (homeBootPhase === "playing") return "preloader";
   return "preloader";
+}
+
+/** Keeps App Router `?image=` in sync without suspending the preloader tree. */
+function ArchiveImageQuerySync({
+  onImageId,
+}: {
+  onImageId: (imageId: string | null) => void;
+}) {
+  const searchParams = useSearchParams();
+  const imageId = searchParams.get(ARCHIVE_LIGHTBOX_IMAGE_QUERY);
+  useLayoutEffect(() => {
+    onImageId(imageId);
+  }, [imageId, onImageId]);
+  return null;
 }
 /** Keep opacity at 1 on the backdrop — parent/self opacity kills backdrop-filter. */
 const LB_BACKDROP_BLUR = "blur(22px) saturate(0.9)";
@@ -442,18 +457,27 @@ const ArchiveStoryViewer = memo(function ArchiveStoryViewer({
   );
 });
 
-export function ArchiveExperience({ images }: { images: AssetImage[] }) {
+export function ArchiveExperience({
+  images,
+  initialImageId = null,
+}: {
+  images: AssetImage[];
+  /** Server-provided `?image=` so this tree can SSR without useSearchParams. */
+  initialImageId?: string | null;
+}) {
   const router = useRouter();
-  const searchParams = useSearchParams();
   const viewerTitleId = useId();
   const [bootState, setBootState] = useState(resolveInitialBootState);
   const [preloaderDone, setPreloaderDone] = useState(false);
   const bootRevealRef = useRef<gsap.core.Tween | null>(null);
+  const [queryImageId, setQueryImageId] = useState<string | null>(initialImageId);
+  const onQueryImageId = useCallback((imageId: string | null) => {
+    setQueryImageId(imageId);
+  }, []);
 
-  const pendingImageId = searchParams.get(ARCHIVE_LIGHTBOX_IMAGE_QUERY);
   const initialDeepLinkIndex = useMemo(
-    () => (pendingImageId ? findArchiveImageIndex(images, pendingImageId) : null),
-    [images, pendingImageId],
+    () => (initialImageId ? findArchiveImageIndex(images, initialImageId) : null),
+    [images, initialImageId],
   );
 
   const [lightboxId, setLightboxId] = useState<string | null>(
@@ -493,7 +517,7 @@ export function ArchiveExperience({ images }: { images: AssetImage[] }) {
   useLayoutEffect(() => {
     // Decide before paint. Server starts on "preloader"; skip paths flip to
     // content here so first useful paint is never an empty black frame.
-    if (shouldSkipHomePreloader() || homeBootPhase === "done") {
+    if (shouldSkipHomePreloader(initialImageId) || homeBootPhase === "done") {
       homeBootPhase = "done";
       markHomeIntroSeen();
       setBootState("content");
@@ -501,19 +525,18 @@ export function ArchiveExperience({ images }: { images: AssetImage[] }) {
     }
     homeBootPhase = "playing";
     setBootState("preloader");
-  }, []);
+  }, [initialImageId]);
 
   const shouldPlayPreloader = bootState === "preloader" && !preloaderDone;
-  // Mount the archive under the overlay so tiles warm during the intro.
-  const showContent =
-    bootState === "content" || bootState === "preloader" || preloaderDone;
+  // Do not mount the archive under the overlay — that mismatched SSR/client
+  // trees and remounted SitePreloader mid-GSAP (blink / truncated intro).
+  const showContent = bootState === "content" || preloaderDone;
 
   const handlePreloaderComplete = useCallback(() => {
     homeBootPhase = "done";
     markHomeIntroSeen();
-    // World already warmed under the overlay — skip a second blur intro.
-    setAnimateWorldIntro(false);
     setPreloaderDone(true);
+    setBootState("content");
     const reveal = () => {
       if (!isSiteBooted()) markSiteBooted({ pendingNavReveal: true });
     };
@@ -589,7 +612,7 @@ export function ArchiveExperience({ images }: { images: AssetImage[] }) {
   );
 
   useLayoutEffect(() => {
-    const imageId = searchParams.get(ARCHIVE_LIGHTBOX_IMAGE_QUERY);
+    const imageId = queryImageId;
     if (!imageId) {
       if (lightboxId !== null) {
         if (lightboxClosingRef.current || lightboxOpeningRef.current) {
@@ -631,7 +654,7 @@ export function ArchiveExperience({ images }: { images: AssetImage[] }) {
     lastOpenedIdRef.current = imageId;
     hideSiteChrome();
     setLightboxId(imageId);
-  }, [images, searchParams, lightboxId]);
+  }, [images, queryImageId, lightboxId]);
 
   const openStory = useCallback(
     (imageId: string) => {
@@ -854,21 +877,22 @@ export function ArchiveExperience({ images }: { images: AssetImage[] }) {
       ) : null}
       {showContent ? (
       <>
+      <Suspense fallback={null}>
+        <ArchiveImageQuerySync onImageId={onQueryImageId} />
+      </Suspense>
       <main
         ref={archiveRootRef}
         className="sb-archive"
         data-page-content
         data-viewer={lightboxId ? "open" : "closed"}
-        data-under-preloader={shouldPlayPreloader ? "1" : undefined}
-        inert={lightboxId !== null || shouldPlayPreloader ? true : undefined}
-        aria-hidden={shouldPlayPreloader ? true : undefined}
+        inert={lightboxId !== null ? true : undefined}
       >
         <div ref={archiveMainLayerRef} className="sb-archive__layer">
           <ArchiveInfiniteWorld
             images={images}
             onOpen={openStory}
-            enabled={lightboxIndex === null && !shouldPlayPreloader}
-            animateIntro={animateWorldIntro && !shouldPlayPreloader}
+            enabled={lightboxIndex === null}
+            animateIntro={animateWorldIntro}
             onIntroComplete={() => {
               setAnimateWorldIntro(false);
               if (!isSiteBooted()) {
