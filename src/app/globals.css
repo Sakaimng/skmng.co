@@ -1136,11 +1136,12 @@ body[data-archive-lightbox-open="1"] .sb-archive {
   z-index: 1;
   overflow: hidden;
   cursor: default;
-  touch-action: manipulation;
+  /* Custom touch pan owns gestures — browser pan would no-op on overflow:hidden. */
+  touch-action: none;
   user-select: none;
   -webkit-user-select: none;
   perspective-origin: 50% 45%;
-  /* Stage keeps wheel pan; nested scaffolding is none so only card buttons steal hits. */
+  /* Stage keeps wheel/touch pan; nested scaffolding is none so only card buttons steal hits. */
   pointer-events: auto;
 }
 

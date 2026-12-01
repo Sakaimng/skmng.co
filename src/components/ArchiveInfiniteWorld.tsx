@@ -43,8 +43,11 @@ const MOBILE_ACTIVITY_ATTACK = 0.28;
 const MOBILE_ACTIVITY_RELEASE = 0.1;
 const MOBILE_VEL_DECAY = 0.925;
 const DESKTOP_VEL_DECAY = 0.93;
-/** Slightly faster wheel pan on coarse/touch devices (trackpads / mice). */
+/** Finger travel → camera travel multiplier on touch pans. */
 const MOBILE_PAN_GAIN = 1.45;
+/** How much of the last drag delta seeds release inertia. */
+const MOBILE_DRAG_VEL = 0.95;
+const DESKTOP_DRAG_VEL = 0.55;
 const MOBILE_FEEL_MQ = "(max-width: 767px), ((hover: none) and (pointer: coarse))";
 const PERSPECTIVE = 1100;
 const VIS_PAD = 1.15;
@@ -177,6 +180,8 @@ export function ArchiveInfiniteWorld({
   const rafRef = useRef(0);
   const reduceMotionRef = useRef(false);
   const mobileFeelRef = useRef(false);
+  const touchPanningRef = useRef(false);
+  const enabledRef = useRef(enabled);
   const visibleKeyRef = useRef("");
   const syncBucketRef = useRef("");
   const cardElsRef = useRef(new Map<string, HTMLElement>());
@@ -193,6 +198,7 @@ export function ArchiveInfiniteWorld({
   );
 
   const interactionEnabled = enabled && introDone;
+  enabledRef.current = enabled;
 
   const bindCardRef = useCallback((key: string, el: HTMLElement | null) => {
     if (el) cardElsRef.current.set(key, el);
@@ -276,18 +282,38 @@ export function ArchiveInfiniteWorld({
     }
   }, []);
 
+  const freezeMotion = useCallback(() => {
+    if (rafRef.current) {
+      cancelAnimationFrame(rafRef.current);
+      rafRef.current = 0;
+    }
+    touchPanningRef.current = false;
+    velRef.current.x = 0;
+    velRef.current.y = 0;
+    // Hold the current zoom frame — animating scale under the lightbox blur
+    // makes backdrop-filter shimmer.
+    paintSettled();
+  }, [paintSettled]);
+
   const scheduleRef = useRef<() => void>(() => {});
   const schedule = useCallback(() => {
+    if (!enabledRef.current || !introDoneRef.current) return;
     if (rafRef.current) return;
     rafRef.current = requestAnimationFrame(() => {
       rafRef.current = 0;
-      if (!introDoneRef.current) return;
+      // Lightbox may have frozen mid-frame — never keep coasting under the blur.
+      if (!introDoneRef.current || !enabledRef.current) {
+        paintSettled();
+        return;
+      }
 
       const v = velRef.current;
       const mobileFeel = mobileFeelRef.current;
       const velDecay = mobileFeel ? MOBILE_VEL_DECAY : DESKTOP_VEL_DECAY;
       let keepGoing = false;
+      // Finger-down pans directly; coast only after release.
       if (
+        !touchPanningRef.current &&
         !reduceMotionRef.current &&
         (Math.abs(v.x) > 0.05 || Math.abs(v.y) > 0.05)
       ) {
@@ -296,14 +322,15 @@ export function ArchiveInfiniteWorld({
         v.x *= velDecay;
         v.y *= velDecay;
         keepGoing = true;
-      } else {
+      } else if (!touchPanningRef.current) {
         v.x = 0;
         v.y = 0;
       }
 
       const speed = Math.hypot(v.x, v.y);
       if (userScrolledRef.current && !reduceMotionRef.current) {
-        const activityTarget = speed > SCROLL_ACTIVE_EPS ? 1 : 0;
+        const activityTarget =
+          touchPanningRef.current || speed > SCROLL_ACTIVE_EPS ? 1 : 0;
         const activityEase =
           activityTarget > scrollActivityRef.current
             ? mobileFeel
@@ -330,16 +357,17 @@ export function ArchiveInfiniteWorld({
       }
 
       if (
-        userScrolledRef.current &&
-        (Math.abs(scrollScaleRef.current - 1) > 0.001 ||
-          scrollActivityRef.current > 0.001)
+        touchPanningRef.current ||
+        (userScrolledRef.current &&
+          (Math.abs(scrollScaleRef.current - 1) > 0.001 ||
+            scrollActivityRef.current > 0.001))
       ) {
         keepGoing = true;
       }
 
       paintSettled();
       syncVisible();
-      if (keepGoing) scheduleRef.current();
+      if (keepGoing && enabledRef.current) scheduleRef.current();
     });
   }, [paintSettled, syncVisible]);
 
@@ -386,6 +414,11 @@ export function ArchiveInfiniteWorld({
     };
   }, [paintSettled, syncVisible]);
 
+  const paintSettledRef = useRef(paintSettled);
+  const syncVisibleRef = useRef(syncVisible);
+  paintSettledRef.current = paintSettled;
+  syncVisibleRef.current = syncVisible;
+
   useLayoutEffect(() => {
     introTweenRef.current?.kill();
     introTweenRef.current = null;
@@ -403,13 +436,19 @@ export function ArchiveInfiniteWorld({
         // Drop filter entirely so 3D tilt is not flattened by blur(0).
         gsap.set(stage, { clearProps: "filter" });
       }
-      paintSettled();
+      paintSettledRef.current();
       setIntroDone(true);
       onIntroCompleteRef.current?.();
     };
 
-    syncVisible(true);
-    paintSettled();
+    syncVisibleRef.current(true);
+    paintSettledRef.current();
+
+    // Already finished once — parent flipping animateIntro off must not replay.
+    if (introDoneRef.current && !animateIntro) {
+      finishIntro();
+      return;
+    }
 
     if (!animateIntro || reduceMotionRef.current || !images.length || !stage) {
       finishIntro();
@@ -433,21 +472,33 @@ export function ArchiveInfiniteWorld({
       tween.kill();
       introTweenRef.current = null;
     };
-  }, [animateIntro, images.length, paintSettled, syncVisible]);
+  }, [animateIntro, images.length]);
 
   useLayoutEffect(() => {
     if (!introDone) return;
     paintSettled();
   }, [introDone, paintSettled, visibleCards]);
 
+  // Freeze pan/zoom the instant the lightbox owns the page so the blur overlay
+  // samples a still grid (including mid zoom-in / zoom-out opens).
+  useLayoutEffect(() => {
+    enabledRef.current = enabled;
+    if (!enabled) {
+      freezeMotion();
+      return;
+    }
+    // After close: resume settle toward idle zoom if we were mid-scale.
+    if (introDoneRef.current) schedule();
+  }, [enabled, freezeMotion, schedule]);
+
   useEffect(() => {
     if (!interactionEnabled) return;
     const stage = stageRef.current;
     if (!stage) return;
 
-    // Wheel/trackpad pan only — no pointer drag so card clicks stay reliable.
     const onWheel = (event: WheelEvent) => {
       event.preventDefault();
+      if (!enabledRef.current) return;
       const gain = mobileFeelRef.current ? MOBILE_PAN_GAIN : 1;
       const dx = event.deltaX * gain;
       const dy = event.deltaY * gain;
@@ -457,21 +508,155 @@ export function ArchiveInfiniteWorld({
       camRef.current.y += dy;
       velRef.current.x = dx * (mobileFeelRef.current ? 0.55 : 0.4);
       velRef.current.y = dy * (mobileFeelRef.current ? 0.55 : 0.4);
+      paintSettled();
+      schedule();
+    };
+
+    // Touch/pen pan only — never mouse drag. Desktop pans with wheel/trackpad.
+    const PAN_THRESHOLD_PX = mobileFeelRef.current ? 4 : 8;
+    let pointerId: number | null = null;
+    let panning = false;
+    let lastX = 0;
+    let lastY = 0;
+    let startX = 0;
+    let startY = 0;
+    let suppressClick: ((event: Event) => void) | null = null;
+
+    const clearClickSuppress = () => {
+      if (!suppressClick) return;
+      stage.removeEventListener("click", suppressClick, true);
+      suppressClick = null;
+    };
+
+    const endPointer = (event: PointerEvent) => {
+      if (event.pointerId !== pointerId) return;
+      const wasPanning = panning;
+      pointerId = null;
+      panning = false;
+      touchPanningRef.current = false;
+      try {
+        if (stage.hasPointerCapture(event.pointerId)) {
+          stage.releasePointerCapture(event.pointerId);
+        }
+      } catch {
+        /* ignore */
+      }
+      if (!wasPanning) return;
+      // Slight flick boost on mobile so a short swipe still coasts.
+      if (mobileFeelRef.current) {
+        velRef.current.x *= 1.25;
+        velRef.current.y *= 1.25;
+      }
+      schedule();
+      // Pan started on a card button — block the synthetic click that would open it.
+      clearClickSuppress();
+      suppressClick = (clickEvent: Event) => {
+        clickEvent.preventDefault();
+        clickEvent.stopPropagation();
+        clearClickSuppress();
+      };
+      stage.addEventListener("click", suppressClick, true);
+      window.setTimeout(clearClickSuppress, 50);
+    };
+
+    const onPointerDown = (event: PointerEvent) => {
+      if (pointerId !== null) return;
+      // Mouse = scroll/trackpad only. Touch/pen = finger pan.
+      if (event.pointerType === "mouse") return;
+      if (event.button !== 0 && event.button !== -1) return;
+      pointerId = event.pointerId;
+      panning = false;
+      touchPanningRef.current = false;
+      // Kill residual coast so the new swipe starts clean.
+      velRef.current.x = 0;
+      velRef.current.y = 0;
+      lastX = event.clientX;
+      lastY = event.clientY;
+      startX = event.clientX;
+      startY = event.clientY;
+      clearClickSuppress();
+      try {
+        stage.setPointerCapture(event.pointerId);
+      } catch {
+        /* ignore */
+      }
+    };
+
+    const onPointerMove = (event: PointerEvent) => {
+      if (event.pointerId !== pointerId) return;
+      const rawDx = event.clientX - lastX;
+      const rawDy = event.clientY - lastY;
+      lastX = event.clientX;
+      lastY = event.clientY;
+      if (!panning) {
+        if (
+          Math.hypot(event.clientX - startX, event.clientY - startY) <
+          PAN_THRESHOLD_PX
+        ) {
+          return;
+        }
+        panning = true;
+        touchPanningRef.current = true;
+        userScrolledRef.current = true;
+        // Jump activity so zoom-out starts immediately on touch pans.
+        if (mobileFeelRef.current) {
+          scrollActivityRef.current = Math.max(scrollActivityRef.current, 0.75);
+        }
+      }
+      event.preventDefault();
+      if (!enabledRef.current) return;
+      const mobileFeel = mobileFeelRef.current;
+      const gain = mobileFeel ? MOBILE_PAN_GAIN : 1;
+      const dx = rawDx * gain;
+      const dy = rawDy * gain;
+      // Finger moves content with the pan (camera opposite the pointer delta).
+      camRef.current.x -= dx;
+      camRef.current.y -= dy;
+      // EMA velocity so release inertia matches the swipe without frame spikes.
+      const velGain = mobileFeel ? MOBILE_DRAG_VEL : DESKTOP_DRAG_VEL;
+      const blend = mobileFeel ? 0.35 : 0.5;
+      velRef.current.x = velRef.current.x * (1 - blend) + -dx * velGain * blend;
+      velRef.current.y = velRef.current.y * (1 - blend) + -dy * velGain * blend;
+      paintSettled();
       schedule();
     };
 
     stage.addEventListener("wheel", onWheel, { passive: false });
+    stage.addEventListener("pointerdown", onPointerDown);
+    stage.addEventListener("pointermove", onPointerMove, { passive: false });
+    stage.addEventListener("pointerup", endPointer);
+    stage.addEventListener("pointercancel", endPointer);
     return () => {
+      clearClickSuppress();
+      if (pointerId !== null) {
+        try {
+          if (stage.hasPointerCapture(pointerId)) {
+            stage.releasePointerCapture(pointerId);
+          }
+        } catch {
+          /* ignore */
+        }
+        pointerId = null;
+      }
+      panning = false;
+      touchPanningRef.current = false;
       stage.removeEventListener("wheel", onWheel);
+      stage.removeEventListener("pointerdown", onPointerDown);
+      stage.removeEventListener("pointermove", onPointerMove);
+      stage.removeEventListener("pointerup", endPointer);
+      stage.removeEventListener("pointercancel", endPointer);
     };
-  }, [interactionEnabled, schedule]);
+  }, [interactionEnabled, paintSettled, schedule]);
 
   const openCard = useCallback(
     (imageId: string) => {
       if (!interactionEnabled) return;
+      // Freeze before React disables the stage so zoom doesn't keep moving
+      // under the opening blur for a frame.
+      freezeMotion();
       onOpen(imageId);
     },
-    [interactionEnabled, onOpen],
+    [freezeMotion, interactionEnabled, onOpen],
   );
 
   return (
@@ -482,6 +667,7 @@ export function ArchiveInfiniteWorld({
       role="list"
       aria-label="Archive grid, scroll to pan in any direction"
       style={{
+        touchAction: "none",
         perspective: `${PERSPECTIVE}px`,
       }}
     >

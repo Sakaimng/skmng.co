@@ -74,7 +74,6 @@ function resolveInitialBootState(): "pending" | "preloader" | "content" {
 }
 /** Keep opacity at 1 on the backdrop — parent/self opacity kills backdrop-filter. */
 const LB_BACKDROP_BLUR = "blur(22px) saturate(0.9)";
-const LB_BACKDROP_CLEAR = "blur(0px) saturate(1)";
 const LB_BACKDROP_BG_OPEN = "rgba(5, 5, 5, 0.58)";
 const LB_BACKDROP_BG_CLOSED = "rgba(5, 5, 5, 0)";
 
@@ -206,18 +205,36 @@ const ArchiveStoryViewer = memo(function ArchiveStoryViewer({
     btn.focus({ preventScroll: true });
   }, []);
 
+  const releaseSwipeCapture = useCallback(
+    (e: ReactPointerEvent<HTMLDivElement>) => {
+      swipeRef.current = null;
+      try {
+        if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+          e.currentTarget.releasePointerCapture(e.pointerId);
+        }
+      } catch {
+        /* ignore */
+      }
+    },
+    [],
+  );
+
   const handleSwipeDown = useCallback((e: ReactPointerEvent<HTMLDivElement>) => {
     const target = e.target as HTMLElement;
     // Keep CLOSE / PREV / NEXT as plain clicks; allow swipe on backdrop + image.
     if (target.closest(".sb-viewer__close, .sb-viewer__edge")) return;
     swipeRef.current = { x: e.clientX, y: e.clientY };
-    e.currentTarget.setPointerCapture(e.pointerId);
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      /* ignore */
+    }
   }, []);
 
   const handleSwipeUp = useCallback(
     (e: ReactPointerEvent<HTMLDivElement>) => {
       const start = swipeRef.current;
-      swipeRef.current = null;
+      releaseSwipeCapture(e);
       if (!start) return;
       const dx = e.clientX - start.x;
       const dy = e.clientY - start.y;
@@ -231,12 +248,15 @@ const ArchiveStoryViewer = memo(function ArchiveStoryViewer({
         goPrev();
       }
     },
-    [goNext, goPrev],
+    [goNext, goPrev, releaseSwipeCapture],
   );
 
-  const handleSwipeCancel = useCallback(() => {
-    swipeRef.current = null;
-  }, []);
+  const handleSwipeCancel = useCallback(
+    (e: ReactPointerEvent<HTMLDivElement>) => {
+      releaseSwipeCapture(e);
+    },
+    [releaseSwipeCapture],
+  );
 
   const activeImage = images[activeIndex];
   const activeLabel = activeImage ? lightboxDisplayName(activeImage.name) : "";
@@ -666,13 +686,13 @@ export function ArchiveExperience({ images }: { images: AssetImage[] }) {
     lightboxTransitionTlRef.current = tl;
     if (chrome.length) tl.to(chrome, { autoAlpha: 0, duration: dur }, 0);
     if (backdrop) {
+      // Keep blur locked while the wash fades out — clearing filter mid-fade
+      // against the grid reads as a shimmer. Drop it only after unmount.
       tl.to(
         backdrop,
         {
-          backdropFilter: LB_BACKDROP_CLEAR,
           backgroundColor: LB_BACKDROP_BG_CLOSED,
           duration: dur,
-          onUpdate: () => syncBackdropFilter(backdrop),
         },
         0,
       );
@@ -719,9 +739,11 @@ export function ArchiveExperience({ images }: { images: AssetImage[] }) {
     }
     lightboxEnteredRef.current = true;
 
+    // Blur is constant from frame 0 — tweening backdrop-filter over a moving /
+    // mid-zoom grid makes the overlay shimmer. Only the dim wash + chrome fade.
     if (backdrop) {
       gsap.set(backdrop, {
-        backdropFilter: LB_BACKDROP_CLEAR,
+        backdropFilter: LB_BACKDROP_BLUR,
         backgroundColor: LB_BACKDROP_BG_CLOSED,
       });
       syncBackdropFilter(backdrop);
@@ -734,10 +756,8 @@ export function ArchiveExperience({ images }: { images: AssetImage[] }) {
       tl.to(
         backdrop,
         {
-          backdropFilter: LB_BACKDROP_BLUR,
           backgroundColor: LB_BACKDROP_BG_OPEN,
           duration: ARCHIVE_LIGHTBOX_FADE_S,
-          onUpdate: () => syncBackdropFilter(backdrop),
         },
         0,
       );
