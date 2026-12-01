@@ -570,6 +570,7 @@ export function WorkExperience({ projects, selectedSlug }: WorkExperienceProps) 
       saveWorkActiveSlug(slug);
 
       const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      const root = rootRef.current;
       const overlay = overlayRef.current;
 
       const navigate = () => {
@@ -578,22 +579,40 @@ export function WorkExperience({ projects, selectedSlug }: WorkExperienceProps) 
         router.push(nextPath);
       };
 
-      if (reduceMotion || !overlay) {
+      // Cover remount with the layout veil after the leave (same handoff as before).
+      const finishLeave = () => {
         dispatchWorkProjectLoading(true);
         if (overlay) gsap.set(overlay, { autoAlpha: 1, visibility: "visible" });
         navigate();
+      };
+
+      // Match homepage archive leave: blur + fade the directory, then push.
+      if (reduceMotion || !root) {
+        if (root) gsap.set(root, { autoAlpha: 0 });
+        finishLeave();
         return;
       }
 
-      dispatchWorkProjectLoading(true);
-      gsap.killTweensOf(overlay);
-      gsap.set(overlay, { autoAlpha: 0, visibility: "visible" });
-      gsap.to(overlay, {
-        autoAlpha: 1,
-        duration: WORK_OVERLAY_IN_S,
-        ease: "power2.inOut",
-        onComplete: navigate,
+      leaveTlRef.current?.kill();
+      gsap.killTweensOf(root);
+      gsap.set(root, { filter: "blur(0px)", willChange: "filter, opacity" });
+      leaveTlRef.current = gsap.timeline({
+        defaults: { ease: "power2.inOut" },
+        onComplete: () => {
+          gsap.set(root, { clearProps: "filter,willChange" });
+          leaveTlRef.current = null;
+          finishLeave();
+        },
       });
+      leaveTlRef.current.to(
+        root,
+        {
+          autoAlpha: 0,
+          filter: `blur(${WORK_LEAVE_BLUR_PX}px)`,
+          duration: WORK_LEAVE_OUTRO_S,
+        },
+        0,
+      );
     },
     [projects, router, selectedSlug],
   );
