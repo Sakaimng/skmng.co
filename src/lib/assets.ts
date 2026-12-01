@@ -1,5 +1,4 @@
 import { archiveAssetNames } from "@/data/archiveAssetNames";
-import { homeGalleryAssetNames } from "@/data/homeGalleryAssetNames";
 import { getAssetUrl } from "@/lib/assetUrls";
 
 export type AssetImage = {
@@ -20,12 +19,7 @@ function mapAssetNames(names: readonly string[]): AssetImage[] {
   }));
 }
 
-const homeGalleryImages = mapAssetNames(homeGalleryAssetNames);
 const archiveImages = mapAssetNames(archiveAssetNames);
-
-export async function getHomeGalleryImages(): Promise<AssetImage[]> {
-  return homeGalleryImages;
-}
 
 export async function getArchiveImages(): Promise<AssetImage[]> {
   return archiveImages;

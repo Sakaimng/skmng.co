@@ -15,19 +15,13 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       priority: 1,
     },
     {
-      url: `${base}/archive`,
-      lastModified: now,
-      changeFrequency: "weekly",
-      priority: 0.85,
-    },
-    {
-      url: `${base}/work`,
+      url: `${base}/project`,
       lastModified: now,
       changeFrequency: "weekly",
       priority: 0.8,
     },
     ...projects.map((project) => ({
-      url: `${base}/work/${encodeURIComponent(project.slug)}`,
+      url: `${base}/project/${encodeURIComponent(project.slug)}`,
       lastModified: now,
       changeFrequency: "monthly" as const,
       priority: 0.7,

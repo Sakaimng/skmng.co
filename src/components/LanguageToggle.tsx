@@ -69,6 +69,7 @@ export function LanguageToggle({
 
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
 
+    gsap.killTweensOf(el);
     gsap.fromTo(
       el,
       { opacity: 0 },
@@ -81,23 +82,9 @@ export function LanguageToggle({
   }, [locale]);
 
   const toggle = () => {
-    const next: Locale = locale === "en" ? "ja" : "en";
-    const el = actionRef.current;
-    const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-
-    const commit = () => setLocale(next);
-
-    if (!el || reduceMotion) {
-      commit();
-      return;
-    }
-
-    gsap.to(el, {
-      opacity: 0,
-      duration: 0.16,
-      ease: "power2.in",
-      onComplete: commit,
-    });
+    // Commit locale immediately so rapid clicks cannot land on a stale value
+    // while a label fade is still running.
+    setLocale(locale === "en" ? "ja" : "en");
   };
 
   return (

@@ -90,7 +90,9 @@ export function syncWorkChromeRegistry(
     workChromeCallbacks.onHover = patch.onHover;
   }
 
-  const { onSelect: _onSelect, onHover: _onHover, ...registryPatch } = patch;
+  const registryPatch = { ...patch };
+  delete registryPatch.onSelect;
+  delete registryPatch.onHover;
   const next = { ...registry, ...registryPatch };
   if (!registryChanged(registry, next)) return;
 

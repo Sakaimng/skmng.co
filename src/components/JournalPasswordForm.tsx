@@ -82,7 +82,7 @@ export function JournalPasswordForm({ nextPath }: { nextPath: string }) {
   return (
     <div
       ref={rootRef}
-      className="pointer-events-none fixed inset-x-0 z-30 flex justify-center px-[max(2vw,env(safe-area-inset-left))] max-md:bottom-0 max-md:pb-[max(4.5rem,env(safe-area-inset-bottom))] md:top-1/2"
+      className="pointer-events-none fixed inset-x-0 z-30 flex justify-center site-gutter-x max-md:bottom-0 max-md:pb-[max(4.5rem,var(--site-chrome-bottom))] md:top-1/2"
     >
       <form
         action={formAction}

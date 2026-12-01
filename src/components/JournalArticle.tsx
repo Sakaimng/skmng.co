@@ -31,9 +31,9 @@ export function JournalArticle({ entry }: { entry: JournalEntry }) {
 
   return (
     <div className="fixed inset-0 z-[70] overflow-hidden bg-background">
-      <div className="pointer-events-none fixed inset-x-0 top-[max(2.5%,env(safe-area-inset-top))] z-[80] flex items-start justify-between pl-[max(2vw,env(safe-area-inset-left))] pr-[max(2vw,env(safe-area-inset-right))]">
-        <div className="pointer-events-none flex items-center gap-[0.5em] text-foreground">
-          <p className={`m-0 leading-none ${locale === "en" ? "uppercase" : ""}`}>
+      <div className="pointer-events-none fixed inset-x-0 top-[var(--site-chrome-edge)] z-[80] flex items-start justify-between pl-[var(--site-gutter-left)] pr-[var(--site-gutter-right)]">
+        <div className="pointer-events-none flex items-center gap-[0.5em] text-foreground opacity-[var(--type-meta-opacity)]">
+          <p className={`m-0 leading-none tracking-[var(--type-micro-tracking)] ${locale === "en" ? "uppercase" : ""}`}>
             {dateLabel}
           </p>
           <p className="m-0 leading-none">{timeLabel}</p>
@@ -53,7 +53,7 @@ export function JournalArticle({ entry }: { entry: JournalEntry }) {
         onClick={() => entry.prev && navigate(`/journal/${entry.prev.slug}`)}
         disabled={!entry.prev}
         aria-label={messages.a11y.olderJournal}
-        className="fixed bottom-[max(2.5%,env(safe-area-inset-bottom))] left-[max(2vw,env(safe-area-inset-left))] z-[80] border-0 bg-transparent p-0 leading-none text-foreground disabled:opacity-0"
+        className="fixed bottom-[var(--site-chrome-bottom)] left-[var(--site-gutter-left)] z-[80] border-0 bg-transparent p-0 leading-none text-foreground disabled:opacity-0"
       >
         {messages.journal.older}
       </button>
@@ -62,14 +62,15 @@ export function JournalArticle({ entry }: { entry: JournalEntry }) {
         onClick={() => entry.next && navigate(`/journal/${entry.next.slug}`)}
         disabled={!entry.next}
         aria-label={messages.a11y.newerJournal}
-        className="fixed bottom-[max(2.5%,env(safe-area-inset-bottom))] right-[max(2vw,env(safe-area-inset-right))] z-[80] border-0 bg-transparent p-0 leading-none text-foreground disabled:opacity-0"
+        className="fixed bottom-[var(--site-chrome-bottom)] right-[var(--site-gutter-right)] z-[80] border-0 bg-transparent p-0 leading-none text-foreground disabled:opacity-0"
       >
         {messages.journal.newer}
       </button>
 
       <div className="h-full overflow-x-hidden overflow-y-auto">
-        <div className="relative mx-auto w-[81vw] pt-[max(5rem,calc(2.5%+3rem))] pb-[max(5rem,calc(2.5%+3.5rem))]">
+        <div className="relative mx-auto w-[min(81vw,42rem)] pt-[max(5rem,calc(var(--site-chrome-edge)+3rem))] pb-[max(5rem,calc(var(--site-chrome-bottom)+3.5rem))]">
           <article className="journal-entry flex w-full min-w-0 flex-col items-start text-left text-foreground">
+            <h1 className="sr-only">{entry.title}</h1>
             <div className="flex w-full min-w-0 flex-col items-start gap-5">
               {entry.paragraphs.map((paragraph, index) => (
                 <p

@@ -10,82 +10,18 @@ import {
   useRef,
   useState,
 } from "react";
+import { gsap } from "gsap";
 
-import { WorkProjectGallery } from "@/components/WorkProjectGallery";
 import { COVER_IMAGE_QUALITY } from "@/lib/imageQuality";
-import { releaseWorkCoverAfterPaint } from "@/lib/workCoverImage";
+import type { AssetImage } from "@/lib/assets";
 import { clearWorkEntryCover } from "@/lib/workNavEvents";
 import type { WorkProject } from "@/lib/works";
 import { getOrderedProjects } from "@/lib/works";
 
-const DESKTOP_EDGE_PX = 32;
-const MOBILE_EDGE_PX = 52;
-const DESKTOP_MAX_PULL_PX = 185;
-const DESKTOP_PULL_START_PX = 36;
-const MOBILE_MAX_PULL_PX = 124;
-const MOBILE_PULL_START_PX = 12;
-/** Touch pulls map finger travel → pull distance more generously on mobile. */
-const MOBILE_TOUCH_PULL_GAIN = 1.7;
+const WHEEL_TRAVEL = 1750;
+const EDGE_PX = 25;
+const NAV_ARM_MS = 2250;
 const MOBILE_MQ = "(max-width: 767px)";
-const HOLD_AT_MAX_MS = 580;
-const HOLD_AT_MAX_MOBILE_MS = 480;
-const WHEEL_PULL_STEP = 0.38;
-const WHEEL_IDLE_MS = 200;
-/** Incomplete pull release — ease-out settle (ms scales with pull distance). */
-const SNAP_BACK_MIN_MS = 380;
-const SNAP_BACK_MAX_MS = 760;
-const MOBILE_SNAP_BACK_MIN_MS = 560;
-const MOBILE_SNAP_BACK_MAX_MS = 980;
-
-function isMobilePullViewport() {
-  return typeof window !== "undefined" && window.matchMedia(MOBILE_MQ).matches;
-}
-
-function getMaxPullPx() {
-  return isMobilePullViewport() ? MOBILE_MAX_PULL_PX : DESKTOP_MAX_PULL_PX;
-}
-
-function getPullStartPx() {
-  return isMobilePullViewport() ? MOBILE_PULL_START_PX : DESKTOP_PULL_START_PX;
-}
-
-function getEdgePx() {
-  return isMobilePullViewport() ? MOBILE_EDGE_PX : DESKTOP_EDGE_PX;
-}
-
-function getTouchPullGain() {
-  return isMobilePullViewport() ? MOBILE_TOUCH_PULL_GAIN : 1;
-}
-
-function getHoldAtMaxMs() {
-  return isMobilePullViewport() ? HOLD_AT_MAX_MOBILE_MS : HOLD_AT_MAX_MS;
-}
-
-function pullToProgress(px: number) {
-  const start = getPullStartPx();
-  const max = getMaxPullPx();
-  if (px < start) return 0;
-  return Math.min(1, (px - start) / (max - start));
-}
-
-function easeOutQuint(t: number) {
-  return 1 - Math.pow(1 - t, 5);
-}
-
-function getSnapBackDurationMs(startPx: number) {
-  const maxPull = getMaxPullPx();
-  const min = isMobilePullViewport() ? MOBILE_SNAP_BACK_MIN_MS : SNAP_BACK_MIN_MS;
-  const maxMs = isMobilePullViewport() ? MOBILE_SNAP_BACK_MAX_MS : SNAP_BACK_MAX_MS;
-  if (!maxPull) return min;
-  return min + (maxMs - min) * Math.min(1, startPx / maxPull);
-}
-
-function easeSnapBack(t: number) {
-  if (isMobilePullViewport()) {
-    return 1 - Math.pow(1 - t, 4);
-  }
-  return easeOutQuint(t);
-}
 
 type WorkProjectScrollProps = {
   project: WorkProject;
@@ -97,14 +33,93 @@ type WorkProjectScrollProps = {
     commit: () => void,
   ) => void;
   onInitialHeroReady?: () => void;
-  /** Wait until parent has synced session flags before firing hero ready. */
   deferHeroReady?: boolean;
 };
 
-function getScrollEndOffset(root: HTMLElement, endEl: HTMLElement) {
-  const rootRect = root.getBoundingClientRect();
-  const endRect = endEl.getBoundingClientRect();
-  return root.scrollTop + (endRect.bottom - rootRect.top);
+type WideBlock = { type: "wide"; image: AssetImage; mediaIndex: number };
+type PortraitBlock = {
+  type: "portrait";
+  image: AssetImage;
+  mediaIndex: number;
+};
+type PairBlock = {
+  type: "pair";
+  left: AssetImage;
+  right: AssetImage;
+  mediaIndex: number;
+  alignEnd: boolean;
+};
+type MediaBlock = WideBlock | PortraitBlock | PairBlock;
+
+function isPortrait(image: AssetImage) {
+  return (
+    image.width != null &&
+    image.height != null &&
+    image.height > image.width
+  );
+}
+
+/** Full-width frames, with neighbouring portraits paired side by side. */
+function buildBlocks(images: AssetImage[]): MediaBlock[] {
+  const blocks: MediaBlock[] = [];
+  let alignEnd = true;
+  for (let index = 0; index < images.length; index += 1) {
+    const image = images[index];
+    const next = images[index + 1];
+    if (image && next && isPortrait(image) && isPortrait(next)) {
+      blocks.push({
+        type: "pair",
+        left: image,
+        right: next,
+        mediaIndex: index,
+        alignEnd,
+      });
+      alignEnd = !alignEnd;
+      index += 1;
+      continue;
+    }
+    if (image && isPortrait(image)) {
+      blocks.push({ type: "portrait", image, mediaIndex: index });
+      continue;
+    }
+    if (image) blocks.push({ type: "wide", image, mediaIndex: index });
+  }
+  return blocks;
+}
+
+function scrollDuration(distance: number, scrollSpan: number) {
+  const span = Math.max(scrollSpan, 1);
+  const scaled = 0.8 + 2 * Math.sqrt(Math.min(1, Math.abs(distance) / span));
+  const factor = span < 3000 ? 0.8 : span > 10000 ? 1.2 : 1;
+  return Math.max(1, Math.min(2.75, scaled * factor));
+}
+
+function ProjectPhoto({
+  image,
+  priority = false,
+  className,
+  alt,
+  sizes,
+}: {
+  image: AssetImage;
+  priority?: boolean;
+  className: string;
+  alt: string;
+  sizes: string;
+}) {
+  return (
+    <Image
+      src={image.url}
+      alt={alt}
+      width={image.width ?? 1920}
+      height={image.height ?? 1080}
+      quality={COVER_IMAGE_QUALITY}
+      sizes={sizes}
+      priority={priority}
+      draggable={false}
+      className={className}
+    />
+  );
 }
 
 export const WorkProjectScroll = memo(function WorkProjectScroll({
@@ -115,845 +130,459 @@ export const WorkProjectScroll = memo(function WorkProjectScroll({
   onInitialHeroReady,
   deferHeroReady = false,
 }: WorkProjectScrollProps) {
-  const heroEndRef = useRef<HTMLDivElement>(null);
-  const lastImageRef = useRef<HTMLDivElement>(null);
-  const maxScrollRef = useRef(0);
-  const pullPxRef = useRef(0);
-  const transitioningRef = useRef(false);
-  const pointerActiveRef = useRef(false);
-  const activePointerIdRef = useRef<number | null>(null);
-  const activeTouchCountRef = useRef(0);
-  const wheelPullActiveRef = useRef(false);
-  const wheelPullTimerRef = useRef<number | null>(null);
-  const bottomArmedRef = useRef(false);
-  const dragStartYRef = useRef<number | null>(null);
-  const touchDragStartYRef = useRef<number | null>(null);
-  const touchPullAtStartRef = useRef(0);
-  const pullAtStartRef = useRef(0);
-  const holdAtMaxTimerRef = useRef<number | null>(null);
-  const holdFillRafRef = useRef<number | null>(null);
-  const snapBackRafRef = useRef<number | null>(null);
-  const initialHeroReadyRef = useRef(false);
-  const onAdvanceToNextRef = useRef(onAdvanceToNext);
-  const onInitialHeroReadyRef = useRef(onInitialHeroReady);
-  const deferHeroReadyRef = useRef(deferHeroReady);
+  const caseRootRef = useRef<HTMLDivElement>(null);
+  const columnRef = useRef<HTMLElement>(null);
+  const railRef = useRef<HTMLDivElement>(null);
+  const railInnerRef = useRef<HTMLDivElement>(null);
+  const frameRef = useRef<HTMLSpanElement>(null);
+  const nextCueRef = useRef<HTMLDivElement>(null);
+  const prevCueRef = useRef<HTMLDivElement>(null);
+  const nextLabelRef = useRef<HTMLParagraphElement>(null);
+  const prevLabelRef = useRef<HTMLParagraphElement>(null);
+  const nextVeilRef = useRef<HTMLDivElement>(null);
+  const prevVeilRef = useRef<HTMLDivElement>(null);
+  const heroReadyRef = useRef(false);
+  const navArmedRef = useRef(false);
+  const navigatingRef = useRef(false);
+  const nextTravelRef = useRef(0);
+  const prevTravelRef = useRef(0);
+  const nextShownRef = useRef(false);
+  const prevShownRef = useRef(false);
 
-  /** Pull transform + clip are written straight to the DOM (no per-frame React
-   *  re-render) so the gesture stays smooth on mobile. */
-  const scrollInnerRef = useRef<HTMLDivElement>(null);
-  const nextZoneRef = useRef<HTMLDivElement>(null);
-  const labelFillRef = useRef<HTMLSpanElement>(null);
-  const willChangeActiveRef = useRef(false);
+  const [progress, setProgress] = useState(0);
+  const [nextProgress, setNextProgress] = useState(0);
+  const [prevProgress, setPrevProgress] = useState(0);
+  const [mobile, setMobile] = useState(false);
+  const [atEnd, setAtEnd] = useState(false);
+  const [atStart, setAtStart] = useState(true);
 
-  /** Hide the bridge thumbnail once the optimized hero image has painted. */
-  const [heroLoaded, setHeroLoaded] = useState(false);
+  const blocks = useMemo(() => buildBlocks(project.images), [project.images]);
+  const ordered = useMemo(() => getOrderedProjects(projects), [projects]);
+  const projectIndex = ordered.findIndex((entry) => entry.slug === project.slug);
+  const nextProject =
+    projectIndex >= 0 ? ordered[(projectIndex + 1) % ordered.length] : null;
+  const prevProject =
+    projectIndex >= 0
+      ? ordered[(projectIndex - 1 + ordered.length) % ordered.length]
+      : null;
 
-  onAdvanceToNextRef.current = onAdvanceToNext;
-  onInitialHeroReadyRef.current = onInitialHeroReady;
-  deferHeroReadyRef.current = deferHeroReady;
+  const goTo = useCallback(
+    (slug: string | undefined) => {
+      if (!slug || slug === project.slug || navigatingRef.current) return;
+      navigatingRef.current = true;
+      onAdvanceToNext(project.slug, slug, () => {});
+    },
+    [onAdvanceToNext, project.slug],
+  );
 
-  const nextSlug = useMemo(() => {
-    const ordered = getOrderedProjects(projects);
-    if (ordered.length <= 1) return null;
-
-    const index = ordered.findIndex((entry) => entry.slug === project.slug);
-    if (index < 0) return null;
-
-    return ordered[(index + 1) % ordered.length].slug;
-  }, [project.slug, projects]);
-
-  const getScrollEndElement = useCallback(() => {
-    return lastImageRef.current ?? heroEndRef.current;
+  useLayoutEffect(() => {
+    document.documentElement.dataset.projectCase = "1";
+    clearWorkEntryCover();
+    return () => {
+      delete document.documentElement.dataset.projectCase;
+    };
   }, []);
 
-  const syncMaxScroll = useCallback(() => {
-    if (pullPxRef.current > 0) return;
+  useEffect(() => {
+    if (deferHeroReady || heroReadyRef.current) return;
+    heroReadyRef.current = true;
+    onInitialHeroReady?.();
+  }, [deferHeroReady, onInitialHeroReady, project.slug]);
 
+  useLayoutEffect(() => {
+    const reduce = window.matchMedia(
+      "(prefers-reduced-motion: reduce)",
+    ).matches;
+    const root = caseRootRef.current;
+    const column = columnRef.current;
+    const rail = railRef.current;
+    if (!column || !root) return;
+
+    const frames = Array.from(
+      column.querySelectorAll<HTMLElement>("[data-case-frame]"),
+    );
+    const copy = Array.from(
+      column.querySelectorAll<HTMLElement>("[data-case-copy]"),
+    );
+
+    if (reduce) {
+      root.dataset.intro = "0";
+      gsap.set([...frames, ...copy, rail].filter(Boolean), {
+        opacity: 1,
+        y: 0,
+        filter: "none",
+      });
+      frames.forEach((frame) => {
+        const photo = frame.querySelector("img");
+        if (photo) gsap.set(photo, { scale: 1 });
+      });
+      return;
+    }
+
+    // CSS keeps these hidden until GSAP takes over — avoids a one-frame flash.
+    root.dataset.intro = "1";
+    gsap.set(frames, { opacity: 0, y: 75 });
+    gsap.set(copy, { opacity: 0, y: 5, filter: "blur(4px)" });
+    if (rail) gsap.set(rail, { opacity: 0, filter: "blur(5px)" });
+    frames.forEach((frame) => {
+      const photo = frame.querySelector("img");
+      if (photo) gsap.set(photo, { scale: 1.15 });
+    });
+    root.dataset.intro = "0";
+
+    const tweens: gsap.core.Tween[] = [];
+    copy.forEach((el, index) => {
+      tweens.push(
+        gsap.to(el, {
+          y: 0,
+          opacity: 1,
+          filter: "blur(0px)",
+          duration: 1.75,
+          delay: 0.2 + index * 0.05,
+          ease: "power3.out",
+        }),
+      );
+    });
+    frames.forEach((frame) => {
+      const index = Number(frame.dataset.caseFrame ?? 0);
+      const delay = 0.12 + index * 0.1;
+      tweens.push(
+        gsap.to(frame, {
+          opacity: 1,
+          y: 0,
+          duration: 1.5,
+          delay,
+          ease: "power3.out",
+        }),
+      );
+      const photo = frame.querySelector("img");
+      if (photo) {
+        tweens.push(
+          gsap.to(photo, {
+            scale: 1,
+            duration: 1.75,
+            delay,
+            ease: "power3.out",
+          }),
+        );
+      }
+    });
+    if (rail) {
+      tweens.push(
+        gsap.to(rail, {
+          opacity: 1,
+          filter: "blur(0px)",
+          duration: 1.75,
+          delay: 0.08,
+          ease: "power3.inOut",
+        }),
+      );
+    }
+
+    return () => {
+      tweens.forEach((tween) => tween.kill());
+    };
+  }, [project.slug]);
+
+  useEffect(() => {
     const root = scrollRootRef.current;
-    const end = getScrollEndElement();
-    if (!root || !end) return;
+    const rail = railInnerRef.current;
+    const frame = frameRef.current;
+    if (!root) return;
 
-    const scrollEnd = getScrollEndOffset(root, end);
-    maxScrollRef.current = Math.max(0, scrollEnd - root.clientHeight);
-  }, [getScrollEndElement, scrollRootRef]);
+    const sync = () => {
+      const max = root.scrollHeight - root.clientHeight;
+      const ratio = max <= 0 ? 0 : root.scrollTop / max;
+      setProgress(Math.round(ratio * 100));
+      setAtEnd(root.scrollTop + root.clientHeight >= root.scrollHeight - EDGE_PX);
+      setAtStart(root.scrollTop <= EDGE_PX);
+      if (rail && frame) {
+        const travel = Math.max(0, rail.offsetHeight - frame.offsetHeight);
+        frame.style.transform = `translateY(${ratio * travel}px) scale(1.1)`;
+      }
+    };
 
-  const isAtBottom = useCallback(() => {
-    const root = scrollRootRef.current;
-    if (!root) return false;
-    return root.scrollTop >= maxScrollRef.current - getEdgePx();
-  }, [scrollRootRef]);
+    sync();
+    root.addEventListener("scroll", sync, { passive: true });
+    const observer = new ResizeObserver(sync);
+    observer.observe(root);
+    if (columnRef.current) observer.observe(columnRef.current);
+    return () => {
+      root.removeEventListener("scroll", sync);
+      observer.disconnect();
+    };
+  }, [project.slug, scrollRootRef]);
 
-  const updateBottomArmed = useCallback(() => {
-    bottomArmedRef.current = isAtBottom();
-  }, [isAtBottom]);
+  useEffect(() => {
+    const media = window.matchMedia(MOBILE_MQ);
+    const apply = () => setMobile(media.matches);
+    apply();
+    media.addEventListener("change", apply);
+    return () => media.removeEventListener("change", apply);
+  }, []);
 
-  const isGestureHolding = useCallback(() => {
-    return (
-      pointerActiveRef.current ||
-      activeTouchCountRef.current > 0 ||
-      wheelPullActiveRef.current
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      navArmedRef.current = true;
+    }, NAV_ARM_MS);
+    return () => window.clearTimeout(timer);
+  }, [project.slug]);
+
+  const showCue = useCallback((direction: "next" | "prev") => {
+    const cue = direction === "next" ? nextCueRef.current : prevCueRef.current;
+    const label =
+      direction === "next" ? nextLabelRef.current : prevLabelRef.current;
+    const shown = direction === "next" ? nextShownRef : prevShownRef;
+    if (!cue || !label || shown.current) return;
+    shown.current = true;
+    gsap.killTweensOf([cue, label]);
+    gsap.to(cue, { opacity: 1, duration: 0.3, ease: "power2.out" });
+    gsap.fromTo(
+      label,
+      { y: direction === "next" ? "50%" : "-50%", filter: "blur(2px)" },
+      { y: "0%", filter: "blur(0px)", duration: 0.6, delay: 0.1, ease: "power2.out" },
     );
   }, []);
 
-  const cancelSnapBack = useCallback(() => {
-    if (snapBackRafRef.current != null) {
-      cancelAnimationFrame(snapBackRafRef.current);
-      snapBackRafRef.current = null;
-    }
-  }, []);
-
-  /** Cancel both the hold-to-advance timer and its fill animation. */
-  const cancelHold = useCallback(() => {
-    if (holdAtMaxTimerRef.current != null) {
-      window.clearTimeout(holdAtMaxTimerRef.current);
-      holdAtMaxTimerRef.current = null;
-    }
-    if (holdFillRafRef.current != null) {
-      cancelAnimationFrame(holdFillRafRef.current);
-      holdFillRafRef.current = null;
-    }
-  }, []);
-
-  /** Set the label fill (clip wipe) — driven by the hold timer, not the pull. */
-  const setFill = useCallback((progress: number) => {
-    const fill = labelFillRef.current;
-    if (fill) fill.style.clipPath = `inset(0 ${(1 - progress) * 100}% 0 0)`;
-  }, []);
-
-  /** Write the pull transform + label reveal directly to the DOM. `will-change`
-   *  is kept on for the whole gesture (incl. the snap-back settle) so the layer
-   *  is never de-promoted mid-animation (which caused a recomposite flicker).
-   *  Pass `fill` to also set the label fill; omit it to leave the fill alone
-   *  (the hold-fill rAF owns it while holding at max). */
-  const applyPull = useCallback(
-    (px: number, fill?: number) => {
-      const active = px > 0;
-      const inner = scrollInnerRef.current;
-      const zone = nextZoneRef.current;
-
-      if (active !== willChangeActiveRef.current) {
-        willChangeActiveRef.current = active;
-        if (inner) inner.style.willChange = active ? "transform" : "";
-        // The label is fixed and only fades in — promote opacity, not transform.
-        if (zone) zone.style.willChange = active ? "opacity" : "";
-      }
-
-      // Only the scrolled content moves with the pull; the "NEXT PROJECT" label
-      // stays fixed and is revealed (fades in) by the pull instead of sliding.
-      if (inner) inner.style.transform = active ? `translate3d(0, -${px}px, 0)` : "";
-      if (zone) {
-        const start = getPullStartPx();
-        zone.style.opacity = active
-          ? String(Math.min(1, px / Math.max(1, start)))
-          : "0";
-      }
-      if (fill !== undefined) setFill(fill);
-    },
-    [setFill],
-  );
-
-  const clearPullState = useCallback(() => {
-    dragStartYRef.current = null;
-    touchDragStartYRef.current = null;
-    pullAtStartRef.current = 0;
-    touchPullAtStartRef.current = 0;
-    wheelPullActiveRef.current = false;
-    if (wheelPullTimerRef.current != null) {
-      window.clearTimeout(wheelPullTimerRef.current);
-      wheelPullTimerRef.current = null;
-    }
-    cancelHold();
-    pullPxRef.current = 0;
-    applyPull(0, 0);
-
-    const root = scrollRootRef.current;
-    if (root) {
-      delete root.dataset.workPullEngaged;
-      root.style.touchAction = "";
-    }
-  }, [applyPull, cancelHold, scrollRootRef]);
-
-  const resetPull = useCallback(() => {
-    cancelSnapBack();
-    clearPullState();
-  }, [cancelSnapBack, clearPullState]);
-
-  const animateSnapBack = useCallback(() => {
-    cancelSnapBack();
-
-    const startPx = pullPxRef.current;
-    if (startPx <= 0) {
-      clearPullState();
-      return;
-    }
-
-    if (
-      typeof window !== "undefined" &&
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches
-    ) {
-      clearPullState();
-      return;
-    }
-
-    // Stop any hold-to-advance fill; the label fades out via the zone opacity
-    // as the content settles back (reset to empty in clearPullState).
-    cancelHold();
-
-    const root = scrollRootRef.current;
-    if (root) {
-      delete root.dataset.workPullEngaged;
-      root.style.touchAction = nextSlug ? "pan-y" : "";
-    }
-
-    const duration = getSnapBackDurationMs(startPx);
-    const startTime = performance.now();
-
-    const tick = (now: number) => {
-      const t = Math.min(1, (now - startTime) / duration);
-      const eased = easeSnapBack(t);
-      const px = startPx * (1 - eased);
-
-      pullPxRef.current = px;
-      applyPull(px);
-
-      if (t < 1) {
-        snapBackRafRef.current = requestAnimationFrame(tick);
-        return;
-      }
-
-      snapBackRafRef.current = null;
-      clearPullState();
-    };
-
-    snapBackRafRef.current = requestAnimationFrame(tick);
-  }, [applyPull, cancelHold, cancelSnapBack, clearPullState, nextSlug, scrollRootRef]);
-
-  const lockPullAtMax = useCallback(() => {
-    const maxPull = getMaxPullPx();
-    dragStartYRef.current = null;
-    touchDragStartYRef.current = null;
-    pullAtStartRef.current = maxPull;
-    touchPullAtStartRef.current = maxPull;
-    wheelPullActiveRef.current = false;
-    if (wheelPullTimerRef.current != null) {
-      window.clearTimeout(wheelPullTimerRef.current);
-      wheelPullTimerRef.current = null;
-    }
-    cancelHold();
-    pullPxRef.current = maxPull;
-    applyPull(maxPull, 1);
-  }, [applyPull, cancelHold]);
-
-  const completeAdvance = useCallback(() => {
-    if (!nextSlug || transitioningRef.current) return;
-
-    transitioningRef.current = true;
-    pointerActiveRef.current = false;
-    activePointerIdRef.current = null;
-    lockPullAtMax();
-
-    onAdvanceToNextRef.current(project.slug, nextSlug, () => {
-      transitioningRef.current = false;
-    });
-  }, [lockPullAtMax, nextSlug, project.slug]);
-
-  const scheduleHoldAtMaxAdvance = useCallback(() => {
-    if (holdFillRafRef.current != null) return; // hold fill already running
-
-    const holdMs = getHoldAtMaxMs();
-    let lastFrame = performance.now();
-    let heldMs = 0;
-
-    // The fill accumulates ONLY time spent actively holding at max — it pauses
-    // the instant the pull is released/idle, and advances once it fills.
-    const tick = (now: number) => {
-      holdFillRafRef.current = null;
-      if (transitioningRef.current) return;
-      if (!isGestureHolding() || pullPxRef.current < getMaxPullPx() - 0.5) {
-        return;
-      }
-
-      heldMs += now - lastFrame;
-      lastFrame = now;
-      const p = Math.min(1, heldMs / holdMs);
-      setFill(p);
-
-      if (p >= 1) {
-        completeAdvance();
-        return;
-      }
-      holdFillRafRef.current = requestAnimationFrame(tick);
-    };
-
-    lastFrame = performance.now();
-    holdFillRafRef.current = requestAnimationFrame(tick);
-  }, [completeAdvance, isGestureHolding, setFill]);
-
-  const setPull = useCallback(
-    (px: number) => {
-      if (transitioningRef.current) return;
-
-      cancelSnapBack();
-
-      const maxPull = getMaxPullPx();
-      const pullStart = getPullStartPx();
-      const next = Math.max(0, Math.min(maxPull, px));
-      pullPxRef.current = next;
-
-      const root = scrollRootRef.current;
-      const holding = isGestureHolding();
-
-      if (root) {
-        if (next >= pullStart && holding) {
-          root.dataset.workPullEngaged = "1";
-          root.style.touchAction = "none";
-        } else if (next <= 0) {
-          delete root.dataset.workPullEngaged;
-          root.style.touchAction = "";
-        }
-      }
-
-      // Filling the label is driven by HOLDING at max, not by pull distance.
-      const atMaxHold =
-        holding && next >= pullStart && pullToProgress(next) >= 1;
-
-      if (atMaxHold) {
-        // Leave the fill to the hold rAF (omit the fill arg).
-        applyPull(next);
-        scheduleHoldAtMaxAdvance();
-      } else {
-        cancelHold();
-        applyPull(next, 0);
-      }
-    },
-    [
-      applyPull,
-      cancelHold,
-      cancelSnapBack,
-      isGestureHolding,
-      scheduleHoldAtMaxAdvance,
-      scrollRootRef,
-    ],
-  );
-
-  const clampScroll = useCallback(() => {
-    const root = scrollRootRef.current;
-    if (!root || transitioningRef.current) return;
-
-    if (pullPxRef.current <= 0) {
-      syncMaxScroll();
-    }
-
-    updateBottomArmed();
-
-    if (pullPxRef.current > 0) {
-      if (Math.abs(root.scrollTop - maxScrollRef.current) > 0.5) {
-        root.scrollTop = maxScrollRef.current;
-      }
-      return;
-    }
-
-    const max = maxScrollRef.current;
-    if (root.scrollTop > max + 0.5) {
-      root.scrollTop = max;
-    }
-  }, [scrollRootRef, syncMaxScroll, updateBottomArmed]);
-
-  const commitGestureEnd = useCallback(() => {
-    if (transitioningRef.current) return;
-    if (isGestureHolding()) return;
-
-    pointerActiveRef.current = false;
-    activePointerIdRef.current = null;
-    dragStartYRef.current = null;
-    touchDragStartYRef.current = null;
-
-    const px = pullPxRef.current;
-    if (px > 0 && pullToProgress(px) < 1) {
-      animateSnapBack();
-      return;
-    }
-
-    resetPull();
-  }, [animateSnapBack, isGestureHolding, resetPull]);
-
-  const beginPullGesture = useCallback(
-    (clientY: number, pointerId: number) => {
-      if (pointerActiveRef.current && activePointerIdRef.current === pointerId) {
-        return;
-      }
-
-      pointerActiveRef.current = true;
-      activePointerIdRef.current = pointerId;
-      dragStartYRef.current = clientY;
-      pullAtStartRef.current = pullPxRef.current;
-
-      const root = scrollRootRef.current;
-      if (root && !root.hasPointerCapture(pointerId)) {
-        root.setPointerCapture(pointerId);
-      }
-    },
-    [scrollRootRef],
-  );
-
-  const onPointerDown = useCallback(
-    (event: PointerEvent) => {
-      if (!nextSlug || transitioningRef.current) return;
-      if (event.pointerType === "touch") return;
-      if (event.button !== 0) return;
-
-      syncMaxScroll();
-      updateBottomArmed();
-      if (!bottomArmedRef.current) return;
-
-      event.preventDefault();
-      beginPullGesture(event.clientY, event.pointerId);
-    },
-    [beginPullGesture, nextSlug, syncMaxScroll, updateBottomArmed],
-  );
-
-  const onPointerMove = useCallback(
-    (event: PointerEvent) => {
-      if (transitioningRef.current || !nextSlug) return;
-      if (event.pointerType === "touch") return;
-
-      if (!pointerActiveRef.current) {
-        syncMaxScroll();
-        updateBottomArmed();
-        if (!bottomArmedRef.current || event.buttons === 0) return;
-
-        event.preventDefault();
-        beginPullGesture(event.clientY, event.pointerId);
-      }
-
-      if (
-        !pointerActiveRef.current ||
-        dragStartYRef.current == null ||
-        activePointerIdRef.current !== event.pointerId
-      ) {
-        return;
-      }
-
-      const delta = dragStartYRef.current - event.clientY;
-      if (delta <= 0 && pullPxRef.current <= 0) return;
-
-      event.preventDefault();
-      setPull(pullAtStartRef.current + delta);
-
-      const root = scrollRootRef.current;
-      if (root) {
-        root.scrollTop = maxScrollRef.current;
-        root.style.touchAction = "none";
-      }
-    },
-    [beginPullGesture, nextSlug, scrollRootRef, setPull, syncMaxScroll, updateBottomArmed],
-  );
-
-  const onTouchStart = useCallback(
-    (event: TouchEvent) => {
-      if (!nextSlug || transitioningRef.current || event.touches.length !== 1) return;
-
-      syncMaxScroll();
-      updateBottomArmed();
-      if (!bottomArmedRef.current) return;
-
-      touchDragStartYRef.current = event.touches[0]!.clientY;
-      touchPullAtStartRef.current = pullPxRef.current;
-      activeTouchCountRef.current = event.touches.length;
-    },
-    [nextSlug, syncMaxScroll, updateBottomArmed],
-  );
-
-  const onTouchMove = useCallback(
-    (event: TouchEvent) => {
-      if (!nextSlug || transitioningRef.current || event.touches.length !== 1) return;
-
-      const touch = event.touches[0]!;
-
-      if (touchDragStartYRef.current == null) {
-        syncMaxScroll();
-        updateBottomArmed();
-        if (!bottomArmedRef.current) return;
-
-        touchDragStartYRef.current = touch.clientY;
-        touchPullAtStartRef.current = pullPxRef.current;
-      }
-
-      const delta =
-        (touchDragStartYRef.current - touch.clientY) * getTouchPullGain();
-      if (delta <= 0 && pullPxRef.current <= 0) return;
-
-      event.preventDefault();
-      pointerActiveRef.current = true;
-      setPull(touchPullAtStartRef.current + delta);
-
-      const root = scrollRootRef.current;
-      if (root) {
-        root.scrollTop = maxScrollRef.current;
-        root.style.touchAction = "none";
-      }
-    },
-    [nextSlug, scrollRootRef, setPull, syncMaxScroll, updateBottomArmed],
-  );
-
-  const onTouchEnd = useCallback(
-    (event: TouchEvent) => {
-      activeTouchCountRef.current = event.touches.length;
-      touchDragStartYRef.current = null;
-
-      if (event.touches.length > 0) return;
-      if (pullPxRef.current < getPullStartPx()) return;
-
-      pointerActiveRef.current = false;
-      activePointerIdRef.current = null;
-      dragStartYRef.current = null;
-      requestAnimationFrame(() => {
-        requestAnimationFrame(commitGestureEnd);
+  const hideCue = useCallback((direction: "next" | "prev") => {
+    const cue = direction === "next" ? nextCueRef.current : prevCueRef.current;
+    const label =
+      direction === "next" ? nextLabelRef.current : prevLabelRef.current;
+    const veil = direction === "next" ? nextVeilRef.current : prevVeilRef.current;
+    const shown = direction === "next" ? nextShownRef : prevShownRef;
+    const travel = direction === "next" ? nextTravelRef : prevTravelRef;
+    if (!shown.current) return;
+    shown.current = false;
+    travel.current = 0;
+    if (direction === "next") setNextProgress(0);
+    else setPrevProgress(0);
+    if (cue) gsap.to(cue, { opacity: 0, duration: 0.3, delay: 0.1, ease: "power2.out" });
+    if (label) {
+      gsap.to(label, {
+        y: direction === "next" ? "-50%" : "50%",
+        filter: "blur(2px)",
+        duration: 0.4,
+        ease: "power2.out",
       });
-    },
-    [commitGestureEnd],
-  );
-
-  const onPointerUp = useCallback(
-    (event: PointerEvent) => {
-      if (activePointerIdRef.current !== event.pointerId) return;
-
-      const root = scrollRootRef.current;
-      if (root?.hasPointerCapture(event.pointerId)) {
-        root.releasePointerCapture(event.pointerId);
-      }
-
-      if (pullPxRef.current >= getPullStartPx()) {
-        pointerActiveRef.current = false;
-        activePointerIdRef.current = null;
-        dragStartYRef.current = null;
-        requestAnimationFrame(() => {
-          requestAnimationFrame(commitGestureEnd);
-        });
-        return;
-      }
-
-      pointerActiveRef.current = false;
-      activePointerIdRef.current = null;
-      dragStartYRef.current = null;
-      commitGestureEnd();
-    },
-    [commitGestureEnd, scrollRootRef],
-  );
-
-  const onPointerCancel = useCallback((event: PointerEvent) => {
-    if (activePointerIdRef.current !== event.pointerId) return;
-    if (pullPxRef.current >= getPullStartPx() || activeTouchCountRef.current > 0) return;
-
-    pointerActiveRef.current = false;
-    activePointerIdRef.current = null;
-    dragStartYRef.current = null;
-  }, []);
-
-  const onLostPointerCapture = useCallback(
-    (event: PointerEvent) => {
-      if (
-        pullPxRef.current < getPullStartPx() ||
-        activePointerIdRef.current !== event.pointerId
-      ) {
-        return;
-      }
-
-      if (isGestureHolding()) {
-        scrollRootRef.current?.setPointerCapture(event.pointerId);
-      }
-    },
-    [isGestureHolding, scrollRootRef],
-  );
-
-  const onWheel = useCallback(
-    (event: WheelEvent) => {
-      if (!nextSlug || transitioningRef.current) return;
-
-      syncMaxScroll();
-      updateBottomArmed();
-      if (!bottomArmedRef.current || event.deltaY <= 0) return;
-
-      event.preventDefault();
-      wheelPullActiveRef.current = true;
-      setPull(pullPxRef.current + event.deltaY * WHEEL_PULL_STEP);
-
-      const root = scrollRootRef.current;
-      if (root) root.scrollTop = maxScrollRef.current;
-
-      if (wheelPullTimerRef.current != null) {
-        window.clearTimeout(wheelPullTimerRef.current);
-      }
-      const idleMs =
-        pullPxRef.current >= getMaxPullPx() - 0.5
-          ? getHoldAtMaxMs() + WHEEL_IDLE_MS
-          : WHEEL_IDLE_MS;
-      wheelPullTimerRef.current = window.setTimeout(() => {
-        wheelPullActiveRef.current = false;
-        wheelPullTimerRef.current = null;
-        if (!transitioningRef.current) {
-          commitGestureEnd();
-        }
-      }, idleMs);
-    },
-    [commitGestureEnd, nextSlug, scrollRootRef, setPull, syncMaxScroll, updateBottomArmed],
-  );
-
-  const tryInitialHeroReady = useCallback(() => {
-    if (initialHeroReadyRef.current || deferHeroReadyRef.current) return;
-    initialHeroReadyRef.current = true;
-    onInitialHeroReadyRef.current?.();
-  }, []);
-
-  const handleHeroLoad = useCallback(
-    (event: React.SyntheticEvent<HTMLImageElement>) => {
-      tryInitialHeroReady();
-
-      void releaseWorkCoverAfterPaint(event.currentTarget).then(() => {
-        setHeroLoaded(true);
-        clearWorkEntryCover();
-      });
-    },
-    [tryInitialHeroReady],
-  );
-
-  const handleImageLayout = useCallback(() => {
-    if (pullPxRef.current > 0) return;
-    syncMaxScroll();
-    clampScroll();
-  }, [clampScroll, syncMaxScroll]);
-
-  // Cancel the hold timer + fill rAF if the project unmounts mid-gesture.
-  useEffect(() => cancelHold, [cancelHold]);
-
-  useLayoutEffect(() => {
-    initialHeroReadyRef.current = false;
-    setHeroLoaded(false);
-    resetPull();
-    transitioningRef.current = false;
-
-    const root = scrollRootRef.current;
-    if (root) root.scrollTop = 0;
-
-    syncMaxScroll();
-    updateBottomArmed();
-    requestAnimationFrame(() => {
-      syncMaxScroll();
-      updateBottomArmed();
-    });
-  }, [
-    project.slug,
-    resetPull,
-    scrollRootRef,
-    syncMaxScroll,
-    updateBottomArmed,
-  ]);
-
-  useLayoutEffect(() => {
-    if (initialHeroReadyRef.current) return;
-
-    const probe = new window.Image();
-    probe.src = project.thumbnailUrl;
-    if (probe.complete) {
-      tryInitialHeroReady();
     }
-  }, [project.slug, project.thumbnailUrl, tryInitialHeroReady]);
-
-  useLayoutEffect(() => {
-    if (!deferHeroReady) {
-      tryInitialHeroReady();
-    }
-  }, [deferHeroReady, tryInitialHeroReady]);
-
-  useEffect(() => {
-    const syncTouches = (event: TouchEvent) => {
-      activeTouchCountRef.current = event.touches.length;
-    };
-
-    window.addEventListener("touchstart", syncTouches, { passive: true });
-    window.addEventListener("touchmove", syncTouches, { passive: true });
-
-    return () => {
-      window.removeEventListener("touchstart", syncTouches);
-      window.removeEventListener("touchmove", syncTouches);
-    };
+    if (veil) gsap.to(veil, { opacity: 0, duration: 0.5, ease: "power2.out" });
   }, []);
-
-  useEffect(() => {
-    const onWindowPointerUp = (event: PointerEvent) => {
-      if (activePointerIdRef.current !== event.pointerId) return;
-      onPointerUp(event);
-    };
-
-    const onWindowPointerCancel = (event: PointerEvent) => {
-      onPointerCancel(event);
-    };
-
-    window.addEventListener("pointerup", onWindowPointerUp);
-    window.addEventListener("pointercancel", onWindowPointerCancel);
-
-    return () => {
-      window.removeEventListener("pointerup", onWindowPointerUp);
-      window.removeEventListener("pointercancel", onWindowPointerCancel);
-    };
-  }, [onPointerCancel, onPointerUp]);
 
   useEffect(() => {
     const root = scrollRootRef.current;
     if (!root) return;
 
-    const ro = new ResizeObserver(() => {
-      if (pullPxRef.current > 0) return;
-      syncMaxScroll();
-      clampScroll();
-    });
+    const onWheel = (event: WheelEvent) => {
+      if (!navArmedRef.current || navigatingRef.current || mobile) return;
+      const atBottom = root.scrollTop + root.clientHeight >= root.scrollHeight - EDGE_PX;
+      const atTop = root.scrollTop <= EDGE_PX;
 
-    ro.observe(root);
-    const end = getScrollEndElement();
-    if (end) ro.observe(end);
-
-    root.addEventListener("scroll", clampScroll, { passive: true });
-    root.addEventListener("pointerdown", onPointerDown);
-    root.addEventListener("pointermove", onPointerMove, { passive: false });
-    root.addEventListener("pointerup", onPointerUp);
-    root.addEventListener("pointercancel", onPointerCancel);
-    root.addEventListener("lostpointercapture", onLostPointerCapture);
-    root.addEventListener("wheel", onWheel, { passive: false });
-    root.addEventListener("touchstart", onTouchStart, { passive: true });
-    root.addEventListener("touchmove", onTouchMove, { passive: false });
-    root.addEventListener("touchend", onTouchEnd, { passive: true });
-    root.addEventListener("touchcancel", onTouchEnd, { passive: true });
-    window.addEventListener("touchend", onTouchEnd, { passive: true });
-    window.addEventListener("touchcancel", onTouchEnd, { passive: true });
-
-    if (nextSlug) {
-      root.dataset.workPullReady = "1";
-      root.style.touchAction = "pan-y";
-    } else {
-      delete root.dataset.workPullReady;
-      root.style.touchAction = "";
-    }
-
-    return () => {
-      ro.disconnect();
-      root.removeEventListener("scroll", clampScroll);
-      root.removeEventListener("pointerdown", onPointerDown);
-      root.removeEventListener("pointermove", onPointerMove);
-      root.removeEventListener("pointerup", onPointerUp);
-      root.removeEventListener("pointercancel", onPointerCancel);
-      root.removeEventListener("lostpointercapture", onLostPointerCapture);
-      root.removeEventListener("wheel", onWheel);
-      root.removeEventListener("touchstart", onTouchStart);
-      root.removeEventListener("touchmove", onTouchMove);
-      root.removeEventListener("touchend", onTouchEnd);
-      root.removeEventListener("touchcancel", onTouchEnd);
-      window.removeEventListener("touchend", onTouchEnd);
-      window.removeEventListener("touchcancel", onTouchEnd);
-      delete root.dataset.workPullReady;
-      root.style.touchAction = "";
-
-      if (wheelPullTimerRef.current != null) {
-        window.clearTimeout(wheelPullTimerRef.current);
-        wheelPullTimerRef.current = null;
+      if (atBottom && event.deltaY > 0 && nextProject) {
+        event.preventDefault();
+        showCue("next");
+        nextTravelRef.current = Math.max(0, nextTravelRef.current + event.deltaY);
+        const value = Math.min((nextTravelRef.current / WHEEL_TRAVEL) * 100, 100);
+        setNextProgress(value);
+        if (nextVeilRef.current) {
+          nextVeilRef.current.style.opacity = String(value / 100 / 3);
+        }
+        if (value >= 100) goTo(nextProject.slug);
+        return;
       }
-      cancelSnapBack();
+
+      if (atTop && event.deltaY < 0 && prevProject) {
+        event.preventDefault();
+        showCue("prev");
+        prevTravelRef.current = Math.max(
+          0,
+          prevTravelRef.current + Math.abs(event.deltaY),
+        );
+        const value = Math.min((prevTravelRef.current / WHEEL_TRAVEL) * 100, 100);
+        setPrevProgress(value);
+        if (prevVeilRef.current) {
+          prevVeilRef.current.style.opacity = String(value / 100 / 3);
+        }
+        if (value >= 100) goTo(prevProject.slug);
+        return;
+      }
+
+      if (nextTravelRef.current > 0 && !atBottom) hideCue("next");
+      if (prevTravelRef.current > 0 && root.scrollTop > EDGE_PX) hideCue("prev");
     };
+
+    root.addEventListener("wheel", onWheel, { passive: false });
+    return () => root.removeEventListener("wheel", onWheel);
   }, [
-    clampScroll,
-    cancelSnapBack,
-    getScrollEndElement,
-    onLostPointerCapture,
-    onPointerCancel,
-    onPointerDown,
-    onPointerUp,
-    onPointerMove,
-    onTouchEnd,
-    onTouchMove,
-    onTouchStart,
-    onWheel,
-    project.slug,
-    nextSlug,
+    goTo,
+    hideCue,
+    mobile,
+    nextProject,
+    prevProject,
     scrollRootRef,
-    syncMaxScroll,
+    showCue,
   ]);
 
-  useEffect(() => {
-    const end = getScrollEndElement();
-    if (!end) return;
-
-    const ro = new ResizeObserver(handleImageLayout);
-    ro.observe(end);
-    return () => ro.disconnect();
-  }, [getScrollEndElement, handleImageLayout, project.slug]);
+  const scrollToMedia = useCallback(
+    (index: number) => {
+      const root = scrollRootRef.current;
+      const target = columnRef.current?.querySelector<HTMLElement>(
+        `[data-case-frame="${index}"]`,
+      );
+      if (!root || !target) return;
+      const rootRect = root.getBoundingClientRect();
+      const targetRect = target.getBoundingClientRect();
+      const top =
+        root.scrollTop + (targetRect.top - rootRect.top) - root.clientHeight / 4;
+      const span = root.scrollHeight - root.clientHeight;
+      gsap.to(root, {
+        scrollTop: Math.max(0, top),
+        duration: scrollDuration(targetRect.top - rootRect.top, span),
+        ease: "power3.inOut",
+      });
+    },
+    [scrollRootRef],
+  );
 
   return (
-    <div className="work-project-scroll relative z-10 w-full">
-      <div ref={scrollInnerRef} className="work-project-scroll-inner">
-        <section
-          data-work-project={project.slug}
-          className="work-project-section w-full"
-        >
-          <div
-            ref={heroEndRef}
-            className="work-project-hero relative h-[100dvh] w-full shrink-0"
-          >
-            {!heroLoaded ? (
-              <Image
-                src={project.thumbnailUrl}
-                alt=""
-                aria-hidden
-                fill
-                quality={COVER_IMAGE_QUALITY}
-                sizes="100vw"
-                loading="eager"
-                fetchPriority="high"
-                draggable={false}
-                decoding="sync"
-                className="pointer-events-none object-cover object-center"
-              />
-            ) : null}
-            <Image
-              src={project.thumbnailUrl}
-              alt=""
-              fill
-              quality={COVER_IMAGE_QUALITY}
-              sizes="100vw"
-              priority
-              className="object-cover object-center"
-              draggable={false}
-              onLoad={handleHeroLoad}
-            />
+    <div ref={caseRootRef} className="project-case" data-intro="1">
+      <div ref={nextVeilRef} className="project-case__veil" aria-hidden />
+      <div ref={prevVeilRef} className="project-case__veil" aria-hidden />
+
+      <section ref={columnRef} className="project-case__column">
+        <header className="project-case__intro">
+          <div className="project-case__intro-main">
+            <div data-case-copy>
+              <h1 className="project-case__title">{project.title}</h1>
+            </div>
+            <div data-case-copy>
+              <p className="project-case__about">{project.category}</p>
+            </div>
           </div>
+        </header>
 
-          <WorkProjectGallery
-            project={project}
-            lastImageRef={lastImageRef}
-            onImageLayout={handleImageLayout}
-          />
-        </section>
-      </div>
-
-      {nextSlug ? (
-        <div
-          ref={nextZoneRef}
-          className="work-next-project-zone pointer-events-none fixed inset-x-0 bottom-0 z-20 flex min-h-[min(28dvh,10rem)] items-center justify-center pb-[max(2.5%,env(safe-area-inset-bottom))]"
-        >
-          <div className="work-chrome-difference">
-            <p className="work-next-project-label site-chrome-text relative m-0 uppercase leading-none tracking-[0.14em]">
-              <span className="work-next-project-label-base" aria-hidden>
-                next project
-              </span>
-              <span
-                ref={labelFillRef}
-                className="work-next-project-label-fill"
-                style={{ clipPath: "inset(0 100% 0 0)" }}
+        <div className="project-case__media">
+          {blocks.map((block) => {
+            if (block.type === "pair") {
+              return (
+                <div
+                  key={`${block.left.id}-${block.right.id}`}
+                  className={`project-case__pair${block.alignEnd ? " is-end" : ""}`}
+                >
+                  <div data-case-frame={block.mediaIndex} className="project-case__portrait">
+                    <ProjectPhoto
+                      image={block.left}
+                      alt={`${project.title} photograph`}
+                      sizes="(max-width: 767px) 100vw, 25vw"
+                      className="project-case__photo"
+                    />
+                  </div>
+                  <div
+                    data-case-frame={block.mediaIndex + 1}
+                    className="project-case__portrait"
+                  >
+                    <ProjectPhoto
+                      image={block.right}
+                      alt={`${project.title} photograph`}
+                      sizes="(max-width: 767px) 100vw, 25vw"
+                      className="project-case__photo"
+                    />
+                  </div>
+                </div>
+              );
+            }
+            const image = block.image;
+            return (
+              <div
+                key={image.id}
+                data-case-frame={block.mediaIndex}
+                className={
+                  block.type === "portrait"
+                    ? "project-case__portrait is-single"
+                    : "project-case__wide"
+                }
               >
-                next project
-              </span>
+                <ProjectPhoto
+                  image={image}
+                  alt={`${project.title} photograph`}
+                  priority={block.mediaIndex === 0}
+                  sizes={
+                    block.type === "portrait"
+                      ? "(max-width: 767px) 100vw, 25vw"
+                      : "(max-width: 767px) 100vw, 58vw"
+                  }
+                  className="project-case__photo"
+                />
+              </div>
+            );
+          })}
+        </div>
+      </section>
+
+      <nav ref={railRef} className="project-case__rail" aria-label="Project images">
+        <div ref={railInnerRef} className="project-case__rail-inner">
+          <span ref={frameRef} className="project-case__rail-frame" aria-hidden />
+          {project.images.map((image, index) => (
+            <button
+              key={image.id}
+              type="button"
+              className="project-case__thumb"
+              aria-label={`View image ${index + 1}`}
+              onClick={() => scrollToMedia(index)}
+            >
+              <ProjectPhoto
+                image={image}
+                alt=""
+                sizes="96px"
+                className="project-case__thumb-photo"
+              />
+            </button>
+          ))}
+        </div>
+      </nav>
+
+      <p className="project-case__progress" aria-hidden>
+        {progress} %
+      </p>
+
+      {!mobile ? (
+        <>
+          <div ref={prevCueRef} className="project-case__prev-cue">
+            <p
+              ref={prevLabelRef}
+              className="project-case__cue-label"
+              style={{
+                backgroundImage: `linear-gradient(to right, var(--foreground) ${prevProgress}%, color-mix(in srgb, var(--foreground) 45%, transparent) ${prevProgress}%)`,
+              }}
+            >
+              Scroll up to previous project
             </p>
           </div>
+          <div ref={nextCueRef} className="project-case__next-cue">
+            <p ref={nextLabelRef} className="project-case__cue-label">
+              Scroll down to next project
+            </p>
+            <span className="project-case__cue-track" aria-hidden>
+              <span
+                className="project-case__cue-fill"
+                style={{ width: `${nextProgress}%` }}
+              />
+            </span>
+          </div>
+        </>
+      ) : (
+        <div className="project-case__mobile-nav">
+          {atStart && prevProject ? (
+            <button type="button" onClick={() => goTo(prevProject.slug)}>
+              Previous project
+            </button>
+          ) : null}
+          {atEnd && nextProject ? (
+            <button type="button" onClick={() => goTo(nextProject.slug)}>
+              Next project
+            </button>
+          ) : null}
         </div>
-      ) : null}
+      )}
     </div>
   );
 });

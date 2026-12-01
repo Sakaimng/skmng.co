@@ -5,8 +5,8 @@ import { gsap } from "gsap";
 
 import { INFO_LEAVE_OUTRO_EVENT } from "@/components/PageTransitionProvider";
 
-const INFO_LEAVE_OUTRO_S = 0.34;
-const INFO_LEAVE_BLUR_PX = 18;
+const INFO_LEAVE_OUTRO_S = 0.4;
+const INFO_LEAVE_BLUR_PX = 14;
 
 export function InfoExperience({ children }: { children: ReactNode }) {
   const rootRef = useRef<HTMLDivElement>(null);
@@ -74,7 +74,7 @@ export function InfoExperience({ children }: { children: ReactNode }) {
     <div
       ref={rootRef}
       data-page-content
-      className="relative flex justify-center overflow-visible"
+      className="relative h-full w-full overflow-hidden"
     >
       {children}
     </div>

@@ -11,7 +11,7 @@ const nextConfig: NextConfig = {
   images: {
     // Assets are committed with the deployment, so responsive variants can be
     // generated safely instead of sending full-resolution JPEGs to every viewport.
-    formats: ["image/webp"],
+    formats: ["image/avif", "image/webp"],
     minimumCacheTTL: 2678400, // 31 days — source photos change infrequently
     localPatterns: [{ pathname: "/assets/**" }],
     qualities: [40, 60, 80],
@@ -25,6 +25,26 @@ const nextConfig: NextConfig = {
         source: "/:path*",
         has: [{ type: "host", value: "www.skmng.co" }],
         destination: "https://skmng.co/:path*",
+        permanent: true,
+      },
+      {
+        source: "/archive",
+        destination: "/",
+        permanent: true,
+      },
+      {
+        source: "/archive/:path*",
+        destination: "/",
+        permanent: true,
+      },
+      {
+        source: "/work",
+        destination: "/project",
+        permanent: true,
+      },
+      {
+        source: "/work/:path*",
+        destination: "/project/:path*",
         permanent: true,
       },
     ];

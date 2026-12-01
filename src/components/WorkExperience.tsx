@@ -15,10 +15,9 @@ import {
   WorkHoverBackground,
   type WorkHoverBackgroundHandle,
 } from "@/components/WorkHoverBackground";
+import { ProjectGallery } from "@/components/ProjectGallery";
 import { WorkProjectScroll } from "@/components/WorkProjectScroll";
 import { WORK_LEAVE_OUTRO_EVENT } from "@/components/PageTransitionProvider";
-import { useLocale } from "@/components/LocaleProvider";
-import { useWorkNavAlign } from "@/hooks/useWorkNavAlign";
 import {
   clearWorkTitlePins,
   readWorkTitlePins,
@@ -37,18 +36,11 @@ import {
   markWorkReturnEnter,
   markWorkReturnReveal,
   readWorkActiveSlug,
-  readWorkEntryCoverSlug,
   saveWorkActiveSlug,
-  saveWorkEntryCoverSlug,
-  saveWorkEntryCoverUrl,
   WORK_NAV_LOADING_FADE_OUT_S,
   WORK_RETURN_DIRECTORY_EVENT,
 } from "@/lib/workNavEvents";
 import type { WorkProject } from "@/lib/works";
-import {
-  WORK_PROJECT_TITLE_BUTTON_CLASS,
-  WORK_PROJECT_TITLE_TEXT_CLASS,
-} from "@/lib/workProjectTitle";
 import { groupProjectsByCategory, workProjectPath } from "@/lib/works";
 import { setWorkChrome } from "@/lib/workChrome";
 import {
@@ -58,19 +50,16 @@ import {
 import { workTitleRefs } from "@/lib/workTitleRefs";
 
 const WORK_CLIP_VISIBLE = "inset(0% 0% 0% 0%)";
-const WORK_CLIP_HIDDEN = "inset(0% 0% 100% 0%)";
 /** Pre-reveal state: clipped from the top so the title reveals bottom→top (slides
  *  up) as the clip opens. Opacity stays 1 throughout — the clip alone hides it,
  *  so there's no opacity toggling (which caused the double-blink). */
 const WORK_CLIP_REVEAL_HIDDEN = "inset(100% 0% 0% 0%)";
 const WORK_TITLE_REVEAL_IN_S = 0.58;
-const WORK_TITLE_EXIT_S = 0.45;
-const WORK_TITLE_EXIT_STAGGER = 0.05;
 const WORK_OVERLAY_IN_S = 0.32;
 const WORK_OVERLAY_OUT_S = 0.32;
 const WORK_PROJECT_LOAD_HOLD_S = 1.5;
-const WORK_LEAVE_OUTRO_S = 0.34;
-const WORK_LEAVE_BLUR_PX = 18;
+const WORK_LEAVE_OUTRO_S = 0.4;
+const WORK_LEAVE_BLUR_PX = 14;
 const WORK_RETURN_PAGE_FADE_S = 0.34;
 const WORK_TITLE_LANDING_S = 0.38;
 const WORK_TITLE_LANDING_STAGGER_S = 0.04;
@@ -80,17 +69,6 @@ type WorkExperienceProps = {
   projects: WorkProject[];
   selectedSlug: string | null;
 };
-
-function prepClipTargets(targets: HTMLElement[]) {
-  targets.forEach((el) => {
-    el.style.animation = "none";
-    gsap.set(el, {
-      clipPath: WORK_CLIP_VISIBLE,
-      overflow: "hidden",
-      willChange: "clip-path",
-    });
-  });
-}
 
 function hideProjectTitleForReveal(el: HTMLElement) {
   gsap.killTweensOf(el);
@@ -134,7 +112,6 @@ function detachProjectPageBeforeWorkReturn(root: HTMLDivElement | null) {
 
 export function WorkExperience({ projects, selectedSlug }: WorkExperienceProps) {
   const router = useRouter();
-  const { messages } = useLocale();
   const rootRef = useRef<HTMLDivElement>(null);
   const overlayRef = useRef<HTMLDivElement>(null);
   const standaloneTitleRef = useRef<HTMLParagraphElement>(null);
@@ -142,10 +119,7 @@ export function WorkExperience({ projects, selectedSlug }: WorkExperienceProps) 
   const titleRevealInProgressRef = useRef(false);
   const overlayOutTlRef = useRef<gsap.core.Tween | null>(null);
   const bgRef = useRef<WorkHoverBackgroundHandle>(null);
-  const rowRefs = useRef<Map<string, HTMLDivElement>>(new Map());
   const titlePinRefs = useRef<Map<string, HTMLDivElement>>(new Map());
-  const categoryLabelRefs = useRef<Map<string, HTMLDivElement>>(new Map());
-  const categoryBlockRefs = useRef<Map<string, HTMLDivElement>>(new Map());
   const leaveTlRef = useRef<gsap.core.Timeline | null>(null);
   const selectingRef = useRef(false);
   const returningToDirectoryRef = useRef(false);
@@ -164,13 +138,9 @@ export function WorkExperience({ projects, selectedSlug }: WorkExperienceProps) 
   const [titleRevealInProgress, setTitleRevealInProgress] = useState(false);
   const [entryBridgeSlug, setEntryBridgeSlug] = useState<string | null>(null);
   const [titleRevealSyncSlug, setTitleRevealSyncSlug] = useState<string | null>(null);
-  const [pinsReady, setPinsReady] = useState(() => !selectedSlug);
 
   const titleRevealSynced =
     !selectedSlug || titleRevealSyncSlug === selectedSlug;
-
-  const listRef = useWorkNavAlign(14, !selectedSlug || returningToDirectory);
-  const projectTitleRef = useWorkNavAlign(14, Boolean(selectedSlug && !titlePins));
 
   const categoryGroups = useMemo(
     () => groupProjectsByCategory(projects),
@@ -183,10 +153,10 @@ export function WorkExperience({ projects, selectedSlug }: WorkExperienceProps) 
       ? projects.find((project) => project.slug === displaySlug) ?? null
       : null;
 
-  const showWorkBackground = !selectedSlug && !returningToDirectory;
+  /** The directory is the project gallery; hover plates only serve legacy paths. */
+  const showWorkBackground = false;
   const showGallery = Boolean(selectedSlug && !returningToDirectory);
   const showDirectory = !selectedSlug || returningToDirectory;
-  const skipDirectoryLanding = Boolean(titlePins && !returnLandingActive);
 
   useLayoutEffect(() => {
     setWorkChrome(true);
@@ -203,9 +173,10 @@ export function WorkExperience({ projects, selectedSlug }: WorkExperienceProps) 
   const finishInitialHeroReady = useCallback(
     (options?: { syncOverlayFadeOut?: boolean }) => {
       setEntryBridgeSlug(null);
+      clearWorkEntryCover();
       dispatchWorkProjectLoading(false, {
         fadeOutDuration: options?.syncOverlayFadeOut
-          ? WORK_NAV_LOADING_FADE_OUT_S
+          ? WORK_OVERLAY_OUT_S
           : undefined,
       });
     },
@@ -240,12 +211,12 @@ export function WorkExperience({ projects, selectedSlug }: WorkExperienceProps) 
       finishInitialHeroReady({ syncOverlayFadeOut: true });
 
       gsap.killTweensOf(overlay);
-      gsap.set(overlay, { visibility: "visible" });
+      // Stay opaque until the shared veil begins clearing, then fade with it.
+      gsap.set(overlay, { autoAlpha: 1, visibility: "visible" });
       overlayOutTlRef.current = gsap.to(overlay, {
         autoAlpha: 0,
         duration: WORK_OVERLAY_OUT_S,
         ease: "power2.inOut",
-        delay: WORK_NAV_LOADING_FADE_OUT_S,
         onComplete: () => {
           gsap.set(overlay, { visibility: "hidden" });
           overlayOutTlRef.current = null;
@@ -276,15 +247,19 @@ export function WorkExperience({ projects, selectedSlug }: WorkExperienceProps) 
         return;
       }
 
+      // Case study pages have no floating title — fade the overlay out instead
+      // of snapping it off (the snap caused a blank-frame blink before intro).
       if (reduceMotion || !titleEl) {
         titleRevealInProgressRef.current = false;
-        finishInitialHeroReady();
         setPendingProjectTitleReveal(false);
         setTitleRevealInProgress(false);
-        gsap.set(overlay, { autoAlpha: 0, visibility: "hidden" });
-        if (titleEl) {
-          finishProjectTitleReveal(titleEl);
+        if (titleEl) finishProjectTitleReveal(titleEl);
+        if (reduceMotion) {
+          gsap.set(overlay, { autoAlpha: 0, visibility: "hidden" });
+          finishInitialHeroReady();
+          return;
         }
+        fadeOverlayOut();
         return;
       }
 
@@ -315,7 +290,7 @@ export function WorkExperience({ projects, selectedSlug }: WorkExperienceProps) 
           duration: WORK_OVERLAY_OUT_S,
           ease: "power2.inOut",
         },
-        WORK_NAV_LOADING_FADE_OUT_S,
+        0,
       );
 
       titleRevealTlRef.current.to(
@@ -329,19 +304,8 @@ export function WorkExperience({ projects, selectedSlug }: WorkExperienceProps) 
       );
     };
 
-    let attempts = 0;
-    const waitForTitleEl = () => {
-      const titleEl = getActiveProjectTitleEl();
-      if (titleEl || attempts >= 24) {
-        runReveal(titleEl);
-        return;
-      }
-      attempts += 1;
-      requestAnimationFrame(waitForTitleEl);
-    };
-
-    waitForTitleEl();
-  }, [finishInitialHeroReady, getActiveProjectTitleEl]);
+    runReveal(getActiveProjectTitleEl());
+  }, [fadeOverlayOut, finishInitialHeroReady, getActiveProjectTitleEl]);
 
   useLayoutEffect(() => {
     if (!selectedSlug) {
@@ -393,20 +357,18 @@ export function WorkExperience({ projects, selectedSlug }: WorkExperienceProps) 
       setTitlePins(readWorkTitlePins());
       setActiveSlug(selectedSlug);
       saveWorkActiveSlug(selectedSlug);
-      const coverSlug = readWorkEntryCoverSlug();
-      if (coverSlug) {
-        setEntryBridgeSlug(coverSlug);
-      } else {
-        setEntryBridgeSlug(selectedSlug);
-        saveWorkEntryCoverSlug(selectedSlug);
-      }
-      setPinsReady(true);
+      // Case study opens under the solid overlay — never restore the full-bleed
+      // thumbnail bridge on the detail page (it reads as a one-frame flash).
+      setEntryBridgeSlug(null);
+      clearWorkEntryCover();
       return;
     }
 
     selectingRef.current = false;
     setEntryBridgeSlug(null);
     clearWorkEntryCover();
+    // Directory remounts must not inherit a stuck project-loading veil.
+    dispatchWorkProjectLoading(false, { fadeOutDuration: 0.01 });
 
     const storedPins = readWorkTitlePins();
     const storedActiveSlug = readWorkActiveSlug();
@@ -424,7 +386,6 @@ export function WorkExperience({ projects, selectedSlug }: WorkExperienceProps) 
     if (returningToDirectoryRef.current || storedPins) {
       returningToDirectoryRef.current = false;
       if (returningToDirectory) setReturningToDirectory(false);
-      setPinsReady(true);
       return;
     }
 
@@ -435,7 +396,6 @@ export function WorkExperience({ projects, selectedSlug }: WorkExperienceProps) 
       setActiveSlug(null);
     }
 
-    setPinsReady(true);
   }, [selectedSlug]);
 
   useEffect(() => {
@@ -458,34 +418,6 @@ export function WorkExperience({ projects, selectedSlug }: WorkExperienceProps) 
 
     return () => window.clearTimeout(timer);
   }, [categoryGroups, returnLandingActive, selectedSlug]);
-
-  const collectDirectoryTargets = useCallback(
-    (slug: string) => {
-      const targets: HTMLElement[] = [];
-
-      categoryGroups.forEach((group) => {
-        const selectedInGroup = group.projects.some((p) => p.slug === slug);
-
-        if (!selectedInGroup) {
-          const block = categoryBlockRefs.current.get(group.id);
-          if (block) targets.push(block);
-          return;
-        }
-
-        const label = categoryLabelRefs.current.get(group.id);
-        if (label) targets.push(label);
-
-        group.projects.forEach((project) => {
-          if (project.slug === slug) return;
-          const row = rowRefs.current.get(project.slug);
-          if (row) targets.push(row);
-        });
-      });
-
-      return targets;
-    },
-    [categoryGroups],
-  );
 
   const handleProjectTransition = useCallback(
     (fromSlug: string, toSlug: string, commit: () => void) => {
@@ -605,27 +537,6 @@ export function WorkExperience({ projects, selectedSlug }: WorkExperienceProps) 
     [entryBridgeSlug, selectedSlug],
   );
 
-  const onListPointerOver = useCallback(
-    (event: React.PointerEvent<HTMLDivElement>) => {
-      if (selectedSlug || selectingRef.current || entryBridgeSlug) return;
-      const btn = (event.target as HTMLElement).closest<HTMLElement>("[data-work-slug]");
-      if (!btn) return;
-      setHoverSlug(btn.dataset.workSlug ?? null);
-    },
-    [entryBridgeSlug, selectedSlug, setHoverSlug],
-  );
-
-  const onListPointerOut = useCallback(
-    (event: React.PointerEvent<HTMLDivElement>) => {
-      if (selectedSlug || selectingRef.current || entryBridgeSlug) return;
-      const related = event.relatedTarget as Node | null;
-      if (listRef.current?.contains(related)) return;
-      hoverSlugRef.current = null;
-      bgRef.current?.setActive(null);
-    },
-    [entryBridgeSlug, listRef, selectedSlug],
-  );
-
   useEffect(() => {
     if (selectedSlug) return;
 
@@ -638,60 +549,53 @@ export function WorkExperience({ projects, selectedSlug }: WorkExperienceProps) 
     (slug: string) => {
       if (selectingRef.current || selectedSlug) return;
 
-      const row = rowRefs.current.get(slug);
-      if (!row) return;
-
       const nextPath = workProjectPath(slug);
       router.prefetch(nextPath);
       const thumbUrl =
         projects.find((project) => project.slug === slug)?.thumbnailUrl ?? null;
-      const preloadThumb = thumbUrl
-        ? preloadWorkCover(thumbUrl)
-        : Promise.resolve();
+      if (thumbUrl) void preloadWorkCover(thumbUrl);
 
       selectingRef.current = true;
-      setEntryBridgeSlug(slug);
-      saveWorkEntryCoverSlug(slug);
-      if (thumbUrl) saveWorkEntryCoverUrl(thumbUrl);
+      setEntryBridgeSlug(null);
+      // Solid overlay only — a full-screen thumbnail bridge flashes on open.
+      clearWorkEntryCover();
 
       hoverSlugRef.current = slug;
       bgRef.current?.setActive(slug, true);
 
-      const pins = captureTitlePins();
-      saveWorkTitlePins(pins);
-      setTitlePins(pins);
+      // The gallery directory has no pinned title geometry — clear legacy pins.
+      clearWorkTitlePins();
+      setTitlePins(null);
       setActiveSlug(slug);
       saveWorkActiveSlug(slug);
 
-      const targets = collectDirectoryTargets(slug);
       const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      const overlay = overlayRef.current;
 
       const navigate = () => {
         markWorkProjectEnter();
-        void preloadThumb.then(() => {
-          router.push(nextPath);
-        });
+        markWorkProjectTitleReveal();
+        router.push(nextPath);
       };
 
-      if (reduceMotion || !targets.length) {
+      if (reduceMotion || !overlay) {
+        dispatchWorkProjectLoading(true);
+        if (overlay) gsap.set(overlay, { autoAlpha: 1, visibility: "visible" });
         navigate();
         return;
       }
 
-      prepClipTargets(targets);
-      gsap.killTweensOf(targets);
-      gsap.to(targets, {
-        clipPath: WORK_CLIP_HIDDEN,
-        duration: WORK_TITLE_EXIT_S,
-        ease: "power3.inOut",
-        stagger: WORK_TITLE_EXIT_STAGGER,
-        onComplete: () => {
-          gsap.set(targets, { clearProps: "willChange" });
-          navigate();
-        },
+      dispatchWorkProjectLoading(true);
+      gsap.killTweensOf(overlay);
+      gsap.set(overlay, { autoAlpha: 0, visibility: "visible" });
+      gsap.to(overlay, {
+        autoAlpha: 1,
+        duration: WORK_OVERLAY_IN_S,
+        ease: "power2.inOut",
+        onComplete: navigate,
       });
     },
-    [captureTitlePins, collectDirectoryTargets, projects, router, selectedSlug],
+    [projects, router, selectedSlug],
   );
 
   useEffect(() => {
@@ -827,110 +731,12 @@ export function WorkExperience({ projects, selectedSlug }: WorkExperienceProps) 
     titleRevealInProgress,
   ]);
 
-  let revealIndex = 0;
-
   const directoryList = (
-    <div
-      ref={listRef}
-      className="work-project-list pointer-events-auto relative z-30 flex max-h-[calc(100dvh-50%)] w-full flex-col items-start overflow-y-auto pb-[max(2.5%,env(safe-area-inset-bottom))] pr-[max(2vw,env(safe-area-inset-right))] md:max-h-[calc(100dvh-42%)]"
-      onPointerOver={onListPointerOver}
-      onPointerOut={onListPointerOut}
-      onFocus={(event) => {
-        const btn = (event.target as HTMLElement).closest<HTMLElement>("[data-work-slug]");
-        if (btn) setHoverSlug(btn.dataset.workSlug ?? null);
-      }}
-      onBlur={(event) => {
-        if (selectingRef.current || entryBridgeSlug) return;
-        const related = event.relatedTarget as Node | null;
-        if (listRef.current?.contains(related)) return;
-        hoverSlugRef.current = null;
-        bgRef.current?.setActive(null);
-      }}
-    >
-      {categoryGroups.map((group) => (
-        <div
-          key={group.id}
-          ref={(node) => {
-            if (node) categoryBlockRefs.current.set(group.id, node);
-            else categoryBlockRefs.current.delete(group.id);
-          }}
-          className="work-category-block mb-4 flex w-full max-w-[min(100%,28rem)] flex-col items-start gap-3 overflow-hidden"
-        >
-          <div
-            ref={(node) => {
-              if (node) categoryLabelRefs.current.set(group.id, node);
-              else categoryLabelRefs.current.delete(group.id);
-            }}
-            className="work-category-label-row w-full overflow-hidden"
-          >
-            <p className="work-category-label work-chrome-difference site-chrome-text m-0 uppercase leading-none tracking-[0.14em]">
-              <span
-                className={`inline-block leading-none${
-                  skipDirectoryLanding ? "" : " work-title-reveal"
-                }`}
-                style={
-                  skipDirectoryLanding
-                    ? undefined
-                    : {
-                        animationDelay: `${revealIndex++ * WORK_TITLE_LANDING_STAGGER_S + WORK_TITLE_LANDING_LEAD_S}s`,
-                      }
-                }
-              >
-                {messages.work.categories[group.id] ?? group.label}
-              </span>
-            </p>
-          </div>
-
-          {group.projects.map((project) => {
-            const delay = `${revealIndex++ * WORK_TITLE_LANDING_STAGGER_S + WORK_TITLE_LANDING_LEAD_S}s`;
-            const isPinned =
-              titlePins &&
-              displaySlug === project.slug &&
-              Boolean(selectedSlug || showDirectory);
-            const showTitleLanding = !skipDirectoryLanding && !isPinned;
-
-            return (
-              <div
-                key={project.slug}
-                ref={(node) => {
-                  if (node) rowRefs.current.set(project.slug, node);
-                  else rowRefs.current.delete(project.slug);
-                }}
-                className={`work-project-row w-full overflow-hidden${
-                  isPinned ? " work-project-row-pinned invisible" : ""
-                }`}
-              >
-                <div
-                  ref={(node) => {
-                    if (node) titlePinRefs.current.set(project.slug, node);
-                    else titlePinRefs.current.delete(project.slug);
-                  }}
-                  className="work-chrome-difference w-fit"
-                >
-                  <button
-                    type="button"
-                    data-work-slug={project.slug}
-                    onClick={() => enterProject(project.slug)}
-                    className={WORK_PROJECT_TITLE_BUTTON_CLASS}
-                  >
-                    <span
-                      className={`${WORK_PROJECT_TITLE_TEXT_CLASS}${
-                        showTitleLanding ? " work-title-reveal" : ""
-                      }`}
-                      style={
-                        showTitleLanding ? { animationDelay: delay } : undefined
-                      }
-                    >
-                      {project.title}
-                    </span>
-                  </button>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      ))}
-    </div>
+    <ProjectGallery
+      projects={projects}
+      onSelect={enterProject}
+      enabled={showDirectory && !selectedSlug}
+    />
   );
 
   return (
@@ -938,11 +744,12 @@ export function WorkExperience({ projects, selectedSlug }: WorkExperienceProps) 
       <div
         ref={rootRef}
         data-page-content
-        className={`relative min-h-[100dvh] bg-transparent ${
+        className={[
+          "relative min-h-[100dvh] bg-background",
           selectedSlug && !returningToDirectory
             ? "h-[100dvh] overflow-x-hidden overflow-y-auto overscroll-y-none"
-            : "overflow-hidden"
-        }`}
+            : "overflow-hidden",
+        ].join(" ")}
       >
         {showWorkBackground ? (
           <WorkHoverBackground ref={bgRef} projects={projects} />
@@ -956,22 +763,6 @@ export function WorkExperience({ projects, selectedSlug }: WorkExperienceProps) 
 
         {showGallery ? (
           <>
-            {pinsReady && !titlePins && activeProject ? (
-              <div
-                ref={projectTitleRef}
-                className="work-chrome-difference work-project-title-row pointer-events-none z-20 w-full max-w-[min(100%,28rem)]"
-              >
-                <p
-                  ref={standaloneTitleRef}
-                  className={`${WORK_PROJECT_TITLE_BUTTON_CLASS} pointer-events-none`}
-                >
-                  <span className={WORK_PROJECT_TITLE_TEXT_CLASS}>
-                    {activeProject.title}
-                  </span>
-                </p>
-              </div>
-            ) : null}
-
             {activeProject ? (
               <WorkProjectScroll
                 key={selectedSlug}

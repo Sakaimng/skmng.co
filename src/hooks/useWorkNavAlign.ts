@@ -3,9 +3,13 @@
 import { useLayoutEffect, useRef } from "react";
 
 const MOBILE_MQ = "(max-width: 767px)";
-const WORK_NAV_LINK_SELECTOR = '[data-nav-href="/work"]';
+const WORK_NAV_LINK_SELECTOR = '[data-nav-href="/project"]';
 
-/** Pins work titles under the header nav, aligned with the Work link (mobile) or first nav link (desktop). */
+/**
+ * Pins work titles under the header nav on desktop (aligned with the Work link).
+ * On mobile the mid-nav is a bottom dock, so the list starts at the vertical center
+ * and uses the site gutter — clear of the language toggle.
+ */
 export function useWorkNavAlign(gapPx = 14, enabled = true) {
   const ref = useRef<HTMLDivElement>(null);
 
@@ -15,25 +19,36 @@ export function useWorkNavAlign(gapPx = 14, enabled = true) {
     const list = ref.current;
     if (!list) return;
 
-    const headerNav = document.querySelector<HTMLElement>("header nav");
-    if (!headerNav) return;
-
     const mobileMq = window.matchMedia(MOBILE_MQ);
     let raf = 0;
 
     const sync = () => {
       cancelAnimationFrame(raf);
       raf = requestAnimationFrame(() => {
+        list.style.position = "fixed";
+        list.style.zIndex = "30";
+
+        if (mobileMq.matches) {
+          // Mid-page start: same visual hang as desktop, without the hidden center nav.
+          const centerTop = window.innerHeight / 2 + gapPx;
+          const gutter = getComputedStyle(document.documentElement)
+            .getPropertyValue("--site-gutter-left")
+            .trim();
+          list.style.top = `${centerTop}px`;
+          list.style.left = gutter || "2vw";
+          list.style.right = "auto";
+          return;
+        }
+
+        const headerNav = document.querySelector<HTMLElement>("header nav");
+        if (!headerNav) return;
+
         const alignLink =
-          (mobileMq.matches
-            ? headerNav.querySelector<HTMLElement>(WORK_NAV_LINK_SELECTOR)
-            : null) ??
+          headerNav.querySelector<HTMLElement>(WORK_NAV_LINK_SELECTOR) ??
           headerNav.querySelector<HTMLElement>(".nav-link");
         const navRect = headerNav.getBoundingClientRect();
 
-        list.style.position = "fixed";
         list.style.top = `${navRect.bottom + gapPx}px`;
-        list.style.zIndex = "30";
 
         if (alignLink) {
           list.style.left = `${alignLink.getBoundingClientRect().left}px`;
@@ -50,7 +65,9 @@ export function useWorkNavAlign(gapPx = 14, enabled = true) {
     sync();
 
     const observer = new ResizeObserver(sync);
-    observer.observe(headerNav);
+    const headerNav = document.querySelector<HTMLElement>("header nav");
+    if (headerNav) observer.observe(headerNav);
+    observer.observe(document.documentElement);
     window.addEventListener("resize", sync, { passive: true });
     mobileMq.addEventListener("change", sync);
 

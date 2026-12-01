@@ -22,7 +22,7 @@ import {
   isReloadKeyboardEvent,
   runHardRefreshOutro,
 } from "@/lib/hardRefreshOutro";
-import { getSiteChromeTargets, hideSiteChrome } from "@/lib/siteChrome";
+import { hideSiteChrome } from "@/lib/siteChrome";
 import {
   WORK_RETURN_DIRECTORY_EVENT,
   consumeWorkProjectEnter,
@@ -30,13 +30,11 @@ import {
 } from "@/lib/workNavEvents";
 
 const SITE_BOOT_STORAGE_KEY = "skmng-site-booted";
-const HOME_LIGHTBOX_LEAVE_FADE_S = 0.28;
-const HOME_LEAVE_CONTENT_FADE_S = 0.28;
 
-/** `ArchiveExperience` runs the same clip + number outro as lightbox-open, then calls `detail.onComplete`. */
+/** `ArchiveExperience` fades the grid, then calls `detail.onComplete`. */
 export const ARCHIVE_LEAVE_OUTRO_EVENT = "skmng:archive-leave-outro";
 
-/** `HomeGallery` clips visible cards upward, then calls `detail.onComplete`. */
+/** @deprecated Old home gallery leave — kept so stray listeners do not throw. */
 export const HOME_LEAVE_OUTRO_EVENT = "skmng:home-leave-outro";
 
 /** `InfoExperience` blurs + fades page content, then calls `detail.onComplete`. */
@@ -45,11 +43,8 @@ export const INFO_LEAVE_OUTRO_EVENT = "skmng:info-leave-outro";
 /** `WorkExperience` blurs + fades page content, then calls `detail.onComplete`. */
 export const WORK_LEAVE_OUTRO_EVENT = "skmng:work-leave-outro";
 
-export type HomeLeaveTransition = "default" | "archive-lightbox";
-
 type LeaveOutroDetail = {
   onComplete?: () => void;
-  transition?: HomeLeaveTransition;
 };
 
 type PageTransitionContextValue = {
@@ -97,43 +92,32 @@ export function PageTransitionProvider({
       return;
     }
 
-    // Home runs GSAP landing on gallery cards inside `[data-page-content]`. Child
-    // layout effects run before this parent effect — `killTweensOf` on the wrapper
-    // would tear down those tweens immediately after they start.
+    // Home (archive grid) runs its own GSAP intro on the stage. Avoid killing
+    // those tweens when landing on `/`.
     if (pathname !== "/") {
       gsap.killTweensOf(targets);
     }
 
     if (pathname === "/") {
+      const hasLightboxQuery =
+        typeof window !== "undefined" &&
+        new URL(window.location.href).searchParams.has(ARCHIVE_LIGHTBOX_IMAGE_QUERY);
+      if (shouldSkipArchiveEnterAnimations() || hasLightboxQuery) {
+        hideSiteChrome();
+      }
       gsap.set(targets, { autoAlpha: 1 });
       navigatingRef.current = false;
       return;
     }
 
-    if (pathname.startsWith("/archive")) {
-      const hasLightboxQuery =
-        typeof window !== "undefined" &&
-        new URL(window.location.href).searchParams.has(ARCHIVE_LIGHTBOX_IMAGE_QUERY);
-      const skipArchiveEnter =
-        shouldSkipArchiveEnterAnimations() || hasLightboxQuery;
-
-      if (skipArchiveEnter) {
-        gsap.killTweensOf(targets);
-        gsap.set(targets, { autoAlpha: 1 });
-        hideSiteChrome();
-        navigatingRef.current = false;
-        return;
-      }
-    }
-
-    if (/^\/work\/[^/]+$/.test(pathname) && consumeWorkProjectEnter()) {
+    if (/^\/project\/[^/]+$/.test(pathname) && consumeWorkProjectEnter()) {
       gsap.killTweensOf(targets);
       gsap.set(targets, { autoAlpha: 1 });
       navigatingRef.current = false;
       return;
     }
 
-    if (pathname === "/work" && consumeWorkReturnEnter()) {
+    if (pathname === "/project" && consumeWorkReturnEnter()) {
       gsap.killTweensOf(targets);
       gsap.set(targets, { autoAlpha: 1 });
       navigatingRef.current = false;
@@ -145,7 +129,7 @@ export function PageTransitionProvider({
       { autoAlpha: 0 },
       {
         autoAlpha: 1,
-        duration: 0.22,
+        duration: 0.35,
         ease: "power2.out",
         clearProps: "opacity,visibility",
         onComplete: () => {
@@ -204,7 +188,7 @@ export function PageTransitionProvider({
         return;
       }
 
-      if (currentPathRef.current === "/archive" && href !== "/archive") {
+      if (currentPathRef.current === "/" && href !== "/") {
         window.dispatchEvent(
           new CustomEvent<LeaveOutroDetail>(ARCHIVE_LEAVE_OUTRO_EVENT, {
             detail: {
@@ -212,84 +196,12 @@ export function PageTransitionProvider({
                 const leaveTargets = getPageTargets();
                 if (leaveTargets.length) {
                   gsap.killTweensOf(leaveTargets);
-                  gsap.set(leaveTargets, { autoAlpha: 0 });
-                }
-                router.push(href);
-              },
-            },
-          }),
-        );
-        return;
-      }
-
-      if (currentPathRef.current === "/" && href !== "/") {
-        const fromHomeLightbox =
-          href.startsWith("/archive") && shouldSkipArchiveEnterAnimations();
-
-        window.dispatchEvent(
-          new CustomEvent<LeaveOutroDetail>(HOME_LEAVE_OUTRO_EVENT, {
-            detail: {
-              transition: fromHomeLightbox ? "archive-lightbox" : "default",
-              onComplete: () => {
-                const leaveTargets = getPageTargets();
-                const chrome = getSiteChromeTargets();
-
-                if (fromHomeLightbox) {
-                  gsap.killTweensOf([...leaveTargets, ...chrome]);
-                  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-                    gsap.set(leaveTargets, { autoAlpha: 0 });
-                    hideSiteChrome();
-                    router.push(href);
-                    return;
-                  }
-
-                  if (!leaveTargets.length && !chrome.length) {
-                    hideSiteChrome();
-                    router.push(href);
-                    return;
-                  }
-
-                  const tl = gsap.timeline({
-                    defaults: { ease: "power2.inOut" },
-                    onComplete: () => {
-                      hideSiteChrome();
-                      router.push(href);
-                    },
-                  });
-
-                  if (leaveTargets.length) {
-                    tl.to(leaveTargets, {
-                      autoAlpha: 0,
-                      duration: HOME_LIGHTBOX_LEAVE_FADE_S,
-                    }, 0);
-                  }
-                  if (chrome.length) {
-                    tl.to(chrome, {
-                      autoAlpha: 0,
-                      duration: HOME_LIGHTBOX_LEAVE_FADE_S,
-                    }, 0);
-                  }
-                  return;
-                }
-
-                if (leaveTargets.length) {
-                  gsap.killTweensOf(leaveTargets);
-                  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-                    gsap.set(leaveTargets, { autoAlpha: 0 });
-                    router.push(href);
-                    return;
-                  }
-                  gsap.to(leaveTargets, {
+                  gsap.set(leaveTargets, {
                     autoAlpha: 0,
-                    duration: HOME_LEAVE_CONTENT_FADE_S,
-                    ease: "power2.inOut",
-                    onComplete: () => {
-                      router.push(href);
-                    },
+                    filter: "none",
+                    clearProps: "filter,willChange",
                   });
-                  return;
                 }
-
                 router.push(href);
               },
             },
@@ -320,8 +232,8 @@ export function PageTransitionProvider({
       }
 
       if (
-        /^\/work\/[^/]+$/.test(currentPathRef.current) &&
-        href === "/work"
+        /^\/project\/[^/]+$/.test(currentPathRef.current) &&
+        href === "/project"
       ) {
         window.dispatchEvent(
           new CustomEvent<LeaveOutroDetail>(WORK_RETURN_DIRECTORY_EVENT, {
@@ -336,8 +248,8 @@ export function PageTransitionProvider({
       }
 
       if (
-        currentPathRef.current.startsWith("/work") &&
-        !href.startsWith("/work")
+        currentPathRef.current.startsWith("/project") &&
+        !href.startsWith("/project")
       ) {
         window.dispatchEvent(
           new CustomEvent<LeaveOutroDetail>(WORK_LEAVE_OUTRO_EVENT, {

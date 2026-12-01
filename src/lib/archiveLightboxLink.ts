@@ -5,7 +5,7 @@ export const ARCHIVE_LIGHTBOX_IMAGE_QUERY = "image";
 export const ARCHIVE_LIGHTBOX_FROM_HOME_STORAGE_KEY = "skmng-archive-lightbox-from-home";
 
 export function archiveLightboxHref(imageId: string): string {
-  return `/archive?${ARCHIVE_LIGHTBOX_IMAGE_QUERY}=${encodeURIComponent(imageId)}`;
+  return `/?${ARCHIVE_LIGHTBOX_IMAGE_QUERY}=${encodeURIComponent(imageId)}`;
 }
 
 export function markArchiveLightboxNavFromHome(): void {

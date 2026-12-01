@@ -1,7 +1,7 @@
 "use client";
 
 import Image, { getImageProps } from "next/image";
-import { useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { gsap } from "gsap";
 
 import type { AssetImage } from "@/lib/assets";
@@ -13,9 +13,11 @@ const SLIDE_OUT_VW = 6;
 function LightboxImage({
   image,
   quality,
+  objectFitClassName,
 }: {
   image: AssetImage;
   quality: number;
+  objectFitClassName: string;
 }) {
   return (
     <Image
@@ -26,8 +28,8 @@ function LightboxImage({
       loading="eager"
       fetchPriority="high"
       quality={quality}
-      sizes="100vw"
-      className="object-contain max-md:object-cover"
+      sizes="(max-width: 767px) 100vw, min(1100px, 100vw)"
+      className={objectFitClassName}
       draggable={false}
       style={{ transform: "translateZ(0)", backfaceVisibility: "hidden" }}
     />
@@ -38,16 +40,38 @@ function LightboxImage({
  * Crossfade + directional slide when `index` changes.
  * Two persistent layers (A/B) avoid mount/unmount flicker between slides.
  */
+async function whenImageReady(img: HTMLImageElement | null) {
+  if (!img) return;
+  if (!img.complete || img.naturalWidth === 0) {
+    await new Promise<void>((resolve) => {
+      const done = () => resolve();
+      img.addEventListener("load", done, { once: true });
+      img.addEventListener("error", done, { once: true });
+    });
+  }
+  try {
+    if (typeof img.decode === "function") await img.decode();
+  } catch {
+    /* decode can reject for broken images — still proceed */
+  }
+}
+
 export function LightboxCrossfadeImage({
   images,
   index,
   direction,
   quality,
+  /** Default keeps prior mobile cover crop; archive viewer passes contain. */
+  objectFitClassName = "object-contain max-md:object-cover",
+  /** `fade` avoids slide gaps that read as blinks in the archive viewer. */
+  transitionStyle = "slide",
 }: {
   images: AssetImage[];
   index: number;
   direction: 1 | -1;
   quality: number;
+  objectFitClassName?: string;
+  transitionStyle?: "slide" | "fade";
 }) {
   const frontLayerRef = useRef<"a" | "b">("a");
   const [indexA, setIndexA] = useState(index);
@@ -59,8 +83,10 @@ export function LightboxCrossfadeImage({
   const cancelRef = useRef<() => void>(() => {});
   const pendingAnimRef = useRef<{ direction: 1 | -1 } | null>(null);
 
-  indexARef.current = indexA;
-  indexBRef.current = indexB;
+  useEffect(() => {
+    indexARef.current = indexA;
+    indexBRef.current = indexB;
+  }, [indexA, indexB]);
 
   const shownIndex = () =>
     frontLayerRef.current === "a" ? indexARef.current : indexBRef.current;
@@ -87,7 +113,7 @@ export function LightboxCrossfadeImage({
         alt: "",
         fill: true,
         quality,
-        sizes: "100vw",
+        sizes: "(max-width: 767px) 100vw, min(1100px, 100vw)",
       });
       const img = new window.Image();
       img.fetchPriority = "low";
@@ -130,34 +156,44 @@ export function LightboxCrossfadeImage({
       return;
     }
 
+    let cancelled = false;
+
+    const finishLayers = () => {
+      frontLayerRef.current = back;
+      gsap.set(frontEl, {
+        autoAlpha: 0,
+        zIndex: 0,
+        visibility: "hidden",
+        clearProps: "transform",
+      });
+      gsap.set(backEl, {
+        x: 0,
+        autoAlpha: 1,
+        zIndex: 1,
+        visibility: "visible",
+        clearProps: "transform",
+      });
+    };
+
     const runTransition = () => {
+      if (cancelled) return;
       if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-        frontLayerRef.current = back;
-        gsap.set(backEl, {
-          x: 0,
-          autoAlpha: 1,
-          zIndex: 1,
-          visibility: "visible",
-          clearProps: "transform",
-        });
-        gsap.set(frontEl, {
-          autoAlpha: 0,
-          zIndex: 0,
-          visibility: "hidden",
-          clearProps: "transform",
-        });
+        finishLayers();
         return;
       }
 
       cancelRef.current();
       gsap.killTweensOf([frontEl, backEl]);
 
+      const useFade = transitionStyle === "fade";
       const slideIn = animDirection * SLIDE_IN_VW;
       const slideOut = animDirection * -SLIDE_OUT_VW;
 
+      // Keep the outgoing frame fully visible until the incoming paint is ready,
+      // then crossfade on top — avoids a black interstitial blink.
       gsap.set(frontEl, { x: 0, autoAlpha: 1, zIndex: 1, visibility: "visible" });
       gsap.set(backEl, {
-        x: `${slideIn}vw`,
+        x: useFade ? 0 : `${slideIn}vw`,
         autoAlpha: 0,
         zIndex: 2,
         visibility: "visible",
@@ -165,84 +201,68 @@ export function LightboxCrossfadeImage({
 
       const tl = gsap.timeline({
         onComplete: () => {
-          frontLayerRef.current = back;
-          gsap.set(frontEl, {
-            autoAlpha: 0,
-            zIndex: 0,
-            visibility: "hidden",
-            clearProps: "transform",
-          });
-          gsap.set(backEl, {
-            x: 0,
-            autoAlpha: 1,
-            zIndex: 1,
-            visibility: "visible",
-            clearProps: "transform",
-          });
+          finishLayers();
           cancelRef.current = () => {};
         },
       });
 
-      tl.to(
-        frontEl,
-        {
-          x: `${slideOut}vw`,
-          autoAlpha: 0,
-          duration: CROSSFADE_S,
-          ease: "power2.inOut",
-        },
-        0,
-      ).to(
-        backEl,
-        {
-          x: 0,
-          autoAlpha: 1,
-          duration: CROSSFADE_S,
-          ease: "power2.inOut",
-        },
-        0,
-      );
+      if (useFade) {
+        tl.to(
+          backEl,
+          {
+            autoAlpha: 1,
+            duration: CROSSFADE_S,
+            ease: "power2.out",
+          },
+          0,
+        ).to(
+          frontEl,
+          {
+            autoAlpha: 0,
+            duration: CROSSFADE_S * 0.85,
+            ease: "power2.in",
+          },
+          CROSSFADE_S * 0.15,
+        );
+      } else {
+        tl.to(
+          frontEl,
+          {
+            x: `${slideOut}vw`,
+            autoAlpha: 0,
+            duration: CROSSFADE_S,
+            ease: "power2.inOut",
+          },
+          0,
+        ).to(
+          backEl,
+          {
+            x: 0,
+            autoAlpha: 1,
+            duration: CROSSFADE_S,
+            ease: "power2.inOut",
+          },
+          0,
+        );
+      }
 
       cancelRef.current = () => {
         tl.kill();
         gsap.killTweensOf([frontEl, backEl]);
-        frontLayerRef.current = back;
-        gsap.set(frontEl, {
-          autoAlpha: 0,
-          zIndex: 0,
-          visibility: "hidden",
-          clearProps: "transform",
-        });
-        gsap.set(backEl, {
-          x: 0,
-          autoAlpha: 1,
-          zIndex: 1,
-          visibility: "visible",
-          clearProps: "transform",
-        });
+        finishLayers();
       };
     };
 
     const backImg = backEl.querySelector("img");
-    if (backImg && !backImg.complete) {
-      let cancelled = false;
-      const onReady = () => {
-        if (cancelled) return;
-        runTransition();
-      };
-      backImg.addEventListener("load", onReady, { once: true });
-      backImg.addEventListener("error", onReady, { once: true });
-      return () => {
-        cancelled = true;
-        backImg.removeEventListener("load", onReady);
-        backImg.removeEventListener("error", onReady);
-        cancelRef.current();
-      };
-    }
+    void whenImageReady(backImg).then(() => {
+      if (!cancelled) runTransition();
+    });
 
-    runTransition();
-    return () => cancelRef.current();
-  }, [indexA, indexB, index]);
+    return () => {
+      cancelled = true;
+      cancelRef.current();
+    };
+  }, [indexA, indexB, index, transitionStyle]);
 
   const imageA = images[indexA];
   const imageB = images[indexB];
@@ -254,14 +274,26 @@ export function LightboxCrossfadeImage({
         className="absolute inset-0"
         style={{ willChange: "transform, opacity" }}
       >
-        {imageA ? <LightboxImage image={imageA} quality={quality} /> : null}
+        {imageA ? (
+          <LightboxImage
+            image={imageA}
+            quality={quality}
+            objectFitClassName={objectFitClassName}
+          />
+        ) : null}
       </div>
       <div
         ref={layerBRef}
         className="absolute inset-0"
         style={{ willChange: "transform, opacity" }}
       >
-        {imageB ? <LightboxImage image={imageB} quality={quality} /> : null}
+        {imageB ? (
+          <LightboxImage
+            image={imageB}
+            quality={quality}
+            objectFitClassName={objectFitClassName}
+          />
+        ) : null}
       </div>
     </div>
   );

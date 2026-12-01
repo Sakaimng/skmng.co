@@ -1,0 +1,452 @@
+"use client";
+
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type MouseEvent as ReactMouseEvent,
+} from "react";
+import Link from "next/link";
+
+import { LanguageToggle } from "@/components/LanguageToggle";
+import { useLocale } from "@/components/LocaleProvider";
+import { usePageTransition } from "@/components/PageTransitionProvider";
+import { NAV_ITEMS, getActiveNavItem } from "@/lib/nav";
+import { profile } from "@/lib/site";
+
+type MobileNavDockProps = {
+  currentPath: string;
+  interactive: boolean;
+  hidden?: boolean;
+};
+
+type MenuPhase = "closed" | "opening" | "open" | "closing";
+
+const PANEL_MS = 640;
+const PANEL_CLOSE_MS = 320;
+
+function isModifiedClick(event: ReactMouseEvent) {
+  return event.metaKey || event.ctrlKey || event.shiftKey || event.altKey;
+}
+
+function setBackgroundInert(inert: boolean) {
+  const shell = document.querySelector("[data-page-shell]");
+  if (!shell) return;
+  Array.from(shell.children).forEach((child) => {
+    if (!(child instanceof HTMLElement)) return;
+    if (child.classList.contains("mobile-nav-dock")) return;
+    if (inert) child.setAttribute("inert", "");
+    else child.removeAttribute("inert");
+  });
+}
+
+function lockBodyScroll() {
+  const scrollY = window.scrollY;
+  const body = document.body;
+  body.dataset.mobileNavScrollY = String(scrollY);
+  body.style.position = "fixed";
+  body.style.top = `-${scrollY}px`;
+  body.style.left = "0";
+  body.style.right = "0";
+  body.style.width = "100%";
+  document.documentElement.dataset.mobileNavOpen = "1";
+  setBackgroundInert(true);
+}
+
+function unlockBodyScroll() {
+  const body = document.body;
+  const scrollY = Number(body.dataset.mobileNavScrollY || "0");
+  delete body.dataset.mobileNavScrollY;
+  body.style.position = "";
+  body.style.top = "";
+  body.style.left = "";
+  body.style.right = "";
+  body.style.width = "";
+  delete document.documentElement.dataset.mobileNavOpen;
+  setBackgroundInert(false);
+  window.scrollTo(0, scrollY);
+}
+
+export function MobileNavDock({
+  currentPath,
+  interactive,
+  hidden = false,
+}: MobileNavDockProps) {
+  const { navigate } = usePageTransition();
+  const { messages } = useLocale();
+  const menuId = useId();
+  const titleId = useId();
+  const [phase, setPhase] = useState<MenuPhase>("closed");
+  const openerRef = useRef<HTMLButtonElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const isExpanded = phase === "opening" || phase === "open";
+  const isVisible = phase !== "closed";
+  const activeItem = getActiveNavItem(currentPath);
+  const pageLabel = activeItem?.label ?? messages.mobileNav.home;
+  const reduceMotion =
+    typeof window !== "undefined" &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  const finishClose = useCallback(() => {
+    setPhase("closed");
+    unlockBodyScroll();
+    openerRef.current?.focus({ preventScroll: true });
+  }, []);
+
+  const closeMenu = useCallback(() => {
+    if (phase === "closed" || phase === "closing") return;
+    if (closeTimerRef.current) clearTimeout(closeTimerRef.current);
+
+    if (reduceMotion) {
+      finishClose();
+      return;
+    }
+
+    setPhase("closing");
+    closeTimerRef.current = setTimeout(finishClose, PANEL_CLOSE_MS);
+  }, [finishClose, phase, reduceMotion]);
+
+  const openMenu = useCallback(() => {
+    if (!interactive || phase === "opening" || phase === "open") return;
+    if (closeTimerRef.current) {
+      clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = null;
+    }
+    lockBodyScroll();
+    setPhase(reduceMotion ? "open" : "opening");
+  }, [interactive, phase, reduceMotion]);
+
+  const toggleMenu = useCallback(() => {
+    if (isExpanded) closeMenu();
+    else openMenu();
+  }, [closeMenu, isExpanded, openMenu]);
+
+  useEffect(() => {
+    const onPopState = () => {
+      if (closeTimerRef.current) clearTimeout(closeTimerRef.current);
+      setPhase("closed");
+      if (document.documentElement.dataset.mobileNavOpen === "1") {
+        unlockBodyScroll();
+      }
+    };
+    window.addEventListener("popstate", onPopState);
+    return () => {
+      window.removeEventListener("popstate", onPopState);
+      if (closeTimerRef.current) clearTimeout(closeTimerRef.current);
+      if (document.documentElement.dataset.mobileNavOpen === "1") {
+        unlockBodyScroll();
+      }
+    };
+  }, []);
+
+  useLayoutEffect(() => {
+    if (phase !== "opening") return;
+    let inner = 0;
+    const outer = requestAnimationFrame(() => {
+      inner = requestAnimationFrame(() => setPhase("open"));
+    });
+    // Safety: never leave the sheet mid-enter if rAF is cancelled by remount.
+    const safety = window.setTimeout(() => setPhase("open"), 50);
+    return () => {
+      cancelAnimationFrame(outer);
+      cancelAnimationFrame(inner);
+      window.clearTimeout(safety);
+    };
+  }, [phase]);
+
+  useLayoutEffect(() => {
+    if (!isVisible || !panelRef.current) return;
+    const sheet = panelRef.current;
+    const anchor = sheet.parentElement;
+    if (!anchor) return;
+
+    const syncHeight = () => {
+      anchor.style.setProperty(
+        "--dock-sheet-height",
+        `${sheet.offsetHeight}px`,
+      );
+    };
+
+    syncHeight();
+    const observer = new ResizeObserver(syncHeight);
+    observer.observe(sheet);
+    return () => {
+      observer.disconnect();
+      anchor.style.removeProperty("--dock-sheet-height");
+    };
+  }, [isVisible, phase, messages.mobileNav.menu]);
+
+  useEffect(() => {
+    if (!isExpanded) return;
+
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        closeMenu();
+        return;
+      }
+
+      if (event.key !== "Tab" || !panelRef.current) return;
+
+      const focusables = [
+        ...panelRef.current.querySelectorAll<HTMLElement>(
+          'a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])',
+        ),
+        openerRef.current,
+      ].filter(Boolean) as HTMLElement[];
+      if (focusables.length === 0) return;
+
+      const first = focusables[0];
+      const last = focusables[focusables.length - 1];
+      const active = document.activeElement as HTMLElement | null;
+
+      if (event.shiftKey && active === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && active === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [closeMenu, isExpanded]);
+
+  const goTo = useCallback(
+    (href: string, event: ReactMouseEvent<HTMLAnchorElement>) => {
+      if (!interactive) {
+        event.preventDefault();
+        return;
+      }
+      if (isModifiedClick(event) || event.button !== 0) return;
+      event.preventDefault();
+      if (closeTimerRef.current) clearTimeout(closeTimerRef.current);
+      setPhase("closed");
+      unlockBodyScroll();
+      navigate(href);
+    },
+    [interactive, navigate],
+  );
+
+  if (hidden) return null;
+
+  const menuLinks = [
+    { href: "/", label: messages.mobileNav.home, index: "00" },
+    ...NAV_ITEMS,
+  ] as const;
+
+  return (
+    <div
+      className="mobile-nav-dock md:hidden"
+      data-phase={phase}
+      style={{ "--panel-ms": `${PANEL_MS}ms` } as CSSProperties}
+    >
+      {isVisible ? (
+        <button
+          type="button"
+          className="mobile-nav-dock__veil"
+          aria-label={messages.a11y.closeMenu}
+          tabIndex={-1}
+          onClick={closeMenu}
+        />
+      ) : null}
+
+      <div
+        className={`mobile-nav-dock__anchor ${interactive ? "pointer-events-auto" : "pointer-events-none opacity-0"}`}
+      >
+        {isVisible ? (
+          <>
+            {/* Must stay outside any clip-path ancestor or backdrop-filter is dropped.
+                Inline filter: Lightning/Tailwind CSS build currently strips backdrop-filter from globals.css. */}
+            <div
+              className="mobile-nav-dock__glass backdrop-blur-[40px] backdrop-saturate-125"
+              data-phase={phase}
+              aria-hidden
+              style={{
+                backdropFilter: "blur(48px) saturate(1.35)",
+                WebkitBackdropFilter: "blur(48px) saturate(1.35)",
+              }}
+            />
+            <div
+              ref={panelRef}
+              id={menuId}
+              className="mobile-nav-dock__sheet"
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby={titleId}
+              data-phase={phase}
+            >
+              <div className="mobile-nav-dock__content">
+                <p id={titleId} className="mobile-nav-dock__label mobile-nav-dock__mask">
+                  <span className="mobile-nav-dock__rise" style={{ "--i": 0 } as CSSProperties}>
+                    {messages.mobileNav.menu}
+                  </span>
+                </p>
+
+                <nav aria-label={messages.a11y.mobileNav}>
+                  <ul className="mobile-nav-dock__links">
+                    {menuLinks.map((item, index) => {
+                      const isCurrent =
+                        item.href === "/"
+                          ? currentPath === "/"
+                          : currentPath === item.href ||
+                            currentPath.startsWith(`${item.href}/`);
+                      return (
+                        <li
+                          key={item.href}
+                          className="mobile-nav-dock__mask"
+                          style={{ "--i": index + 1 } as CSSProperties}
+                        >
+                          <span className="mobile-nav-dock__rise">
+                            <Link
+                              href={item.href}
+                              className="mobile-nav-dock__link"
+                              aria-current={isCurrent ? "page" : undefined}
+                              onClick={(event) => goTo(item.href, event)}
+                            >
+                              {item.label}
+                            </Link>
+                          </span>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </nav>
+
+                <div
+                  className="mobile-nav-dock__rule"
+                  style={{ "--i": menuLinks.length + 1 } as CSSProperties}
+                  aria-hidden
+                />
+
+                <p
+                  className="mobile-nav-dock__social-label mobile-nav-dock__mask"
+                  style={{ "--i": menuLinks.length + 2 } as CSSProperties}
+                >
+                  <span className="mobile-nav-dock__rise">
+                    {messages.mobileNav.book}
+                  </span>
+                </p>
+
+                <ul className="mobile-nav-dock__socials">
+                  <li
+                    className="mobile-nav-dock__mask"
+                    style={{ "--i": menuLinks.length + 3 } as CSSProperties}
+                  >
+                    <span className="mobile-nav-dock__rise">
+                      <a
+                        href={profile.book}
+                        className="mobile-nav-dock__social"
+                        target="_blank"
+                        rel="noreferrer"
+                        aria-label={messages.a11y.openBook}
+                      >
+                        {messages.info.bookTitle}
+                      </a>
+                    </span>
+                  </li>
+                </ul>
+
+                <p
+                  className="mobile-nav-dock__social-label mobile-nav-dock__mask"
+                  style={{ "--i": menuLinks.length + 4 } as CSSProperties}
+                >
+                  <span className="mobile-nav-dock__rise">
+                    {messages.mobileNav.social}
+                  </span>
+                </p>
+
+                <ul className="mobile-nav-dock__socials">
+                  <li
+                    className="mobile-nav-dock__mask"
+                    style={{ "--i": menuLinks.length + 5 } as CSSProperties}
+                  >
+                    <span className="mobile-nav-dock__rise">
+                      <a
+                        href={profile.threads}
+                        className="mobile-nav-dock__social"
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        Threads
+                      </a>
+                    </span>
+                  </li>
+                  <li
+                    className="mobile-nav-dock__mask"
+                    style={{ "--i": menuLinks.length + 6 } as CSSProperties}
+                  >
+                    <span className="mobile-nav-dock__rise">
+                      <a
+                        href={`mailto:${profile.email}`}
+                        className="mobile-nav-dock__social"
+                      >
+                        {profile.email}
+                      </a>
+                    </span>
+                  </li>
+                </ul>
+
+                <div
+                  className="mobile-nav-dock__lang"
+                  style={{ "--i": menuLinks.length + 7 } as CSSProperties}
+                >
+                  <span className="mobile-nav-dock__rise">
+                    <LanguageToggle className="mobile-nav-dock__lang-toggle" />
+                  </span>
+                </div>
+              </div>
+            </div>
+          </>
+        ) : null}
+
+        <button
+          ref={openerRef}
+          type="button"
+          className={`mobile-nav-dock__bar${isExpanded ? " is-active" : ""}`}
+          aria-expanded={isExpanded}
+          aria-controls={menuId}
+          aria-label={
+            isExpanded ? messages.a11y.closeMenu : messages.a11y.openMenu
+          }
+          disabled={!interactive}
+          onClick={toggleMenu}
+        >
+          <span className="mobile-nav-dock__bar-label">
+            {messages.mobileNav.menu}
+          </span>
+          <span className="mobile-nav-dock__bar-lines" aria-hidden>
+            <i />
+            <i />
+            <i />
+          </span>
+          <span
+            className="mobile-nav-dock__bar-pill"
+            aria-hidden
+            style={{ color: "#121212" }}
+          >
+            <span
+              className="mobile-nav-dock__bar-word mobile-nav-dock__bar-word--rest"
+              style={{ color: "#121212", WebkitTextFillColor: "#121212" }}
+            >
+              {pageLabel}
+            </span>
+            <span
+              className="mobile-nav-dock__bar-word mobile-nav-dock__bar-word--active"
+              style={{ color: "#121212", WebkitTextFillColor: "#121212" }}
+            >
+              {messages.mobileNav.close}
+            </span>
+          </span>
+        </button>
+      </div>
+    </div>
+  );
+}

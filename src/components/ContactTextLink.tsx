@@ -32,9 +32,9 @@ export function ContactTextLink({
       target="_blank"
       rel="noopener noreferrer"
       aria-label={label}
-      className="contact-link inline-block cursor-pointer leading-none"
+      className="contact-link inline cursor-pointer leading-[inherit]"
     >
-      <span className="inline-block leading-none">{children}</span>
+      <span className="inline leading-[inherit]">{children}</span>
     </a>
   );
 }

@@ -3,36 +3,28 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { gsap } from "gsap";
 
-import {
-  HOME_LEAVE_OUTRO_EVENT,
-  usePageTransition,
-} from "@/components/PageTransitionProvider";
+import { usePageTransition } from "@/components/PageTransitionProvider";
 import { LanguageToggle } from "@/components/LanguageToggle";
 import { useLocale } from "@/components/LocaleProvider";
+import { MobileNavDock } from "@/components/MobileNavDock";
+import { NAV_ITEMS } from "@/lib/nav";
+import { SCRAMBLE_CHARS } from "@/lib/scrambleChars";
 import {
   hasHomePreloaderStarted,
   HOME_PRELOADER_START_EVENT,
   PRELOADER_COUNTER_DELAY_S,
 } from "@/lib/homeBoot";
+import { ARCHIVE_LIGHTBOX_IMAGE_QUERY } from "@/lib/archiveLightboxLink";
 import {
-  HOME_GALLERY_INTRO_CLIP_S,
-  HOME_GALLERY_INTRO_DELAY_S,
-  HOME_GALLERY_INTRO_DONE_EVENT,
-  HOME_GALLERY_INTRO_PENDING_ATTR,
-  HOME_GALLERY_INTRO_PENDING_EVENT,
-  HOME_GALLERY_LEAVE_CLIP_S,
-} from "@/lib/homeGalleryIntro";
-import { SCRAMBLE_CHARS } from "@/lib/scrambleChars";
-import { hideSiteChrome, shouldDeferChromeReveal } from "@/lib/siteChrome";
+  clearStaleDeferChromeRevealOnReload,
+  hideSiteChrome,
+  restoreSiteChromeVisibility,
+  shouldDeferChromeReveal,
+} from "@/lib/siteChrome";
 import { clearWorkChrome, setWorkChrome } from "@/lib/workChrome";
 import { WORK_PROJECT_LOADING_EVENT, WORK_NAV_LOADING_FADE_OUT_S } from "@/lib/workNavEvents";
 
-const navItems = [
-  { href: "/work", label: "Work" },
-  { href: "/archive", label: "Archive" },
-  { href: "/journal", label: "Journal" },
-  { href: "/info-contact", label: "Info" },
-] as const;
+const navItems = NAV_ITEMS;
 
 const NAV_TARGET_LABELS = ["SKMNG", ...navItems.map((item) => item.label)];
 const NAV_ITEM_LABELS = navItems.map((item) => item.label);
@@ -65,9 +57,9 @@ function resetNavItemText(els: HTMLElement[]) {
 const NAV_SCRAMBLE_RED = "#e02020";
 
 function getForegroundColor(): string {
-  if (typeof document === "undefined") return "#f6f6f6";
+  if (typeof document === "undefined") return "#991121";
   const v = getComputedStyle(document.documentElement).getPropertyValue("--foreground").trim();
-  return v || "#f6f6f6";
+  return v || "#991121";
 }
 
 /** Fade inline nav red back to theme foreground, then drop inline color for `text-foreground`. */
@@ -212,16 +204,12 @@ export function SiteHeader({
   const navRevealActiveRef = useRef(false);
   const { navigate } = usePageTransition();
   const { messages } = useLocale();
-  const [homeGalleryIntroDone, setHomeGalleryIntroDone] = useState(
-    () => typeof window === "undefined" || window.location.pathname !== "/",
-  );
   const [workProjectLoading, setWorkProjectLoading] = useState(false);
   const [showWorkLoadingLabel, setShowWorkLoadingLabel] = useState(false);
 
-  const isNavInteractive =
-    !isPreloading && (currentPath !== "/" || homeGalleryIntroDone);
+  const isNavInteractive = !isPreloading;
 
-  const workChromeDifference = /^\/work(\/|$)/.test(currentPath);
+  const workChromeDifference = /^\/project(\/|$)/.test(currentPath);
 
   const pointerNavigationLockRef = useRef<string | null>(null);
 
@@ -276,20 +264,12 @@ export function SiteHeader({
   }, [currentPath]);
 
   useLayoutEffect(() => {
-    const onWork = /^\/work(\/|$)/.test(currentPath);
+    const onWork = /^\/project(\/|$)/.test(currentPath);
     if (onWork) {
       setWorkChrome(true);
       return;
     }
     clearWorkChrome();
-  }, [currentPath]);
-
-  useEffect(() => {
-    if (currentPath !== "/") {
-      setHomeGalleryIntroDone(true);
-      return;
-    }
-    setHomeGalleryIntroDone(false);
   }, [currentPath]);
 
   useEffect(() => {
@@ -365,7 +345,7 @@ export function SiteHeader({
     if (isMobileViewport()) return;
 
     const el = workLoadingRef.current;
-    if (!el || !/^\/work\/[^/]+$/.test(currentPath)) return;
+    if (!el || !/^\/project\/[^/]+$/.test(currentPath)) return;
 
     // Already faded in this loading session (route changed mid-load on a
     // project→project switch): hold at target opacity, never re-fade — re-running
@@ -400,7 +380,7 @@ export function SiteHeader({
   }, [currentPath, workProjectLoading]);
 
   useEffect(() => {
-    if (!/^\/work\/[^/]+$/.test(currentPath)) {
+    if (!/^\/project\/[^/]+$/.test(currentPath)) {
       setWorkProjectLoading(false);
     }
   }, [currentPath]);
@@ -412,134 +392,13 @@ export function SiteHeader({
     };
   }, []);
 
-  useEffect(() => {
-    const onPending = () => {
-      setHomeGalleryIntroDone(false);
-    };
-    const onDone = () => {
-      setHomeGalleryIntroDone(true);
-    };
-
-    window.addEventListener(HOME_GALLERY_INTRO_PENDING_EVENT, onPending);
-    window.addEventListener(HOME_GALLERY_INTRO_DONE_EVENT, onDone);
-
-    return () => {
-      window.removeEventListener(HOME_GALLERY_INTRO_PENDING_EVENT, onPending);
-      window.removeEventListener(HOME_GALLERY_INTRO_DONE_EVENT, onDone);
-    };
-  }, []);
-
-  const fadeInScrollHint = useCallback(() => {
-    if (currentPath !== "/") return;
-    const el = scrollHintWrapRef.current;
-    if (!el) return;
-
-    scrollHintTweenRef.current?.kill();
-    gsap.set(el, { autoAlpha: 0 });
-
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      gsap.set(el, { autoAlpha: 1, clearProps: "opacity,visibility" });
-      return;
-    }
-
-    scrollHintTweenRef.current = gsap.to(el, {
-      autoAlpha: 1,
-      delay: HOME_GALLERY_INTRO_DELAY_S,
-      duration: HOME_GALLERY_INTRO_CLIP_S,
-      ease: "power3.out",
-      clearProps: "opacity,visibility",
-    });
-  }, [currentPath]);
-
-  const hideScrollHint = useCallback((instant = false) => {
-    const el = scrollHintWrapRef.current;
-    if (!el) return;
-
-    scrollHintTweenRef.current?.kill();
-    scrollHintTweenRef.current = null;
-
-    if (
-      instant ||
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches
-    ) {
-      gsap.set(el, { autoAlpha: 0 });
-      return;
-    }
-
-    scrollHintTweenRef.current = gsap.to(el, {
-      autoAlpha: 0,
-      duration: HOME_GALLERY_LEAVE_CLIP_S,
-      ease: "power3.inOut",
-    });
-  }, []);
-
   useLayoutEffect(() => {
     const el = scrollHintWrapRef.current;
     if (!el) return;
-
-    if (currentPath !== "/" || isPreloading) {
-      scrollHintTweenRef.current?.kill();
-      scrollHintTweenRef.current = null;
-      gsap.set(el, { autoAlpha: 0 });
-    }
+    scrollHintTweenRef.current?.kill();
+    scrollHintTweenRef.current = null;
+    gsap.set(el, { autoAlpha: 0 });
   }, [currentPath, isPreloading]);
-
-  useEffect(() => {
-    const onPending = () => {
-      fadeInScrollHint();
-    };
-    const onDone = () => {
-      if (currentPath !== "/") return;
-      const el = scrollHintWrapRef.current;
-      if (!el) return;
-      scrollHintTweenRef.current?.kill();
-      scrollHintTweenRef.current = null;
-      gsap.set(el, { autoAlpha: 1, clearProps: "opacity,visibility" });
-    };
-
-    window.addEventListener(HOME_GALLERY_INTRO_PENDING_EVENT, onPending);
-    window.addEventListener(HOME_GALLERY_INTRO_DONE_EVENT, onDone);
-
-    if (
-      currentPath === "/" &&
-      !isPreloading &&
-      !document.body.hasAttribute(HOME_GALLERY_INTRO_PENDING_ATTR)
-    ) {
-      const el = scrollHintWrapRef.current;
-      if (el) {
-        gsap.set(el, { autoAlpha: 1, clearProps: "opacity,visibility" });
-      }
-    } else if (
-      currentPath === "/" &&
-      !isPreloading &&
-      document.body.hasAttribute(HOME_GALLERY_INTRO_PENDING_ATTR)
-    ) {
-      fadeInScrollHint();
-    }
-
-    return () => {
-      window.removeEventListener(HOME_GALLERY_INTRO_PENDING_EVENT, onPending);
-      window.removeEventListener(HOME_GALLERY_INTRO_DONE_EVENT, onDone);
-    };
-  }, [currentPath, fadeInScrollHint, isPreloading]);
-
-  useEffect(() => {
-    const onLeaveOutro = (event: Event) => {
-      if (currentPath !== "/") return;
-
-      const scroller = document.querySelector<HTMLElement>(".home-gallery-scroller");
-      const galleryIdle = scroller?.classList.contains("home-gallery-is-idle") ?? false;
-
-      hideScrollHint(galleryIdle);
-    };
-
-    window.addEventListener(HOME_LEAVE_OUTRO_EVENT, onLeaveOutro as EventListener);
-    return () => {
-      window.removeEventListener(HOME_LEAVE_OUTRO_EVENT, onLeaveOutro as EventListener);
-      scrollHintTweenRef.current?.kill();
-      scrollHintTweenRef.current = null;
-    };
-  }, [currentPath, hideScrollHint]);
 
   useLayoutEffect(() => {
     const nav = navBlurRef.current;
@@ -644,7 +503,18 @@ export function SiteHeader({
 
   // Home → archive lightbox: keep chrome hidden across route change until the
   // archive lightbox fade brings it back (prevents one-frame nav flash).
+  // Full reloads can leave a stale defer lock in sessionStorage — clear it
+  // unless this load is a lightbox deep link.
   useLayoutEffect(() => {
+    const keepForLightbox =
+      typeof window !== "undefined" &&
+      new URL(window.location.href).searchParams.has(
+        ARCHIVE_LIGHTBOX_IMAGE_QUERY,
+      );
+    if (clearStaleDeferChromeRevealOnReload({ keepForLightbox })) {
+      restoreSiteChromeVisibility();
+      return;
+    }
     if (!shouldDeferChromeReveal()) return;
     hideSiteChrome();
   }, [currentPath]);
@@ -661,10 +531,9 @@ export function SiteHeader({
     const [skmngTarget, ...navTargets] = allTargets;
 
     // ── Case 1: preloader is active ────────────────────────────────────────
-    // SKMNG is visible (this IS the real nav element, shown above the preloader).
-    // Nav items stay hidden — they'll animate in after the preloader.
-    // Typewriter starts only when the preloader mounts (after theme gate), in sync
-    // with the counter / logo intro delay.
+    // SKMNG is the real nav element, shown above the overlay. Nav items stay
+    // hidden until the preloader finishes. The typewriter starts with the
+    // counter, after the overlay has faded in.
     if (isPreloading) {
       navTargets.forEach((el) => gsap.set(el, { autoAlpha: 0 }));
 
@@ -673,7 +542,6 @@ export function SiteHeader({
         cancelSkmngIntroRef.current();
 
         const startSkmngIntro = () => {
-          if (!skmngTarget) return;
           gsap.set(skmngTarget, { autoAlpha: 1 });
           cancelSkmngIntroRef.current();
           cancelSkmngIntroRef.current = runTypewriterScrambleReveal(skmngTarget, "SKMNG", {
@@ -682,16 +550,13 @@ export function SiteHeader({
         };
 
         let introDelay: gsap.core.Tween | null = null;
-
         const onPreloaderStart = () => {
           introDelay?.kill();
           introDelay = gsap.delayedCall(PRELOADER_COUNTER_DELAY_S, startSkmngIntro);
         };
 
         window.addEventListener(HOME_PRELOADER_START_EVENT, onPreloaderStart);
-        if (hasHomePreloaderStarted()) {
-          onPreloaderStart();
-        }
+        if (hasHomePreloaderStarted()) onPreloaderStart();
 
         return () => {
           window.removeEventListener(HOME_PRELOADER_START_EVENT, onPreloaderStart);
@@ -752,16 +617,18 @@ export function SiteHeader({
       onComplete: () => {
         navRevealActiveRef.current = false;
         resetNavItemText(navTargets);
+        gsap.set(navTargets, { autoAlpha: 1 });
         onLandingRevealDone?.();
       },
     });
 
     return () => {
       gsap.killTweensOf(allWords);
-      if (navRevealActiveRef.current) {
-        navRevealActiveRef.current = false;
-        resetNavItemText(navTargets);
-      }
+      navRevealActiveRef.current = false;
+      // Always restore visible labels — interrupted tweens used to leave
+      // Project/Journal/Info at autoAlpha 0 after refresh races.
+      resetNavItemText(navTargets);
+      gsap.set(navTargets, { autoAlpha: 1 });
     };
   }, [onLandingRevealDone, playLandingReveal, isPreloading]);
 
@@ -770,7 +637,7 @@ export function SiteHeader({
       {/* Language — fixed top-left (all viewports) */}
       <div
         ref={chromeTogglesWrapRef}
-        className={`chrome-toggles-wrap fixed top-[max(2.5%,env(safe-area-inset-top))] left-0 z-40 pointer-events-auto select-none transition-opacity duration-300 pl-[max(2vw,env(safe-area-inset-left))] md:pl-0 ${
+        className={`chrome-toggles-wrap fixed top-[var(--site-chrome-edge)] left-0 z-40 pointer-events-auto select-none transition-opacity duration-300 pl-[var(--site-gutter-left)] md:pl-0 ${
           workChromeDifference ? "work-chrome-difference" : ""
         } ${isPreloading ? "pointer-events-none opacity-0" : "opacity-100"}`}
       >
@@ -779,7 +646,7 @@ export function SiteHeader({
 
       {/* LIVE — top right */}
       <div
-        className={`live-indicator-wrap fixed right-[max(2vw,env(safe-area-inset-right))] top-[max(2.5%,env(safe-area-inset-top))] z-40 flex items-center pointer-events-none select-none transition-opacity duration-300 ${isPreloading ? "opacity-0" : "opacity-100"}`}
+        className={`live-indicator-wrap fixed right-[var(--site-gutter-right)] top-[var(--site-chrome-edge)] z-40 flex items-center pointer-events-none select-none transition-opacity duration-300 ${isPreloading ? "opacity-0" : "opacity-100"}`}
       >
         <span className="live-indicator flex items-center gap-2" aria-label={messages.a11y.live}>
           <span className="live-indicator-dot" aria-hidden />
@@ -796,8 +663,7 @@ export function SiteHeader({
       {/* Bottom-left scroll / swipe hint — home gallery; fades out on route change (stay mounted for CSS transition) */}
       <div
         ref={scrollHintWrapRef}
-        data-scroll-hint-active={currentPath === "/" ? "1" : undefined}
-        className="scroll-hint-wrap fixed bottom-[max(2.5%,env(safe-area-inset-bottom))] left-0 z-[60] flex flex-col gap-1.5 pointer-events-none max-md:left-[max(2vw,env(safe-area-inset-left))] max-md:right-auto max-md:w-full max-md:max-w-[calc(100vw-4vw)] md:right-[max(2vw,env(safe-area-inset-right))]"
+        className="scroll-hint-wrap fixed bottom-[var(--scroll-hint-bottom)] left-0 z-[60] flex flex-col gap-1.5 pointer-events-none max-md:left-[var(--site-gutter-left)] max-md:right-auto max-md:w-full max-md:max-w-[calc(100vw-4vw)] md:right-[var(--site-gutter-right)]"
         aria-hidden
       >
         <span className="scroll-hint-label site-chrome-text block w-fit font-semibold leading-none tracking-[0.14em]">
@@ -817,13 +683,17 @@ export function SiteHeader({
           workChromeDifference ? "work-chrome-difference" : ""
         } ${isPreloading ? "z-[130]" : "z-50"}`}
       >
-        <div className="absolute left-1/2 top-1/2 w-full -translate-x-1/2 -translate-y-1/2">
-          <div className="siteWideGrid site-header-grid items-center max-md:flex max-md:flex-wrap max-md:items-center max-md:justify-start max-md:gap-4 max-md:pl-[max(2vw,env(safe-area-inset-left))] max-md:pr-[max(2vw,env(safe-area-inset-right))]">
+        <div
+          className={`absolute left-1/2 top-1/2 w-full -translate-x-1/2 -translate-y-1/2 ${
+            isPreloading ? "" : "max-md:hidden"
+          }`}
+        >
+          <div className="siteWideGrid site-header-grid items-center">
             <button
               type="button"
               onPointerDown={handleNavPointerDown("/")}
               onClick={handleNavClick("/")}
-              className={`nav-link site-chrome-text w-fit shrink-0 cursor-auto whitespace-nowrap leading-none transition max-md:order-1 md:col-start-1 md:justify-self-end ${
+              className={`nav-link site-chrome-text w-fit shrink-0 cursor-auto whitespace-nowrap leading-none transition md:col-start-1 md:justify-self-end ${
                 isNavInteractive ? "pointer-events-auto" : "pointer-events-none"
               }`}
               aria-disabled={!isNavInteractive}
@@ -847,17 +717,23 @@ export function SiteHeader({
 
             <nav
               ref={navBlurRef}
-              className={`site-chrome-text flex w-max min-w-0 shrink items-center gap-3 max-md:order-2 max-md:w-full max-md:flex-1 max-md:justify-between md:col-start-3 md:justify-self-start ${
+              className={`site-chrome-text flex w-max min-w-0 shrink items-center gap-3 md:col-start-3 md:justify-self-start ${
                 isNavInteractive ? "pointer-events-auto" : "pointer-events-none"
               }`}
+              aria-label="Main"
             >
-              {navItems.map((item) => (
+              {navItems.map((item) => {
+                const isCurrent =
+                  currentPath === item.href ||
+                  currentPath.startsWith(`${item.href}/`);
+                return (
                   <button
                     key={item.href}
                     type="button"
                     onPointerDown={handleNavPointerDown(item.href)}
                     onClick={handleNavClick(item.href)}
                     aria-label={item.label}
+                    aria-current={isCurrent ? "page" : undefined}
                     aria-disabled={!isNavInteractive}
                     data-nav-href={item.href}
                     className="nav-link site-chrome-text w-fit shrink-0 cursor-auto whitespace-nowrap leading-none transition"
@@ -866,11 +742,18 @@ export function SiteHeader({
                       {item.label}
                     </span>
                   </button>
-              ))}
+                );
+              })}
             </nav>
           </div>
         </div>
       </header>
+
+      <MobileNavDock
+        currentPath={currentPath}
+        interactive={isNavInteractive}
+        hidden={isPreloading}
+      />
     </>
   );
 }

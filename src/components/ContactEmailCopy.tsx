@@ -7,9 +7,11 @@ import { useLocale } from "@/components/LocaleProvider";
 
 type ContactEmailCopyProps = {
   email: string;
+  /** Visible label; defaults to the email address. */
+  label?: string;
 };
 
-export function ContactEmailCopy({ email }: ContactEmailCopyProps) {
+export function ContactEmailCopy({ email, label }: ContactEmailCopyProps) {
   const { messages } = useLocale();
   const [copied, setCopied] = useState(false);
   const resetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -50,26 +52,24 @@ export function ContactEmailCopy({ email }: ContactEmailCopyProps) {
     }
   };
 
+  const display = copied ? messages.info.copied : (label ?? email);
+
   return (
-    <div className="relative w-fit">
+    <span className="relative inline">
       <button
         ref={buttonRef}
         type="button"
         title={messages.a11y.copyEmail}
         onClick={handleCopy}
-        className="contact-link block w-fit cursor-pointer text-left leading-none text-inherit text-foreground focus-visible:rounded-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
+        className="contact-link inline cursor-pointer text-left leading-[inherit] text-inherit focus-visible:rounded-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
       >
-        <span className="inline-block leading-none">{email}</span>
+        <span className="inline leading-[inherit]">{display}</span>
       </button>
       {copied ? (
-        <p
-          role="status"
-          className="pointer-events-none absolute top-0 left-full m-0 ml-[0.65em] whitespace-nowrap leading-none tracking-[0.12em] text-foreground"
-          aria-live="polite"
-        >
+        <span className="sr-only" role="status" aria-live="polite">
           {messages.info.copied}
-        </p>
+        </span>
       ) : null}
-    </div>
+    </span>
   );
 }

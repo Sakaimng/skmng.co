@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 
 import { WorkEntryBridge } from "@/components/WorkEntryBridge";
 import { WorkPinnedTitles } from "@/components/WorkPinnedTitles";
+import { WorkTransitionVeil } from "@/components/WorkTransitionVeil";
 import {
   getWorkChromeSnapshot,
   subscribeWorkChromeStore,
@@ -22,7 +23,8 @@ export function WorkChromeLayer() {
     () => WORK_CHROME_SERVER_SNAPSHOT,
   );
 
-  const onWorkRoute = pathname === "/work" || /^\/work\/[^/]+$/.test(pathname);
+  const onWorkRoute =
+    pathname === "/project" || /^\/project\/[^/]+$/.test(pathname);
   const { pins, activeSlug, registry } = snapshot;
   const displaySlug = activeSlug;
   const showPinned =
@@ -31,6 +33,7 @@ export function WorkChromeLayer() {
 
   return (
     <>
+      <WorkTransitionVeil />
       <WorkEntryBridge />
       {showPinned ? (
         <WorkPinnedTitles
@@ -40,7 +43,7 @@ export function WorkChromeLayer() {
           titleRefs={workTitleRefs}
           clipHidden={registry.clipHidden}
           titleRevealInProgress={registry.titleRevealInProgress}
-          interactive={registry.interactive && pathname === "/work"}
+          interactive={registry.interactive && pathname === "/project"}
           onSelect={workChromeCallbacks.onSelect ?? undefined}
           onHover={workChromeCallbacks.onHover ?? undefined}
         />

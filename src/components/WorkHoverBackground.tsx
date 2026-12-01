@@ -46,8 +46,10 @@ export const WorkHoverBackground = forwardRef<
   const [urlB, setUrlB] = useState<string | null>(null);
   const [layerAOpacity, setLayerAOpacity] = useState(0);
 
-  urlARef.current = urlA;
-  urlBRef.current = urlB;
+  useEffect(() => {
+    urlARef.current = urlA;
+    urlBRef.current = urlB;
+  }, [urlA, urlB]);
 
   const runFade = useCallback((opacity: number, immediate: boolean) => {
     const layerA = layerARef.current;

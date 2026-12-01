@@ -2,8 +2,9 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 
+import { JsonLd } from "@/components/JsonLd";
 import { WorkExperience } from "@/components/WorkExperience";
-import { defaultOgImagePath } from "@/lib/site";
+import { projectPageGraph } from "@/lib/seoSchema";
 import { getWorkProject, getWorkProjects } from "@/lib/works.server";
 
 export const revalidate = 86400;
@@ -24,10 +25,10 @@ export async function generateMetadata({
   const project = await getWorkProject(projectParam);
 
   if (!project) {
-    return { title: "Work" };
+    return { title: "Project" };
   }
 
-  const canonical = `/work/${encodeURIComponent(project.slug)}`;
+  const canonical = `/project/${encodeURIComponent(project.slug)}`;
 
   return {
     title: project.title,
@@ -40,6 +41,12 @@ export async function generateMetadata({
       images: [
         {
           url: project.thumbnailUrl,
+          ...(project.images[0]?.width && project.images[0]?.height
+            ? {
+                width: project.images[0].width,
+                height: project.images[0].height,
+              }
+            : {}),
           alt: `${project.title} — SKMNG`,
         },
       ],
@@ -63,6 +70,7 @@ export default async function WorkProjectPage({ params }: WorkProjectPageProps) 
 
   return (
     <main className="overflow-x-hidden overflow-y-hidden bg-transparent">
+      <JsonLd id="project-jsonld" data={projectPageGraph(project)} />
       <Suspense fallback={null}>
         <WorkExperience projects={projects} selectedSlug={project.slug} />
       </Suspense>

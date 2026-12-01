@@ -11,8 +11,9 @@ import { profile } from "@/lib/site";
  */
 
 const NAV_LINKS = [
-  { href: "/", label: "Home" },
-  { href: "/archive", label: "Archive — full photography catalogue" },
+  { href: "/", label: "Home — photography archive" },
+  { href: "/project", label: "Project" },
+  { href: "/journal", label: "Journal" },
   { href: "/info-contact", label: "Info & contact" },
 ] as const;
 
@@ -29,9 +30,9 @@ export function SrSiteNav() {
       </ul>
       <p>
         Contact SKMNG by email at{" "}
-        <a href={`mailto:${profile.email}`}>{profile.email}</a> or on Instagram{" "}
-        <a href={profile.instagram} rel="me">
-          @{profile.instagramHandle}
+        <a href={`mailto:${profile.email}`}>{profile.email}</a> or on Threads{" "}
+        <a href={profile.threads} rel="me">
+          @{profile.threadsHandle}
         </a>
         . Photobook:{" "}
         <a href={profile.book}>{profile.bookTitle}</a>

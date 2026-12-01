@@ -4,7 +4,8 @@ import { DeferredGlobalSiteHeader } from "@/components/DeferredGlobalSiteHeader"
 import { LocaleProvider } from "@/components/LocaleProvider";
 import { PageTransitionProvider } from "@/components/PageTransitionProvider";
 import { SeoJsonLd } from "@/components/SeoJsonLd";
-import { defaultOgImagePath, siteUrl } from "@/lib/site";
+import { SrSiteNav } from "@/components/SrOnlySeo";
+import { defaultOgImagePath, defaultOgImageSize, siteUrl } from "@/lib/site";
 import { themeInitScript } from "@/lib/theme";
 import { localeInitScript } from "@/lib/locale";
 import faviconDark from "./skmng.coFaviconDarkMode.png";
@@ -20,7 +21,7 @@ export const metadata: Metadata = {
     template: "%s | SKMNG",
   },
   description:
-    "SKMNG — Tokyo based visual storyteller. Cinematic photography and image-led work: gallery, archive, and contact.",
+    "SKMNG — Tokyo based visual storyteller. Cinematic photography archive and image-led work.",
   applicationName: "SKMNG",
   authors: [{ name: "SKMNG", url: siteUrl }],
   creator: "SKMNG",
@@ -66,10 +67,12 @@ export const metadata: Metadata = {
     siteName: "SKMNG",
     title: siteTitle,
     description:
-      "Tokyo based visual storyteller — minimal portfolio with gallery, archive, and info.",
+      "Tokyo based visual storyteller — photography archive, work, and info.",
     images: [
       {
         url: defaultOgImagePath,
+        width: defaultOgImageSize.width,
+        height: defaultOgImageSize.height,
         alt: "SKMNG — photography",
       },
     ],
@@ -78,7 +81,7 @@ export const metadata: Metadata = {
     card: "summary_large_image",
     title: siteTitle,
     description:
-      "Tokyo based visual storyteller — gallery, archive, and visual portfolio.",
+      "Tokyo based visual storyteller — photography archive and visual portfolio.",
     images: [defaultOgImagePath],
   },
 };
@@ -105,10 +108,14 @@ export default function RootLayout({
           {localeInitScript}
         </Script>
         <SeoJsonLd />
+        <a className="skip-link" href="#page-content">
+          Skip to content
+        </a>
+        <SrSiteNav />
         <PageTransitionProvider>
           <LocaleProvider>
             <DeferredGlobalSiteHeader />
-            {children}
+            <div id="page-content">{children}</div>
           </LocaleProvider>
         </PageTransitionProvider>
       </body>

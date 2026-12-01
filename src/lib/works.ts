@@ -25,10 +25,15 @@ export type WorkCategoryGroup = {
   projects: WorkProject[];
 };
 
-const PORTRAIT_PROJECT_SLUGS = new Set(["JESSIM", "TALLA", "TAMARA"]);
+const PORTRAIT_PROJECT_SLUGS = new Set([
+  "JESSIM",
+  "TALLA",
+  "TAMARA",
+  "TSUKASA",
+]);
 
 /** Portrait category order (directory list). */
-const PORTRAIT_PROJECT_ORDER = ["JESSIM", "TALLA", "TAMARA"];
+const PORTRAIT_PROJECT_ORDER = ["JESSIM", "TALLA", "TAMARA", "TSUKASA"];
 
 export function getProjectCategory(slug: string): WorkCategoryId {
   return PORTRAIT_PROJECT_SLUGS.has(slug) ? "PORTRAIT" : "INTERIOR";
@@ -78,7 +83,7 @@ export function getOrderedProjects(projects: WorkProject[]): WorkProject[] {
 }
 
 export function workProjectPath(slug: string): string {
-  return `/work/${encodeURIComponent(slug)}`;
+  return `/project/${encodeURIComponent(slug)}`;
 }
 
 /** Update the project URL without a Next.js navigation (keeps scroll + layout stable). */

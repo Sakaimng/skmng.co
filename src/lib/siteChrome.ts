@@ -19,7 +19,7 @@ export function getSiteChromeTargets(): HTMLElement[] {
 }
 
 function shouldShowScrollHint(): boolean {
-  return typeof window !== "undefined" && window.location.pathname === "/";
+  return false;
 }
 
 export function markDeferChromeReveal() {
@@ -43,6 +43,24 @@ export function clearDeferChromeReveal() {
 export function liftDeferChromeCssLock() {
   if (typeof document === "undefined") return;
   delete document.body.dataset.deferChromeReveal;
+}
+
+/**
+ * sessionStorage survives reloads and address-bar navigations — a prior
+ * lightbox can leave chrome locked hidden with nothing left to restore it.
+ * Clear that stale lock unless this load is itself a lightbox deep link.
+ */
+export function clearStaleDeferChromeRevealOnReload(options?: {
+  keepForLightbox?: boolean;
+}) {
+  if (typeof window === "undefined") return false;
+  if (options?.keepForLightbox) return false;
+  if (!shouldDeferChromeReveal()) {
+    delete document.body.dataset.deferChromeReveal;
+    return false;
+  }
+  clearDeferChromeReveal();
+  return true;
 }
 
 /** Force site chrome hidden without clearing prior tweens' end state. */

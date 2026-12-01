@@ -1,27 +1,35 @@
 "use client";
 
 import Image from "next/image";
-import { useSyncExternalStore } from "react";
+import { usePathname } from "next/navigation";
+import { useLayoutEffect, useSyncExternalStore } from "react";
 
 import { COVER_IMAGE_QUALITY } from "@/lib/imageQuality";
 import {
+  clearWorkEntryCover,
   getWorkEntryCoverSnapshot,
   subscribeWorkEntryCover,
 } from "@/lib/workNavEvents";
 
 /**
- * Fixed cover that survives /work → /work/[project] route changes.
- * Uses the same optimized src as the project hero so hover → entry → hero
- * never swaps JPEG vs WebP (which reads as a blink on first load).
+ * Fixed cover that can survive directory → project route changes.
+ * Suppressed on project detail pages — a full-bleed thumb there reads as a flash
+ * over the case study (solid overlay handles the handoff instead).
  */
 export function WorkEntryBridge() {
+  const pathname = usePathname();
+  const onProjectDetail = /^\/project\/[^/]+$/.test(pathname);
   const coverUrl = useSyncExternalStore(
     subscribeWorkEntryCover,
     getWorkEntryCoverSnapshot,
     () => null,
   );
 
-  if (!coverUrl) return null;
+  useLayoutEffect(() => {
+    if (onProjectDetail && coverUrl) clearWorkEntryCover();
+  }, [coverUrl, onProjectDetail]);
+
+  if (onProjectDetail || !coverUrl) return null;
 
   return (
     <div

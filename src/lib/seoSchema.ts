@@ -1,5 +1,4 @@
 import type { AssetImage } from "@/lib/assets";
-import { lightboxDisplayName } from "@/lib/lightboxLabel";
 import {
   absoluteUrl,
   defaultOgImagePath,
@@ -7,6 +6,7 @@ import {
   sameAs,
   siteUrl,
 } from "@/lib/site";
+import { workProjectPath, type WorkProject } from "@/lib/works";
 
 /**
  * schema.org JSON-LD builders. The Person + WebSite nodes are defined once in
@@ -19,11 +19,6 @@ export const websiteId = `${siteUrl}/#website`;
 export const personId = `${siteUrl}/#person`;
 
 const CONTEXT = "https://schema.org" as const;
-
-/** Honest, unique-per-frame name for an untitled photograph. */
-function photographName(fileName: string): string {
-  return `Photograph by SKMNG — ${lightboxDisplayName(fileName)}`;
-}
 
 function personNode() {
   return {
@@ -84,23 +79,10 @@ function breadcrumbNode(trail: ReadonlyArray<{ name: string; path: string }>) {
   };
 }
 
-function imageObjectNodes(images: AssetImage[], galleryId: string) {
-  return images.map((image) => ({
-    "@type": "ImageObject",
-    "@id": `${absoluteUrl(image.url)}#image`,
-    contentUrl: absoluteUrl(image.url),
-    url: absoluteUrl(image.url),
-    name: photographName(image.name),
-    creator: { "@id": personId },
-    copyrightHolder: { "@id": personId },
-    isPartOf: { "@id": galleryId },
-  }));
-}
-
-/** Home: CollectionPage → ImageGallery of selected frames. */
+/** Home (archive grid): CollectionPage → ImageGallery of the catalogue. */
 export function homeGraph(images: AssetImage[]) {
   const webpageId = `${siteUrl}/#webpage`;
-  const galleryId = `${siteUrl}/#gallery-home`;
+  const galleryId = `${siteUrl}/#gallery`;
   return {
     "@context": CONTEXT,
     "@graph": [
@@ -109,44 +91,12 @@ export function homeGraph(images: AssetImage[]) {
         "@id": webpageId,
         url: siteUrl,
         name: "SKMNG — Tokyo-based visual storyteller and photographer",
-        description: profile.tagline,
-        inLanguage: "en",
-        isPartOf: { "@id": websiteId },
-        about: { "@id": personId },
-        primaryImageOfPage: absoluteUrl(defaultOgImagePath),
-        mainEntity: { "@id": galleryId },
-      },
-      {
-        "@type": "ImageGallery",
-        "@id": galleryId,
-        name: "SKMNG — selected photographs",
-        isPartOf: { "@id": webpageId },
-        about: { "@id": personId },
-        author: { "@id": personId },
-        associatedMedia: imageObjectNodes(images, galleryId),
-      },
-      breadcrumbNode([{ name: "Home", path: "/" }]),
-    ],
-  };
-}
-
-/** Archive: CollectionPage → ImageGallery of the full catalogue. */
-export function archiveGraph(images: AssetImage[]) {
-  const webpageId = `${absoluteUrl("/archive")}#webpage`;
-  const galleryId = `${absoluteUrl("/archive")}#gallery`;
-  return {
-    "@context": CONTEXT,
-    "@graph": [
-      {
-        "@type": "CollectionPage",
-        "@id": webpageId,
-        url: absoluteUrl("/archive"),
-        name: "Photography archive — SKMNG",
         description:
           "The complete archive of cinematic, composition-led photographs by SKMNG, a Tokyo-based visual storyteller.",
         inLanguage: "en",
         isPartOf: { "@id": websiteId },
         about: { "@id": personId },
+        primaryImageOfPage: absoluteUrl(defaultOgImagePath),
         mainEntity: { "@id": galleryId },
       },
       {
@@ -157,14 +107,85 @@ export function archiveGraph(images: AssetImage[]) {
         about: { "@id": personId },
         author: { "@id": personId },
         numberOfItems: images.length,
-        associatedMedia: imageObjectNodes(images, galleryId),
+      },
+      breadcrumbNode([{ name: "Home", path: "/" }]),
+    ],
+  };
+}
+
+/** Project index: the ordered projects as a list. */
+export function projectIndexGraph(projects: readonly WorkProject[]) {
+  const url = absoluteUrl("/project");
+  return {
+    "@context": CONTEXT,
+    "@graph": [
+      {
+        "@type": "CollectionPage",
+        "@id": `${url}#webpage`,
+        url,
+        name: "Project | SKMNG",
+        description: "Selected client and personal projects by SKMNG.",
+        inLanguage: "en",
+        isPartOf: { "@id": websiteId },
+        about: { "@id": personId },
+        mainEntity: {
+          "@type": "ItemList",
+          numberOfItems: projects.length,
+          itemListElement: projects.map((project, index) => ({
+            "@type": "ListItem",
+            position: index + 1,
+            name: project.title,
+            url: absoluteUrl(workProjectPath(project.slug)),
+          })),
+        },
       },
       breadcrumbNode([
         { name: "Home", path: "/" },
-        { name: "Archive", path: "/archive" },
+        { name: "Project", path: "/project" },
       ]),
     ],
   };
+}
+
+/** One project: the visible title, category, and photograph count. */
+export function projectPageGraph(project: WorkProject) {
+  const path = workProjectPath(project.slug);
+  const url = absoluteUrl(path);
+  const galleryId = `${url}#gallery`;
+  return {
+    "@context": CONTEXT,
+    "@graph": [
+      {
+        "@type": "CollectionPage",
+        "@id": `${url}#webpage`,
+        url,
+        name: `${project.title} | SKMNG`,
+        description: `${project.title} — ${project.category} project by SKMNG.`,
+        inLanguage: "en",
+        isPartOf: { "@id": websiteId },
+        about: { "@id": personId },
+        primaryImageOfPage: absoluteUrl(project.thumbnailUrl),
+        mainEntity: { "@id": galleryId },
+      },
+      {
+        "@type": "ImageGallery",
+        "@id": galleryId,
+        name: project.title,
+        creator: { "@id": personId },
+        numberOfItems: project.images.length,
+      },
+      breadcrumbNode([
+        { name: "Home", path: "/" },
+        { name: "Project", path: "/project" },
+        { name: project.title, path },
+      ]),
+    ],
+  };
+}
+
+/** @deprecated Alias — home is the archive. */
+export function archiveGraph(images: AssetImage[]) {
+  return homeGraph(images);
 }
 
 /** Info/contact: ProfilePage about the Person. */

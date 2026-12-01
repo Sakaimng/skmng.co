@@ -48,10 +48,12 @@ export const profile = {
   email: "info@skmng.co",
   instagram: "https://www.instagram.com/skmng.co/",
   instagramHandle: "skmng.co",
+  threads: "https://www.threads.com/@skmng.co",
+  threadsHandle: "skmng.co",
   cosmos: "https://www.cosmos.so/skmng.co",
   bookTitle: "A Journey of Solitude",
   book: "https://www.blurb.co.uk/b/12674695-a-journey-of-solitude",
 } as const;
 
 /** External profiles for schema.org `sameAs`. */
-export const sameAs = [profile.instagram, profile.cosmos] as const;
+export const sameAs = [profile.threads, profile.instagram, profile.cosmos] as const;
