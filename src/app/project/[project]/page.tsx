@@ -29,14 +29,15 @@ export async function generateMetadata({
   }
 
   const canonical = `/project/${encodeURIComponent(project.slug)}`;
+  const description = `${project.title} — ${project.category.toLowerCase()} photography project by SKMNG, Tokyo-based visual storyteller.`;
 
   return {
     title: project.title,
-    description: `${project.title} — project by SKMNG.`,
+    description,
     alternates: { canonical },
     openGraph: {
       title: `${project.title} | SKMNG`,
-      description: `${project.title} — project by SKMNG.`,
+      description,
       url: canonical,
       images: [
         {
@@ -53,7 +54,7 @@ export async function generateMetadata({
     },
     twitter: {
       title: `${project.title} | SKMNG`,
-      description: `${project.title} — project by SKMNG.`,
+      description,
       images: [project.thumbnailUrl],
     },
   };

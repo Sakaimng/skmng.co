@@ -160,7 +160,7 @@ export function projectPageGraph(project: WorkProject) {
         "@id": `${url}#webpage`,
         url,
         name: `${project.title} | SKMNG`,
-        description: `${project.title} — ${project.category} project by SKMNG.`,
+        description: `${project.title} — ${project.category.toLowerCase()} photography project by SKMNG, Tokyo-based visual storyteller.`,
         inLanguage: "en",
         isPartOf: { "@id": websiteId },
         about: { "@id": personId },

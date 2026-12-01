@@ -12,6 +12,7 @@ import {
 import { gsap } from "gsap";
 
 import type { AssetImage } from "@/lib/assets";
+import { GRID_IMAGE_QUALITY } from "@/lib/imageQuality";
 import { lightboxDisplayName } from "@/lib/lightboxLabel";
 
 /** Match Studio Blunt card frame, then zoom in slightly. */
@@ -27,15 +28,28 @@ const CELL_H = CARD_H + 120;
 const SCALE_MIN = 0.42;
 /** Any scroll above this counts as active (not speed-gated). */
 const SCROLL_ACTIVE_EPS = 0.01;
-/** Catch up toward zoom-out while scrolling — keep soft. */
+/** Catch up toward zoom-out while scrolling — keep soft on desktop. */
 const SCALE_ZOOM_OUT_EASE = 0.035;
-/** Drift back to idle — keep long so the grid doesn’t bounce/flicker. */
+/** Drift back to idle — keep long on desktop so the grid doesn’t bounce. */
 const SCALE_RESET_EASE = 0.016;
 /** How fast scroll-activity rises once scrolling starts. */
 const ACTIVITY_ATTACK = 0.055;
 /** How fast scroll-activity fades after input stops. */
 const ACTIVITY_RELEASE = 0.014;
-const GRID_IMAGE_QUALITY = 60;
+/** Mobile/touch: snappier zoom-out + reset (desktop stays soft). */
+const MOBILE_SCALE_ZOOM_OUT_EASE = 0.16;
+const MOBILE_SCALE_RESET_EASE = 0.09;
+const MOBILE_ACTIVITY_ATTACK = 0.28;
+const MOBILE_ACTIVITY_RELEASE = 0.1;
+/** Longer coast than before — feels smoother after a flick. */
+const MOBILE_VEL_DECAY = 0.925;
+const DESKTOP_VEL_DECAY = 0.93;
+/** Finger travel → camera travel multiplier on touch pans. */
+const MOBILE_PAN_GAIN = 1.45;
+/** How much of the last drag delta seeds release inertia. */
+const MOBILE_DRAG_VEL = 0.95;
+const DESKTOP_DRAG_VEL = 0.55;
+const MOBILE_FEEL_MQ = "(max-width: 767px), ((hover: none) and (pointer: coarse))";
 const PERSPECTIVE = 1100;
 const VIS_PAD = 1.15;
 /** Simple landing fade. */
@@ -164,9 +178,10 @@ export function ArchiveInfiniteWorld({
   const introDoneRef = useRef(!animateIntro);
   const introTweenRef = useRef<gsap.core.Tween | null>(null);
   const onIntroCompleteRef = useRef(onIntroComplete);
-  onIntroCompleteRef.current = onIntroComplete;
   const rafRef = useRef(0);
   const reduceMotionRef = useRef(false);
+  const mobileFeelRef = useRef(false);
+  const draggingRef = useRef(false);
   const visibleKeyRef = useRef("");
   const syncBucketRef = useRef("");
   const cardElsRef = useRef(new Map<string, HTMLElement>());
@@ -265,30 +280,48 @@ export function ArchiveInfiniteWorld({
       if (!introDoneRef.current) return;
 
       const v = velRef.current;
+      const mobileFeel = mobileFeelRef.current;
+      const velDecay = mobileFeel ? MOBILE_VEL_DECAY : DESKTOP_VEL_DECAY;
       let keepGoing = false;
-      if (!reduceMotionRef.current && (Math.abs(v.x) > 0.05 || Math.abs(v.y) > 0.05)) {
+      // While a finger is down, camera follows the pointer directly — coast only after release.
+      if (
+        !draggingRef.current &&
+        !reduceMotionRef.current &&
+        (Math.abs(v.x) > 0.05 || Math.abs(v.y) > 0.05)
+      ) {
         camRef.current.x += v.x;
         camRef.current.y += v.y;
-        v.x *= 0.93;
-        v.y *= 0.93;
+        v.x *= velDecay;
+        v.y *= velDecay;
         keepGoing = true;
-      } else {
+      } else if (!draggingRef.current) {
         v.x = 0;
         v.y = 0;
       }
 
       const speed = Math.hypot(v.x, v.y);
       if (userScrolledRef.current && !reduceMotionRef.current) {
-        const activityTarget = speed > SCROLL_ACTIVE_EPS ? 1 : 0;
+        const activityTarget =
+          draggingRef.current || speed > SCROLL_ACTIVE_EPS ? 1 : 0;
         const activityEase =
           activityTarget > scrollActivityRef.current
-            ? ACTIVITY_ATTACK
-            : ACTIVITY_RELEASE;
+            ? mobileFeel
+              ? MOBILE_ACTIVITY_ATTACK
+              : ACTIVITY_ATTACK
+            : mobileFeel
+              ? MOBILE_ACTIVITY_RELEASE
+              : ACTIVITY_RELEASE;
         scrollActivityRef.current +=
           (activityTarget - scrollActivityRef.current) * activityEase;
         const targetScale = 1 - scrollActivityRef.current * (1 - SCALE_MIN);
         const zoomingOut = targetScale < scrollScaleRef.current - 0.0005;
-        const scaleEase = zoomingOut ? SCALE_ZOOM_OUT_EASE : SCALE_RESET_EASE;
+        const scaleEase = zoomingOut
+          ? mobileFeel
+            ? MOBILE_SCALE_ZOOM_OUT_EASE
+            : SCALE_ZOOM_OUT_EASE
+          : mobileFeel
+            ? MOBILE_SCALE_RESET_EASE
+            : SCALE_RESET_EASE;
         scrollScaleRef.current += (targetScale - scrollScaleRef.current) * scaleEase;
       } else {
         scrollActivityRef.current = 0;
@@ -296,9 +329,10 @@ export function ArchiveInfiniteWorld({
       }
 
       if (
-        userScrolledRef.current &&
-        (Math.abs(scrollScaleRef.current - 1) > 0.001 ||
-          scrollActivityRef.current > 0.001)
+        draggingRef.current ||
+        (userScrolledRef.current &&
+          (Math.abs(scrollScaleRef.current - 1) > 0.001 ||
+            scrollActivityRef.current > 0.001))
       ) {
         keepGoing = true;
       }
@@ -313,12 +347,25 @@ export function ArchiveInfiniteWorld({
     scheduleRef.current = schedule;
   }, [schedule]);
 
+  useEffect(() => {
+    onIntroCompleteRef.current = onIntroComplete;
+  }, [onIntroComplete]);
+
   useLayoutEffect(() => {
     reduceMotionRef.current = window.matchMedia(
       "(prefers-reduced-motion: reduce)",
     ).matches;
+    const mobileFeelMq = window.matchMedia(MOBILE_FEEL_MQ);
+    const syncMobileFeel = () => {
+      mobileFeelRef.current = mobileFeelMq.matches;
+    };
+    syncMobileFeel();
+    mobileFeelMq.addEventListener("change", syncMobileFeel);
+
     const stage = stageRef.current;
-    if (!stage) return;
+    if (!stage) {
+      return () => mobileFeelMq.removeEventListener("change", syncMobileFeel);
+    }
 
     const measure = () => {
       const r = stage.getBoundingClientRect();
@@ -333,7 +380,10 @@ export function ArchiveInfiniteWorld({
     measure();
     const ro = new ResizeObserver(measure);
     ro.observe(stage);
-    return () => ro.disconnect();
+    return () => {
+      mobileFeelMq.removeEventListener("change", syncMobileFeel);
+      ro.disconnect();
+    };
   }, [paintSettled, syncVisible]);
 
   useLayoutEffect(() => {
@@ -397,19 +447,20 @@ export function ArchiveInfiniteWorld({
 
     const onWheel = (event: WheelEvent) => {
       event.preventDefault();
-      const dx = event.deltaX;
-      const dy = event.deltaY;
+      const gain = mobileFeelRef.current ? MOBILE_PAN_GAIN : 1;
+      const dx = event.deltaX * gain;
+      const dy = event.deltaY * gain;
       if (!dx && !dy) return;
       userScrolledRef.current = true;
       camRef.current.x += dx;
       camRef.current.y += dy;
-      velRef.current.x = dx * 0.4;
-      velRef.current.y = dy * 0.4;
+      velRef.current.x = dx * (mobileFeelRef.current ? 0.55 : 0.4);
+      velRef.current.y = dy * (mobileFeelRef.current ? 0.55 : 0.4);
       schedule();
     };
 
     // Touch / pen / mouse-drag pan (mobile has no wheel).
-    const DRAG_THRESHOLD_PX = 8;
+    const DRAG_THRESHOLD_PX = mobileFeelRef.current ? 4 : 8;
     let pointerId: number | null = null;
     let dragging = false;
     let lastX = 0;
@@ -429,6 +480,10 @@ export function ArchiveInfiniteWorld({
       if (event.pointerType === "mouse" && event.button !== 0) return;
       pointerId = event.pointerId;
       dragging = false;
+      draggingRef.current = false;
+      // Kill residual coast so the new swipe starts clean.
+      velRef.current.x = 0;
+      velRef.current.y = 0;
       lastX = event.clientX;
       lastY = event.clientY;
       startX = event.clientX;
@@ -443,8 +498,8 @@ export function ArchiveInfiniteWorld({
 
     const onPointerMove = (event: PointerEvent) => {
       if (event.pointerId !== pointerId) return;
-      const dx = event.clientX - lastX;
-      const dy = event.clientY - lastY;
+      const rawDx = event.clientX - lastX;
+      const rawDy = event.clientY - lastY;
       lastX = event.clientX;
       lastY = event.clientY;
       if (!dragging) {
@@ -452,14 +507,26 @@ export function ArchiveInfiniteWorld({
           return;
         }
         dragging = true;
+        draggingRef.current = true;
         userScrolledRef.current = true;
+        // Jump activity so zoom-out starts immediately on touch pans.
+        if (mobileFeelRef.current) {
+          scrollActivityRef.current = Math.max(scrollActivityRef.current, 0.75);
+        }
       }
       event.preventDefault();
+      const mobileFeel = mobileFeelRef.current;
+      const gain = mobileFeel ? MOBILE_PAN_GAIN : 1;
+      const dx = rawDx * gain;
+      const dy = rawDy * gain;
       // Finger moves content with the drag (camera opposite the pointer delta).
       camRef.current.x -= dx;
       camRef.current.y -= dy;
-      velRef.current.x = -dx * 0.55;
-      velRef.current.y = -dy * 0.55;
+      // EMA velocity so release inertia matches the swipe without frame spikes.
+      const velGain = mobileFeel ? MOBILE_DRAG_VEL : DESKTOP_DRAG_VEL;
+      const blend = mobileFeel ? 0.35 : 0.5;
+      velRef.current.x = velRef.current.x * (1 - blend) + -dx * velGain * blend;
+      velRef.current.y = velRef.current.y * (1 - blend) + -dy * velGain * blend;
       schedule();
     };
 
@@ -473,8 +540,15 @@ export function ArchiveInfiniteWorld({
       } catch {
         /* ignore */
       }
+      draggingRef.current = false;
       if (!dragging) return;
       dragging = false;
+      // Slight flick boost on mobile so a short swipe still coasts.
+      if (mobileFeelRef.current) {
+        velRef.current.x *= 1.25;
+        velRef.current.y *= 1.25;
+      }
+      schedule();
       // Pan started on a card button — block the synthetic click that would open it.
       clearClickSuppress();
       suppressClick = (clickEvent: Event) => {

@@ -414,7 +414,9 @@ export function MobileNavDock({
           aria-expanded={isExpanded}
           aria-controls={menuId}
           aria-label={
-            isExpanded ? messages.a11y.closeMenu : messages.a11y.openMenu
+            isExpanded
+              ? `${messages.mobileNav.close}. ${messages.a11y.closeMenu}`
+              : `${messages.mobileNav.menu}. ${messages.a11y.openMenu}`
           }
           disabled={!interactive}
           onClick={toggleMenu}

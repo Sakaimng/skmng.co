@@ -103,8 +103,8 @@ export function LanguageToggle({
         }}
         aria-label={
           locale === "en"
-            ? messages.a11y.switchToJapanese
-            : messages.a11y.switchToEnglish
+            ? `${LOCALE_LABEL.en}, ${messages.a11y.switchToJapanese}`
+            : `${LOCALE_LABEL.ja}, ${messages.a11y.switchToEnglish}`
         }
         aria-pressed={locale === "ja"}
       >

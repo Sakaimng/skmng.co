@@ -39,11 +39,11 @@ import { SitePreloader } from "@/components/SitePreloader";
 import { HOME_BOOT_REVEAL_DELAY_S } from "@/lib/homeBoot";
 import { LightboxCrossfadeImage } from "@/components/LightboxCrossfadeImage";
 import { lightboxDisplayName } from "@/lib/lightboxLabel";
+import { LIGHTBOX_IMAGE_QUALITY } from "@/lib/imageQuality";
 import { ARCHIVE_LEAVE_OUTRO_EVENT } from "@/components/PageTransitionProvider";
 import { isSiteBooted, markSiteBooted } from "@/lib/siteBoot";
 
 const ARCHIVE_LIGHTBOX_FADE_S = 0.28;
-const ARCHIVE_LIGHTBOX_IMAGE_QUALITY = 80;
 const ARCHIVE_LEAVE_OUTRO_S = 0.4;
 const ARCHIVE_LEAVE_BLUR_PX = 14;
 const LIGHTBOX_WHEEL_STEP_PX = 48;
@@ -382,7 +382,7 @@ const ArchiveStoryViewer = memo(function ArchiveStoryViewer({
                 images={images}
                 index={activeIndex}
                 direction={navDirection}
-                quality={ARCHIVE_LIGHTBOX_IMAGE_QUALITY}
+                quality={LIGHTBOX_IMAGE_QUALITY}
                 objectFitClassName="object-contain"
                 transitionStyle="fade"
               />
@@ -512,6 +512,8 @@ export function ArchiveExperience({ images }: { images: AssetImage[] }) {
     const skipIntro =
       shouldSkipArchiveEnterAnimations() || initialDeepLinkIndex != null;
     if (skipIntro) {
+      // Sync world intro flag before paint when deep-linking into a lightbox.
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- layout gate before first interactive frame
       setAnimateWorldIntro(false);
       if (!isSiteBooted()) {
         markSiteBooted({ pendingNavReveal: true });
@@ -562,6 +564,7 @@ export function ArchiveExperience({ images }: { images: AssetImage[] }) {
         // Browser back cleared the query — close without rewriting history again.
         lightboxTransitionTlRef.current?.kill();
         lightboxOpenedFromHomeRef.current = false;
+        // eslint-disable-next-line react-hooks/set-state-in-effect -- sync viewer to URL (browser back)
         setLightboxId(null);
         restoreSiteChromeVisibility();
       } else if (

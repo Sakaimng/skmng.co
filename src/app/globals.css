@@ -2413,8 +2413,8 @@ html:not(.dark)
   height: calc(var(--mobile-dock-bar) + 6px);
   border-radius: var(--mobile-dock-radius-panel);
   background: var(--mobile-dock-glass);
-  backdrop-filter: blur(40px) saturate(1.25);
-  -webkit-backdrop-filter: blur(40px) saturate(1.25);
+  backdrop-filter: blur(22px) saturate(1.25);
+  -webkit-backdrop-filter: blur(22px) saturate(1.25);
   overflow: hidden;
   pointer-events: none;
   transition: height 0.64s var(--mobile-dock-panel-ease);
@@ -3240,9 +3240,7 @@ html:not(.dark)
     margin-top: 58px;
   }
 
-  .project-case__rail,
-  .project-case__prev-cue,
-  .project-case__next-cue {
+  .project-case__rail {
     display: none;
   }
 
@@ -3267,6 +3265,30 @@ html:not(.dark)
     align-items: center;
     margin: 0;
     line-height: 1;
+  }
+
+  /* Keep continue-scroll cues above the % / Next band + dock. */
+  .project-case__prev-cue {
+    top: max(0.75rem, env(safe-area-inset-top));
+    left: var(--pc-pad);
+    width: auto;
+    max-width: calc(100% - (var(--pc-pad) * 2));
+    margin: 0;
+  }
+
+  .project-case__next-cue {
+    right: var(--pc-pad);
+    bottom: calc(var(--mobile-dock-clearance) + 3.35rem);
+    left: var(--pc-pad);
+    width: auto;
+    height: auto;
+    margin: 0;
+    padding: 0;
+  }
+
+  .project-case__cue-label {
+    max-width: min(70vw, 16rem);
+    white-space: normal;
   }
 
   .project-case__column {

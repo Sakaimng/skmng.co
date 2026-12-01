@@ -36,11 +36,11 @@ export const WorkProjectGallery = memo(function WorkProjectGallery({
             ref={isLast ? lastImageRef : undefined}
             className="w-full bg-background"
             // Reserve aspect-ratio space so lazy images cause no layout shift.
-            style={
-              hasDimensions
-                ? { aspectRatio: `${image.width} / ${image.height}` }
-                : undefined
-            }
+            style={{
+              aspectRatio: hasDimensions
+                ? `${image.width} / ${image.height}`
+                : "3 / 4",
+            }}
           >
             {hasDimensions ? (
               <Image

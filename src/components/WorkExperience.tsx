@@ -37,7 +37,6 @@ import {
   markWorkReturnReveal,
   readWorkActiveSlug,
   saveWorkActiveSlug,
-  WORK_NAV_LOADING_FADE_OUT_S,
   WORK_RETURN_DIRECTORY_EVENT,
 } from "@/lib/workNavEvents";
 import type { WorkProject } from "@/lib/works";

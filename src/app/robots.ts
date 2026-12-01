@@ -6,7 +6,8 @@ export default function robots(): MetadataRoute.Robots {
     rules: {
       userAgent: "*",
       allow: "/",
-      disallow: "/journal",
+      // Password-gated journal — keep index and article routes out of crawl budgets.
+      disallow: ["/journal", "/journal/"],
     },
     sitemap: `${siteUrl}/sitemap.xml`,
     host: siteUrl.replace(/^https?:\/\//, ""),

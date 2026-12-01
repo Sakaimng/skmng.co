@@ -697,7 +697,7 @@ export function SiteHeader({
                 isNavInteractive ? "pointer-events-auto" : "pointer-events-none"
               }`}
               aria-disabled={!isNavInteractive}
-              aria-label="Home"
+              aria-label="SKMNG, Home"
               data-nav-href="/"
             >
               <span className="nav-split-target inline-block overflow-hidden uppercase leading-none">

@@ -15,6 +15,9 @@ export const metadata: Metadata = {
     "SKMNG photography archive — cinematic frames, composition-led imagery, and the full catalogue.",
   alternates: { canonical: "/" },
   openGraph: {
+    title: "SKMNG | TOKYO BASED VISUAL STORYTELLER",
+    description:
+      "Tokyo based visual storyteller — photography archive, cinematic frames, and image-led work.",
     url: "/",
     images: [
       {
@@ -24,6 +27,12 @@ export const metadata: Metadata = {
         alt: "SKMNG — photography",
       },
     ],
+  },
+  twitter: {
+    title: "SKMNG | TOKYO BASED VISUAL STORYTELLER",
+    description:
+      "Tokyo based visual storyteller — photography archive, cinematic frames, and image-led work.",
+    images: [defaultOgImagePath],
   },
 };
 

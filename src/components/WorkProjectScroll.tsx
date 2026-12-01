@@ -19,6 +19,7 @@ import type { WorkProject } from "@/lib/works";
 import { getOrderedProjects } from "@/lib/works";
 
 const WHEEL_TRAVEL = 1750;
+const TOUCH_TRAVEL = 620;
 const EDGE_PX = 25;
 const NAV_ARM_MS = 2250;
 const MOBILE_MQ = "(max-width: 767px)";
@@ -372,37 +373,44 @@ export const WorkProjectScroll = memo(function WorkProjectScroll({
     const root = scrollRootRef.current;
     if (!root) return;
 
+    const atBottomEdge = () =>
+      root.scrollTop + root.clientHeight >= root.scrollHeight - EDGE_PX;
+    const atTopEdge = () => root.scrollTop <= EDGE_PX;
+
+    const applyTravel = (
+      direction: "next" | "prev",
+      delta: number,
+      threshold: number,
+    ) => {
+      const project = direction === "next" ? nextProject : prevProject;
+      if (!project) return;
+      const travel = direction === "next" ? nextTravelRef : prevTravelRef;
+      const veil = direction === "next" ? nextVeilRef : prevVeilRef;
+      const setProgress = direction === "next" ? setNextProgress : setPrevProgress;
+      showCue(direction);
+      travel.current = Math.max(0, travel.current + delta);
+      const value = Math.min((travel.current / threshold) * 100, 100);
+      setProgress(value);
+      if (veil.current) {
+        veil.current.style.opacity = String(value / 100 / 3);
+      }
+      if (value >= 100) goTo(project.slug);
+    };
+
     const onWheel = (event: WheelEvent) => {
-      if (!navArmedRef.current || navigatingRef.current || mobile) return;
-      const atBottom = root.scrollTop + root.clientHeight >= root.scrollHeight - EDGE_PX;
-      const atTop = root.scrollTop <= EDGE_PX;
+      if (!navArmedRef.current || navigatingRef.current) return;
+      const atBottom = atBottomEdge();
+      const atTop = atTopEdge();
 
       if (atBottom && event.deltaY > 0 && nextProject) {
         event.preventDefault();
-        showCue("next");
-        nextTravelRef.current = Math.max(0, nextTravelRef.current + event.deltaY);
-        const value = Math.min((nextTravelRef.current / WHEEL_TRAVEL) * 100, 100);
-        setNextProgress(value);
-        if (nextVeilRef.current) {
-          nextVeilRef.current.style.opacity = String(value / 100 / 3);
-        }
-        if (value >= 100) goTo(nextProject.slug);
+        applyTravel("next", event.deltaY, WHEEL_TRAVEL);
         return;
       }
 
       if (atTop && event.deltaY < 0 && prevProject) {
         event.preventDefault();
-        showCue("prev");
-        prevTravelRef.current = Math.max(
-          0,
-          prevTravelRef.current + Math.abs(event.deltaY),
-        );
-        const value = Math.min((prevTravelRef.current / WHEEL_TRAVEL) * 100, 100);
-        setPrevProgress(value);
-        if (prevVeilRef.current) {
-          prevVeilRef.current.style.opacity = String(value / 100 / 3);
-        }
-        if (value >= 100) goTo(prevProject.slug);
+        applyTravel("prev", Math.abs(event.deltaY), WHEEL_TRAVEL);
         return;
       }
 
@@ -410,12 +418,88 @@ export const WorkProjectScroll = memo(function WorkProjectScroll({
       if (prevTravelRef.current > 0 && root.scrollTop > EDGE_PX) hideCue("prev");
     };
 
+    let touchY = 0;
+    let touchTracking: "next" | "prev" | null = null;
+
+    const onTouchStart = (event: TouchEvent) => {
+      if (!navArmedRef.current || navigatingRef.current) return;
+      touchY = event.touches[0]?.clientY ?? 0;
+      touchTracking = null;
+    };
+
+    const onTouchMove = (event: TouchEvent) => {
+      if (!navArmedRef.current || navigatingRef.current) return;
+      const y = event.touches[0]?.clientY;
+      if (y == null) return;
+      const dy = touchY - y; // finger up → positive → continue downward
+      touchY = y;
+
+      const atBottom = atBottomEdge();
+      const atTop = atTopEdge();
+
+      if (
+        nextProject &&
+        (touchTracking === "next" || (!touchTracking && atBottom && dy > 0))
+      ) {
+        touchTracking = "next";
+        applyTravel("next", dy, TOUCH_TRAVEL);
+        if (nextTravelRef.current <= 0) {
+          hideCue("next");
+          touchTracking = null;
+        }
+        return;
+      }
+
+      if (
+        prevProject &&
+        (touchTracking === "prev" || (!touchTracking && atTop && dy < 0))
+      ) {
+        touchTracking = "prev";
+        applyTravel("prev", -dy, TOUCH_TRAVEL);
+        if (prevTravelRef.current <= 0) {
+          hideCue("prev");
+          touchTracking = null;
+        }
+        return;
+      }
+
+      if (nextTravelRef.current > 0 && !atBottom) hideCue("next");
+      if (prevTravelRef.current > 0 && root.scrollTop > EDGE_PX) hideCue("prev");
+    };
+
+    const onTouchEnd = () => {
+      if (
+        touchTracking === "next" &&
+        nextTravelRef.current > 0 &&
+        nextTravelRef.current < TOUCH_TRAVEL
+      ) {
+        hideCue("next");
+      }
+      if (
+        touchTracking === "prev" &&
+        prevTravelRef.current > 0 &&
+        prevTravelRef.current < TOUCH_TRAVEL
+      ) {
+        hideCue("prev");
+      }
+      touchTracking = null;
+    };
+
     root.addEventListener("wheel", onWheel, { passive: false });
-    return () => root.removeEventListener("wheel", onWheel);
+    root.addEventListener("touchstart", onTouchStart, { passive: true });
+    root.addEventListener("touchmove", onTouchMove, { passive: true });
+    root.addEventListener("touchend", onTouchEnd, { passive: true });
+    root.addEventListener("touchcancel", onTouchEnd, { passive: true });
+    return () => {
+      root.removeEventListener("wheel", onWheel);
+      root.removeEventListener("touchstart", onTouchStart);
+      root.removeEventListener("touchmove", onTouchMove);
+      root.removeEventListener("touchend", onTouchEnd);
+      root.removeEventListener("touchcancel", onTouchEnd);
+    };
   }, [
     goTo,
     hideCue,
-    mobile,
     nextProject,
     prevProject,
     scrollRootRef,
@@ -544,32 +628,29 @@ export const WorkProjectScroll = memo(function WorkProjectScroll({
         {progress} %
       </p>
 
-      {!mobile ? (
-        <>
-          <div ref={prevCueRef} className="project-case__prev-cue">
-            <p
-              ref={prevLabelRef}
-              className="project-case__cue-label"
-              style={{
-                backgroundImage: `linear-gradient(to right, var(--foreground) ${prevProgress}%, color-mix(in srgb, var(--foreground) 45%, transparent) ${prevProgress}%)`,
-              }}
-            >
-              Scroll up to previous project
-            </p>
-          </div>
-          <div ref={nextCueRef} className="project-case__next-cue">
-            <p ref={nextLabelRef} className="project-case__cue-label">
-              Scroll down to next project
-            </p>
-            <span className="project-case__cue-track" aria-hidden>
-              <span
-                className="project-case__cue-fill"
-                style={{ width: `${nextProgress}%` }}
-              />
-            </span>
-          </div>
-        </>
-      ) : (
+      <div ref={prevCueRef} className="project-case__prev-cue">
+        <p
+          ref={prevLabelRef}
+          className="project-case__cue-label"
+          style={{
+            backgroundImage: `linear-gradient(to right, var(--foreground) ${prevProgress}%, color-mix(in srgb, var(--foreground) 45%, transparent) ${prevProgress}%)`,
+          }}
+        >
+          Scroll up to previous project
+        </p>
+      </div>
+      <div ref={nextCueRef} className="project-case__next-cue">
+        <p ref={nextLabelRef} className="project-case__cue-label">
+          Scroll down to next project
+        </p>
+        <span className="project-case__cue-track" aria-hidden>
+          <span
+            className="project-case__cue-fill"
+            style={{ width: `${nextProgress}%` }}
+          />
+        </span>
+      </div>
+      {mobile ? (
         <div className="project-case__mobile-nav">
           {atStart && prevProject ? (
             <button type="button" onClick={() => goTo(prevProject.slug)}>
@@ -582,7 +663,7 @@ export const WorkProjectScroll = memo(function WorkProjectScroll({
             </button>
           ) : null}
         </div>
-      )}
+      ) : null}
     </div>
   );
 });

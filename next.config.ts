@@ -55,8 +55,10 @@ const nextConfig: NextConfig = {
         source: "/assets/:path*",
         headers: [
           {
+            // Source filenames are content-stable (cache-busted via ?v= when needed).
+            // Long immutable cache avoids re-downloading multi‑MB JPEGs on every visit.
             key: "Cache-Control",
-            value: "public, max-age=86400, must-revalidate",
+            value: "public, max-age=31536000, immutable",
           },
         ],
       },
