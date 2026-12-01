@@ -12,21 +12,28 @@ import {
   PRELOADER_FADE_IN_S,
   dispatchHomePreloaderStart,
   resetHomePreloaderStartFlag,
+  shouldPreferFastHomeBoot,
 } from "@/lib/homeBoot";
+import {
+  ARCHIVE_GRID_SIZES,
+  GRID_IMAGE_QUALITY,
+} from "@/lib/imageQuality";
 import {
   buildPreloaderLogoIntro,
   buildPreloaderLogoOutro,
 } from "@/lib/preloaderLogoAnimation";
 import { SCRAMBLE_CHARS } from "@/lib/scrambleChars";
 
-const PRELOADER_DURATION_MS = 3600;
+/** Branded intro ceiling — can finish earlier once warmup images decode. */
+const PRELOADER_DURATION_MS = 2400;
+const PRELOADER_MIN_MS = 1200;
+const PRELOADER_FAST_MS = 900;
 const PRELOADER_COUNTER_DURATION_S =
   PRELOADER_DURATION_MS / 1000 - PRELOADER_COUNTER_DELAY_S;
 /** Same red as `.live-indicator-dot` (globals.css) */
 const PRELOADER_COMPLETE_RED = "#e02020";
 const SCRAMBLE_POOL = SCRAMBLE_CHARS;
 const SCRAMBLE_FRAMES = 28;
-const PRELOADER_IMAGE_WARMUP_QUALITY = 80;
 
 function formatPercent(value: number) {
   return `${String(value).padStart(3, "0")}%`;
@@ -121,8 +128,16 @@ export function SitePreloader({
     const pctEl = pctRef.current;
     const root = rootRef.current;
     let cancelled = false;
+    let completed = false;
     let scrambleRafId = 0;
     let postTl: ReturnType<typeof gsap.timeline> | null = null;
+    let ceilingTimer = 0;
+    let minHoldTimer = 0;
+    const startedAt = performance.now();
+    const fastBoot = shouldPreferFastHomeBoot();
+    const minHoldMs = fastBoot ? PRELOADER_FAST_MS : PRELOADER_MIN_MS;
+    const warmupTotal = Math.max(1, preloadImages.length);
+    let warmupLoaded = 0;
 
     const finishPreloader = () => {
       if (cancelled) return;
@@ -231,9 +246,12 @@ export function SitePreloader({
 
     let lastPctValue = -1;
     const counter = { value: 0 };
+    const counterDuration = fastBoot
+      ? Math.max(0.45, PRELOADER_FAST_MS / 1000 - PRELOADER_COUNTER_DELAY_S)
+      : PRELOADER_COUNTER_DURATION_S;
     const tween = gsap.to(counter, {
       value: 100,
-      duration: PRELOADER_COUNTER_DURATION_S,
+      duration: counterDuration,
       delay: PRELOADER_COUNTER_DELAY_S,
       ease: "none",
       onUpdate() {
@@ -246,18 +264,59 @@ export function SitePreloader({
         }
       },
       onComplete() {
-        if (cancelled) return;
-        playCompleteSequence();
+        beginExit();
       },
     });
+
+    function beginExit() {
+      if (cancelled || completed) return;
+      completed = true;
+      window.clearTimeout(ceilingTimer);
+      window.clearTimeout(minHoldTimer);
+      tween.kill();
+      if (pctEl) pctEl.textContent = formatPercent(100);
+      playCompleteSequence();
+    }
+
+    function maybeEarlyExit() {
+      if (cancelled || completed) return;
+      const heldLongEnough = performance.now() - startedAt >= minHoldMs;
+      const warmed =
+        warmupLoaded >= warmupTotal ||
+        performance.now() - startedAt >= PRELOADER_DURATION_MS;
+      if (heldLongEnough && warmed) beginExit();
+    }
+
+    function onWarmupProgress() {
+      warmupLoaded += 1;
+      maybeEarlyExit();
+    }
+
+    // Ceiling — never wait longer than the branded intro budget.
+    ceilingTimer = window.setTimeout(beginExit, PRELOADER_DURATION_MS);
+    minHoldTimer = window.setTimeout(maybeEarlyExit, minHoldMs);
+
+    const warmupRoot = root?.querySelector("[data-preloader-warmup]");
+    const warmupImgs = warmupRoot
+      ? Array.from(warmupRoot.querySelectorAll("img"))
+      : [];
+    for (const img of warmupImgs) {
+      if (img.complete) onWarmupProgress();
+      else {
+        img.addEventListener("load", onWarmupProgress, { once: true });
+        img.addEventListener("error", onWarmupProgress, { once: true });
+      }
+    }
 
     return () => {
       cancelled = true;
       tween.kill();
       postTl?.kill();
+      window.clearTimeout(ceilingTimer);
+      window.clearTimeout(minHoldTimer);
       cancelAnimationFrame(scrambleRafId);
     };
-  }, [sequenceReady]);
+  }, [preloadImages.length, sequenceReady]);
 
   return (
     <div
@@ -272,6 +331,7 @@ export function SitePreloader({
       <div className="pointer-events-none absolute inset-0 h-full min-h-0 max-md:relative max-md:block md:grid md:grid-cols-[1fr_1fr_1fr] md:items-center md:gap-x-0 md:px-0 md:py-0">
         <div
           className="pointer-events-none absolute left-0 top-0 size-px overflow-hidden opacity-0"
+          data-preloader-warmup
           aria-hidden
         >
           {preloadImages.map((image, index) => (
@@ -280,8 +340,8 @@ export function SitePreloader({
                 src={image.url}
                 alt=""
                 fill
-                quality={PRELOADER_IMAGE_WARMUP_QUALITY}
-                sizes="(max-width: 767px) 100vw, 33vw"
+                quality={GRID_IMAGE_QUALITY}
+                sizes={ARCHIVE_GRID_SIZES}
                 loading="eager"
                 fetchPriority={index === 0 ? "high" : "auto"}
                 decoding="async"

@@ -2,6 +2,7 @@
 
 import Image from "next/image";
 import {
+  memo,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -12,7 +13,10 @@ import {
 import { gsap } from "gsap";
 
 import type { AssetImage } from "@/lib/assets";
-import { GRID_IMAGE_QUALITY } from "@/lib/imageQuality";
+import {
+  ARCHIVE_GRID_SIZES,
+  GRID_IMAGE_QUALITY,
+} from "@/lib/imageQuality";
 import { lightboxDisplayName } from "@/lib/lightboxLabel";
 
 /** Match Studio Blunt card frame, then zoom in slightly. */
@@ -24,8 +28,13 @@ const CARD_H = Math.round(BASE_CARD_H * ZOOM);
 /** Resting center-to-center pitch — roomy gutters between frames. */
 const CELL_W = CARD_W + 96;
 const CELL_H = CARD_H + 120;
-/** Whole-grid zoom while scrolling (1 = idle, lower = more tiles in view). */
-const SCALE_MIN = 0.42;
+/**
+ * Resting whole-grid scale — pulled back so a field of cards reads as one
+ * shared globe shell (1 = single hero tile fills the view).
+ */
+const SCALE_IDLE = 0.56;
+/** Deepest zoom-out while actively panning. */
+const SCALE_MIN = 0.34;
 /** Any scroll above this counts as active (not speed-gated). */
 const SCROLL_ACTIVE_EPS = 0.01;
 /** Catch up toward zoom-out while scrolling — keep soft on desktop. */
@@ -33,32 +42,48 @@ const SCALE_ZOOM_OUT_EASE = 0.035;
 /** Drift back to idle — keep long on desktop so the grid doesn’t bounce. */
 const SCALE_RESET_EASE = 0.016;
 /** How fast scroll-activity rises once scrolling starts. */
-const ACTIVITY_ATTACK = 0.055;
+const ACTIVITY_ATTACK = 0.12;
 /** How fast scroll-activity fades after input stops. */
-const ACTIVITY_RELEASE = 0.014;
+const ACTIVITY_RELEASE = 0.02;
 /** Mobile/touch: snappier zoom-out + reset (desktop stays soft). */
 const MOBILE_SCALE_ZOOM_OUT_EASE = 0.16;
 const MOBILE_SCALE_RESET_EASE = 0.09;
-const MOBILE_ACTIVITY_ATTACK = 0.28;
-const MOBILE_ACTIVITY_RELEASE = 0.1;
-const MOBILE_VEL_DECAY = 0.925;
-const DESKTOP_VEL_DECAY = 0.93;
+const MOBILE_ACTIVITY_ATTACK = 0.35;
+const MOBILE_ACTIVITY_RELEASE = 0.12;
+const MOBILE_VEL_DECAY = 0.9;
+const DESKTOP_VEL_DECAY = 0.9;
+/** Wheel/trackpad dampening (1 = 1:1 with device delta after scale fix). */
+const WHEEL_PAN_GAIN = 0.55;
 /** Finger travel → camera travel multiplier on touch pans. */
-const MOBILE_PAN_GAIN = 1.45;
+const MOBILE_PAN_GAIN = 0.95;
 /** How much of the last drag delta seeds release inertia. */
-const MOBILE_DRAG_VEL = 0.95;
-const DESKTOP_DRAG_VEL = 0.55;
+const MOBILE_DRAG_VEL = 0.85;
+const DESKTOP_DRAG_VEL = 0.45;
+/** Keep zoom-out armed across tiny gaps between trackpad wheel ticks. */
+const INPUT_HOLD_MS = 160;
+/** Jump activity on the first tick after rest so restart isn’t sticky. */
+const ACTIVITY_RESTART = 0.45;
 const MOBILE_FEEL_MQ = "(max-width: 767px), ((hover: none) and (pointer: coarse))";
-const PERSPECTIVE = 1100;
-const VIS_PAD = 1.15;
+/** Stage perspective — deep enough for one large inner sphere. */
+const PERSPECTIVE = 1800;
+/** Extra cells mounted beyond the true visible frustum. */
+const VIS_MARGIN_CELLS = 1;
+/** Coalesce world remounts — larger bucket = fewer React commits while panning. */
+const SYNC_BUCKET_CELLS = 1;
 /** Simple landing fade. */
 const INTRO_FADE_S = 0.9;
 const INTRO_FADE_DELAY_S = 0.05;
-/** Settled-grid globe tilt (radians amp). */
-const GLOBE_ROT_Y = 0.55;
-const GLOBE_ROT_X = 0.4;
-const GLOBE_ROT_Y_MAX = 0.38;
-const GLOBE_ROT_X_MAX = 0.28;
+/**
+ * One shared inner globe for the whole field. Sized from the viewport
+ * diagonal so every card rides the same shell (not a tiny local wrap).
+ */
+const GLOBE_RADIUS_DIAG = 0.58;
+/** Floor so the shell still cups on large monitors. */
+const GLOBE_RADIUS_MIN = 560;
+/** How far around the inner shell a card may travel (radians). */
+const GLOBE_ANG_MAX = 1.25;
+/** Keep frames readable at the rim. */
+const GLOBE_ROT_SOFT = 1;
 
 type VisibleCard = {
   key: string;
@@ -66,10 +91,43 @@ type VisibleCard = {
   index: number;
   worldX: number;
   worldY: number;
+  /** One tab-stop / label per unique image — duplicates stay clickable. */
+  primary: boolean;
+  /** Near-center tiles — eager decode for LCP without warming the whole field. */
+  eager: boolean;
 };
 
 function wrapMod(n: number, m: number) {
   return ((n % m) + m) % m;
+}
+
+/** World-space cam so a focus point sits at the optical center after scaler zoom. */
+function camToCenterFocus(
+  focusX: number,
+  focusY: number,
+  viewW: number,
+  viewH: number,
+  scale: number,
+) {
+  const s = Math.max(scale, 0.2);
+  return {
+    x: focusX - viewW / (2 * s),
+    y: focusY - viewH / (2 * s),
+  };
+}
+
+function focusFromCam(
+  camX: number,
+  camY: number,
+  viewW: number,
+  viewH: number,
+  scale: number,
+) {
+  const s = Math.max(scale, 0.2);
+  return {
+    x: camX + viewW / (2 * s),
+    y: camY + viewH / (2 * s),
+  };
 }
 
 function computeCols(count: number) {
@@ -77,6 +135,23 @@ function computeCols(count: number) {
   if (count <= 24) return 4;
   if (count <= 60) return 6;
   return 8;
+}
+
+function visibleCellRange(
+  camX: number,
+  camY: number,
+  viewW: number,
+  viewH: number,
+  scale: number,
+  margin = VIS_MARGIN_CELLS,
+) {
+  const s = Math.max(scale, SCALE_MIN);
+  return {
+    gx0: Math.floor(camX / CELL_W) - margin,
+    gx1: Math.floor((camX + viewW / s) / CELL_W) + margin,
+    gy0: Math.floor(camY / CELL_H) - margin,
+    gy1: Math.floor((camY + viewH / s) / CELL_H) + margin,
+  };
 }
 
 function collectVisibleCards(
@@ -91,18 +166,15 @@ function collectVisibleCards(
 ): VisibleCard[] {
   if (!images.length) return [];
 
-  const reach = 1 / Math.max(scale, 0.35);
-  const padX = (viewW * (reach - 1)) / 2 + CELL_W * VIS_PAD;
-  const padY = (viewH * (reach - 1)) / 2 + CELL_H * VIS_PAD;
-  const minX = camX - padX;
-  const maxX = camX + viewW + padX;
-  const minY = camY - padY;
-  const maxY = camY + viewH + padY;
-
-  const gx0 = Math.floor(minX / CELL_W) - 1;
-  const gx1 = Math.ceil(maxX / CELL_W) + 1;
-  const gy0 = Math.floor(minY / CELL_H) - 1;
-  const gy1 = Math.ceil(maxY / CELL_H) + 1;
+  const { gx0, gx1, gy0, gy1 } = visibleCellRange(
+    camX,
+    camY,
+    viewW,
+    viewH,
+    scale,
+  );
+  const focus = focusFromCam(camX, camY, viewW, viewH, scale);
+  const bestByIndex = new Map<number, { key: string; dist: number }>();
 
   const out: VisibleCard[] = [];
   for (let gy = gy0; gy <= gy1; gy += 1) {
@@ -112,14 +184,28 @@ function collectVisibleCards(
       const index = localRow * cols + localCol;
       if (index >= images.length) continue;
       const image = images[index]!;
+      const worldX = gx * CELL_W;
+      const worldY = gy * CELL_H;
+      const key = `${gx}:${gy}:${image.id}`;
+      const dist =
+        (worldX + CARD_W / 2 - focus.x) ** 2 +
+        (worldY + CARD_H / 2 - focus.y) ** 2;
+      const prev = bestByIndex.get(index);
+      if (!prev || dist < prev.dist) bestByIndex.set(index, { key, dist });
       out.push({
-        key: `${gx}:${gy}:${image.id}`,
+        key,
         image,
         index,
-        worldX: gx * CELL_W,
-        worldY: gy * CELL_H,
+        worldX,
+        worldY,
+        primary: false,
+        eager: false,
       });
     }
+  }
+
+  for (const card of out) {
+    card.primary = bestByIndex.get(card.index)?.key === card.key;
   }
   return out;
 }
@@ -132,15 +218,16 @@ function collectPluses(
   scale: number,
 ) {
   const marks: { key: string; left: number; top: number }[] = [];
-  const reach = 1 / Math.max(scale, 0.35);
-  const padX = (viewW * (reach - 1)) / 2 + CELL_W;
-  const padY = (viewH * (reach - 1)) / 2 + CELL_H;
-  const gy0 = Math.floor((camY - padY) / CELL_H);
-  const gy1 = Math.ceil((camY + viewH + padY) / CELL_H);
-  const gx0 = Math.floor((camX - padX) / CELL_W);
-  const gx1 = Math.ceil((camX + viewW + padX) / CELL_W);
+  const { gx0, gx1, gy0, gy1 } = visibleCellRange(
+    camX,
+    camY,
+    viewW,
+    viewH,
+    scale,
+  );
+  // Checkerboard pluses — half the DOM nodes, same spatial cue.
   for (let gy = gy0; gy <= gy1; gy += 1) {
-    for (let gx = gx0; gx <= gx1; gx += 1) {
+    for (let gx = gx0 + ((gy - gy0) & 1); gx <= gx1; gx += 2) {
       marks.push({
         key: `p-${gx}-${gy}`,
         left: gx * CELL_W,
@@ -169,7 +256,7 @@ export function ArchiveInfiniteWorld({
   const worldRef = useRef<HTMLDivElement>(null);
   const camRef = useRef({ x: 0, y: 0 });
   const velRef = useRef({ x: 0, y: 0 });
-  const scrollScaleRef = useRef(1);
+  const scrollScaleRef = useRef(SCALE_IDLE);
   const scrollActivityRef = useRef(0);
   /** Zoom only after a real user wheel — never from intro / load churn. */
   const userScrolledRef = useRef(false);
@@ -181,10 +268,23 @@ export function ArchiveInfiniteWorld({
   const reduceMotionRef = useRef(false);
   const mobileFeelRef = useRef(false);
   const touchPanningRef = useRef(false);
+  const lastInputAtRef = useRef(0);
   const enabledRef = useRef(enabled);
   const visibleKeyRef = useRef("");
   const syncBucketRef = useRef("");
-  const cardElsRef = useRef(new Map<string, HTMLElement>());
+  /** First frustum loads eagerly for LCP; later pan-in tiles stay lazy. */
+  const initialEagerDoneRef = useRef(false);
+  const cardElsRef = useRef(
+    new Map<
+      string,
+      {
+        root: HTMLElement;
+        visual: HTMLElement | null;
+        lastTransform: string;
+        lastZ: string;
+      }
+    >(),
+  );
   const [introDone, setIntroDone] = useState(!animateIntro);
   const [visibleCards, setVisibleCards] = useState<VisibleCard[]>([]);
   const [pluses, setPluses] = useState<{ key: string; left: number; top: number }[]>(
@@ -201,18 +301,33 @@ export function ArchiveInfiniteWorld({
   enabledRef.current = enabled;
 
   const bindCardRef = useCallback((key: string, el: HTMLElement | null) => {
-    if (el) cardElsRef.current.set(key, el);
-    else cardElsRef.current.delete(key);
+    if (!el) {
+      cardElsRef.current.delete(key);
+      return;
+    }
+    cardElsRef.current.set(key, {
+      root: el,
+      visual: el.querySelector<HTMLElement>(".sb-world-card__visual"),
+      lastTransform: "",
+      lastZ: "",
+    });
   }, []);
 
   const syncVisible = useCallback(
     (force = false) => {
       const { w: viewW, h: viewH } = viewportRef.current;
       const cam = camRef.current;
-      const bucket = `${Math.floor(cam.x / CELL_W)}:${Math.floor(cam.y / CELL_H)}`;
+      const bucketX = Math.floor(cam.x / (CELL_W * SYNC_BUCKET_CELLS));
+      const bucketY = Math.floor(cam.y / (CELL_H * SYNC_BUCKET_CELLS));
+      const bucket = `${bucketX}:${bucketY}`;
       if (!force && bucket === syncBucketRef.current) return;
       syncBucketRef.current = bucket;
 
+      // Collect for the current zoom (not deepest) so we mount fewer nodes.
+      const scale = Math.min(
+        Math.max(scrollScaleRef.current, SCALE_MIN),
+        SCALE_IDLE,
+      );
       const next = collectVisibleCards(
         images,
         cols,
@@ -221,13 +336,20 @@ export function ArchiveInfiniteWorld({
         cam.y,
         viewW,
         viewH,
-        SCALE_MIN,
+        scale,
       );
-      const key = next.map((c) => c.key).join("|");
-      if (!force && key === visibleKeyRef.current) return;
+      if (!initialEagerDoneRef.current) {
+        initialEagerDoneRef.current = true;
+        for (const card of next) {
+          if (card.primary) card.eager = true;
+        }
+      }
+      const key = next.map((c) => `${c.key}:${c.eager ? 1 : 0}`).join("|");
+      // Always skip identical sets — force only bypasses the bucket gate above.
+      if (key === visibleKeyRef.current) return;
       visibleKeyRef.current = key;
       setVisibleCards(next);
-      setPluses(collectPluses(cam.x, cam.y, viewW, viewH, SCALE_MIN));
+      setPluses(collectPluses(cam.x, cam.y, viewW, viewH, scale));
     },
     [cols, images, rows],
   );
@@ -238,47 +360,75 @@ export function ArchiveInfiniteWorld({
     if (!scaler || !world) return;
 
     const cam = camRef.current;
-    const scale = scrollScaleRef.current;
-    scaler.style.setProperty("--sb-grid-scale", String(scale));
-    world.style.setProperty("--sb-cam-x", `${-cam.x}px`);
-    world.style.setProperty("--sb-cam-y", `${-cam.y}px`);
+    const scale = Math.max(scrollScaleRef.current, 0.2);
+    // Inline transforms — avoid inherited CSS custom properties that force
+    // style recalc across every mounted card while zoom eases.
+    const inv = 100 / scale;
+    scaler.style.width = `${inv}%`;
+    scaler.style.height = `${inv}%`;
+    scaler.style.transform = `translate3d(-50%, -50%, 0) scale(${scale})`;
+    world.style.transform = `translate3d(${-cam.x}px, ${-cam.y}px, 0)`;
 
     if (reduceMotionRef.current) {
-      for (const el of cardElsRef.current.values()) {
-        const visual = el.querySelector<HTMLElement>(".sb-world-card__visual");
-        if (visual) visual.style.transform = "";
-        el.style.zIndex = "";
+      for (const entry of cardElsRef.current.values()) {
+        if (entry.visual && entry.lastTransform) {
+          entry.visual.style.transform = "";
+          entry.lastTransform = "";
+        }
+        if (entry.lastZ) {
+          entry.root.style.zIndex = "";
+          entry.lastZ = "";
+        }
       }
       return;
     }
 
     const { w: viewW, h: viewH } = viewportRef.current;
-    const midX = viewW / 2;
-    const midY = viewH / 2;
+    // Optical center in world space (matches scaler geometry).
+    const worldMidX = viewW / (2 * scale);
+    const worldMidY = viewH / (2 * scale);
+    const radius = Math.max(
+      GLOBE_RADIUS_MIN,
+      Math.hypot(viewW, viewH) * GLOBE_RADIUS_DIAG,
+    );
 
-    for (const el of cardElsRef.current.values()) {
-      const wx = Number(el.dataset.worldX);
-      const wy = Number(el.dataset.worldY);
+    for (const entry of cardElsRef.current.values()) {
+      const wx = Number(entry.root.dataset.worldX);
+      const wy = Number(entry.root.dataset.worldY);
       if (!Number.isFinite(wx) || !Number.isFinite(wy)) continue;
-      const cx = (wx - cam.x + CARD_W / 2 - midX) * scale;
-      const cy = (wy - cam.y + CARD_H / 2 - midY) * scale;
-      const rotY = Math.max(
-        -GLOBE_ROT_Y_MAX,
-        Math.min(GLOBE_ROT_Y_MAX, (cx / viewW) * GLOBE_ROT_Y),
+
+      // Pure math — never read layout (getBoundingClientRect) on the hot path.
+      const cx = (wx - cam.x + CARD_W / 2 - worldMidX) * scale;
+      const cy = (wy - cam.y + CARD_H / 2 - worldMidY) * scale;
+
+      const lon = Math.max(
+        -GLOBE_ANG_MAX,
+        Math.min(GLOBE_ANG_MAX, Math.atan2(cx, radius)),
       );
-      const rotX = Math.max(
-        -GLOBE_ROT_X_MAX,
-        Math.min(GLOBE_ROT_X_MAX, (-cy / viewH) * GLOBE_ROT_X),
+      const lat = Math.max(
+        -GLOBE_ANG_MAX,
+        Math.min(GLOBE_ANG_MAX, Math.atan2(cy, radius)),
       );
-      // Tilt only the visual — keep the hit button axis-aligned so clicks match.
-      const visual = el.querySelector<HTMLElement>(".sb-world-card__visual");
-      if (visual) {
-        visual.style.transform = `rotateY(${rotY.toFixed(4)}rad) rotateX(${rotX.toFixed(4)}rad)`;
+      const rotY = -lon * GLOBE_ROT_SOFT;
+      const rotX = lat * GLOBE_ROT_SOFT;
+      const ang = Math.hypot(lon, lat);
+      const translateZ = radius * (1 - Math.cos(ang));
+      const cardScale = 1 - Math.min(0.12, ang * 0.08);
+
+      const transform =
+        `translateZ(${translateZ.toFixed(1)}px) ` +
+        `rotateY(${rotY.toFixed(3)}rad) rotateX(${rotX.toFixed(3)}rad) ` +
+        `scale(${cardScale.toFixed(3)})`;
+      if (entry.visual && transform !== entry.lastTransform) {
+        entry.visual.style.transform = transform;
+        entry.lastTransform = transform;
       }
-      // Never drop below 1 or cards fall under stage scaffolding and become inert.
-      el.style.zIndex = String(
-        Math.max(1, Math.round(2000 - Math.hypot(cx, cy))),
-      );
+
+      const z = String(Math.max(1, Math.round(2000 - translateZ)));
+      if (z !== entry.lastZ) {
+        entry.root.style.zIndex = z;
+        entry.lastZ = z;
+      }
     }
   }, []);
 
@@ -310,6 +460,7 @@ export function ArchiveInfiniteWorld({
       const v = velRef.current;
       const mobileFeel = mobileFeelRef.current;
       const velDecay = mobileFeel ? MOBILE_VEL_DECAY : DESKTOP_VEL_DECAY;
+      const { w: viewW, h: viewH } = viewportRef.current;
       let keepGoing = false;
       // Finger-down pans directly; coast only after release.
       if (
@@ -329,8 +480,14 @@ export function ArchiveInfiniteWorld({
 
       const speed = Math.hypot(v.x, v.y);
       if (userScrolledRef.current && !reduceMotionRef.current) {
+        const recentlyInput =
+          performance.now() - lastInputAtRef.current < INPUT_HOLD_MS;
         const activityTarget =
-          touchPanningRef.current || speed > SCROLL_ACTIVE_EPS ? 1 : 0;
+          touchPanningRef.current ||
+          recentlyInput ||
+          speed > SCROLL_ACTIVE_EPS
+            ? 1
+            : 0;
         const activityEase =
           activityTarget > scrollActivityRef.current
             ? mobileFeel
@@ -341,7 +498,8 @@ export function ArchiveInfiniteWorld({
               : ACTIVITY_RELEASE;
         scrollActivityRef.current +=
           (activityTarget - scrollActivityRef.current) * activityEase;
-        const targetScale = 1 - scrollActivityRef.current * (1 - SCALE_MIN);
+        const targetScale =
+          SCALE_IDLE - scrollActivityRef.current * (SCALE_IDLE - SCALE_MIN);
         const zoomingOut = targetScale < scrollScaleRef.current - 0.0005;
         const scaleEase = zoomingOut
           ? mobileFeel
@@ -350,22 +508,73 @@ export function ArchiveInfiniteWorld({
           : mobileFeel
             ? MOBILE_SCALE_RESET_EASE
             : SCALE_RESET_EASE;
-        scrollScaleRef.current += (targetScale - scrollScaleRef.current) * scaleEase;
+        const prevScale = scrollScaleRef.current;
+        const nextScale =
+          prevScale + (targetScale - prevScale) * scaleEase;
+        // Keep the same world point under the crosshair while zoom changes.
+        if (viewW > 0 && viewH > 0 && Math.abs(nextScale - prevScale) > 1e-6) {
+          const focus = focusFromCam(
+            camRef.current.x,
+            camRef.current.y,
+            viewW,
+            viewH,
+            prevScale,
+          );
+          const nextCam = camToCenterFocus(
+            focus.x,
+            focus.y,
+            viewW,
+            viewH,
+            nextScale,
+          );
+          camRef.current.x = nextCam.x;
+          camRef.current.y = nextCam.y;
+        }
+        scrollScaleRef.current = nextScale;
       } else {
         scrollActivityRef.current = 0;
-        scrollScaleRef.current = 1;
+        const prevScale = scrollScaleRef.current;
+        if (
+          viewW > 0 &&
+          viewH > 0 &&
+          Math.abs(prevScale - SCALE_IDLE) > 1e-6
+        ) {
+          const focus = focusFromCam(
+            camRef.current.x,
+            camRef.current.y,
+            viewW,
+            viewH,
+            prevScale,
+          );
+          const nextCam = camToCenterFocus(
+            focus.x,
+            focus.y,
+            viewW,
+            viewH,
+            SCALE_IDLE,
+          );
+          camRef.current.x = nextCam.x;
+          camRef.current.y = nextCam.y;
+        }
+        scrollScaleRef.current = SCALE_IDLE;
       }
 
+      // Keep RAF while coasting, zoom settling, or mid trackpad burst.
+      const inputHeld =
+        performance.now() - lastInputAtRef.current < INPUT_HOLD_MS;
       if (
-        touchPanningRef.current ||
-        (userScrolledRef.current &&
-          (Math.abs(scrollScaleRef.current - 1) > 0.001 ||
-            scrollActivityRef.current > 0.001))
+        userScrolledRef.current &&
+        (inputHeld ||
+          Math.abs(scrollScaleRef.current - SCALE_IDLE) > 0.001 ||
+          scrollActivityRef.current > 0.001 ||
+          Math.abs(v.x) > 0.05 ||
+          Math.abs(v.y) > 0.05)
       ) {
         keepGoing = true;
       }
 
       paintSettled();
+      // Remount tiles after paint so this frame stays light.
       syncVisible();
       if (keepGoing && enabledRef.current) scheduleRef.current();
     });
@@ -398,9 +607,17 @@ export function ArchiveInfiniteWorld({
     const measure = () => {
       const r = stage.getBoundingClientRect();
       viewportRef.current = { w: r.width, h: r.height };
+      // Seat the first tile at the globe apex (viewport center).
       if (camRef.current.x === 0 && camRef.current.y === 0) {
-        camRef.current.x = CELL_W * 0.5 - r.width / 2;
-        camRef.current.y = CELL_H * 0.35 - r.height / 2;
+        const next = camToCenterFocus(
+          CARD_W * 0.5,
+          CARD_H * 0.5,
+          r.width,
+          r.height,
+          scrollScaleRef.current,
+        );
+        camRef.current.x = next.x;
+        camRef.current.y = next.y;
       }
       syncVisible(true);
       paintSettled();
@@ -428,14 +645,28 @@ export function ArchiveInfiniteWorld({
       introDoneRef.current = true;
       userScrolledRef.current = false;
       scrollActivityRef.current = 0;
-      scrollScaleRef.current = 1;
+      scrollScaleRef.current = SCALE_IDLE;
       velRef.current.x = 0;
       velRef.current.y = 0;
+      // Keep the apex tile optically centered after the idle pull-back.
+      const { w, h } = viewportRef.current;
+      if (w > 0 && h > 0) {
+        const next = camToCenterFocus(
+          CARD_W * 0.5,
+          CARD_H * 0.5,
+          w,
+          h,
+          SCALE_IDLE,
+        );
+        camRef.current.x = next.x;
+        camRef.current.y = next.y;
+      }
       if (stage) {
         gsap.set(stage, { autoAlpha: 1, filter: "blur(0px)" });
         // Drop filter entirely so 3D tilt is not flattened by blur(0).
         gsap.set(stage, { clearProps: "filter" });
       }
+      syncVisibleRef.current(true);
       paintSettledRef.current();
       setIntroDone(true);
       onIntroCompleteRef.current?.();
@@ -458,17 +689,26 @@ export function ArchiveInfiniteWorld({
     introDoneRef.current = false;
     setIntroDone(false);
     gsap.set(stage, { autoAlpha: 0, filter: "blur(18px)" });
+    let finished = false;
+    const complete = () => {
+      if (finished) return;
+      finished = true;
+      finishIntro();
+    };
     const tween = gsap.to(stage, {
       autoAlpha: 1,
       filter: "blur(0px)",
       duration: INTRO_FADE_S,
       delay: INTRO_FADE_DELAY_S,
       ease: "power2.out",
-      onComplete: finishIntro,
+      onComplete: complete,
     });
     introTweenRef.current = tween;
+    // Never leave the stage stuck on data-intro="running" if the tween is killed.
+    const safety = window.setTimeout(complete, Math.ceil((INTRO_FADE_S + INTRO_FADE_DELAY_S) * 1000) + 400);
 
     return () => {
+      window.clearTimeout(safety);
       tween.kill();
       introTweenRef.current = null;
     };
@@ -499,15 +739,22 @@ export function ArchiveInfiniteWorld({
     const onWheel = (event: WheelEvent) => {
       event.preventDefault();
       if (!enabledRef.current) return;
-      const gain = mobileFeelRef.current ? MOBILE_PAN_GAIN : 1;
-      const dx = event.deltaX * gain;
-      const dy = event.deltaY * gain;
+      const feelGain = mobileFeelRef.current ? MOBILE_PAN_GAIN : WHEEL_PAN_GAIN;
+      const invScale = 1 / Math.max(scrollScaleRef.current, 0.2);
+      const dx = event.deltaX * feelGain * invScale;
+      const dy = event.deltaY * feelGain * invScale;
       if (!dx && !dy) return;
       userScrolledRef.current = true;
+      lastInputAtRef.current = performance.now();
+      // Wake zoom immediately when leaving rest — avoids sticky first-tick lag.
+      if (scrollActivityRef.current < ACTIVITY_RESTART) {
+        scrollActivityRef.current = ACTIVITY_RESTART;
+      }
       camRef.current.x += dx;
       camRef.current.y += dy;
-      velRef.current.x = dx * (mobileFeelRef.current ? 0.55 : 0.4);
-      velRef.current.y = dy * (mobileFeelRef.current ? 0.55 : 0.4);
+      velRef.current.x = dx * (mobileFeelRef.current ? 0.42 : 0.3);
+      velRef.current.y = dy * (mobileFeelRef.current ? 0.42 : 0.3);
+      // Paint now (cheap math path) so rest→scroll never waits a blank frame.
       paintSettled();
       schedule();
     };
@@ -598,17 +845,21 @@ export function ArchiveInfiniteWorld({
         panning = true;
         touchPanningRef.current = true;
         userScrolledRef.current = true;
+        lastInputAtRef.current = performance.now();
         // Jump activity so zoom-out starts immediately on touch pans.
-        if (mobileFeelRef.current) {
-          scrollActivityRef.current = Math.max(scrollActivityRef.current, 0.75);
-        }
+        scrollActivityRef.current = Math.max(
+          scrollActivityRef.current,
+          mobileFeelRef.current ? 0.75 : ACTIVITY_RESTART,
+        );
       }
       event.preventDefault();
       if (!enabledRef.current) return;
       const mobileFeel = mobileFeelRef.current;
-      const gain = mobileFeel ? MOBILE_PAN_GAIN : 1;
-      const dx = rawDx * gain;
-      const dy = rawDy * gain;
+      const gain = mobileFeel ? MOBILE_PAN_GAIN : WHEEL_PAN_GAIN;
+      const invScale = 1 / Math.max(scrollScaleRef.current, 0.2);
+      const dx = rawDx * gain * invScale;
+      const dy = rawDy * gain * invScale;
+      lastInputAtRef.current = performance.now();
       // Finger moves content with the pan (camera opposite the pointer delta).
       camRef.current.x -= dx;
       camRef.current.y -= dy;
@@ -659,6 +910,17 @@ export function ArchiveInfiniteWorld({
     [freezeMotion, interactionEnabled, onOpen],
   );
 
+  useEffect(() => {
+    return () => {
+      if (rafRef.current) {
+        cancelAnimationFrame(rafRef.current);
+        rafRef.current = 0;
+      }
+      introTweenRef.current?.kill();
+      introTweenRef.current = null;
+    };
+  }, []);
+
   return (
     <div
       ref={stageRef}
@@ -666,79 +928,35 @@ export function ArchiveInfiniteWorld({
       data-intro={introDone ? "done" : "running"}
       role="list"
       aria-label="Archive grid, scroll to pan in any direction"
-      style={{
-        touchAction: "none",
-        perspective: `${PERSPECTIVE}px`,
+      style={{ touchAction: "none" }}
+      onScroll={(event) => {
+        // Focus can programmatically scroll overflow:hidden stages — snap back.
+        event.currentTarget.scrollTop = 0;
+        event.currentTarget.scrollLeft = 0;
       }}
     >
-      <div ref={scalerRef} className="sb-scaler">
-        <div className="sb-globe-rig">
+      {/* Perspective outside the scaler so the vanishing point stays viewport-center. */}
+      <div
+        className="sb-globe-rig"
+        style={{ perspective: `${PERSPECTIVE}px` }}
+      >
+        <div ref={scalerRef} className="sb-scaler">
           <div ref={worldRef} className="sb-world">
-            {visibleCards.map((card) => {
-              const label = lightboxDisplayName(card.image.name);
-              const indexLabel = String(card.index + 1).padStart(3, "0");
-
-              return (
-                <article
-                  key={card.key}
-                  className="sb-world-card"
-                  role="listitem"
-                  data-world-x={card.worldX}
-                  data-world-y={card.worldY}
-                  ref={(el) => bindCardRef(card.key, el)}
-                  style={{
-                    width: CARD_W,
-                    height: CARD_H,
-                    left: card.worldX,
-                    top: card.worldY,
-                  }}
-                >
-                  <button
-                    type="button"
-                    className="sb-world-card__hit"
-                    data-image-id={card.image.id}
-                    aria-label={`Open ${label}, image ${card.index + 1} of ${images.length}`}
-                    onClick={() => openCard(card.image.id)}
-                  >
-                    <span className="sb-world-card__visual">
-                      <span className="sb-world-card__frame">
-                        <Image
-                          src={card.image.url}
-                          alt={label}
-                          fill
-                          quality={GRID_IMAGE_QUALITY}
-                          sizes={`${CARD_W}px`}
-                          {...(card.worldX === 0 && card.worldY === 0
-                            ? { priority: true as const }
-                            : {
-                                loading:
-                                  Math.abs(card.worldX) <= CELL_W &&
-                                  Math.abs(card.worldY) <= CELL_H
-                                    ? ("eager" as const)
-                                    : ("lazy" as const),
-                              })}
-                          decoding="async"
-                          className="sb-world-card__img object-cover"
-                          draggable={false}
-                        />
-                      </span>
-                    </span>
-                  </button>
-                  <div className="sb-world-card__meta">
-                    <span className="sb-world-card__name">{label}</span>
-                    <span className="sb-world-card__year">
-                      <span className="sb-tile__mark" aria-hidden />
-                      {indexLabel}
-                    </span>
-                  </div>
-                </article>
-              );
-            })}
+            {visibleCards.map((card) => (
+              <WorldCard
+                key={card.key}
+                card={card}
+                total={images.length}
+                bindCardRef={bindCardRef}
+                onOpen={openCard}
+              />
+            ))}
 
             {pluses.map((p) => (
               <span
                 key={p.key}
                 className="sb-world-plus"
+                aria-hidden
                 style={{ left: p.left, top: p.top }}
               >
                 +
@@ -750,5 +968,85 @@ export function ArchiveInfiniteWorld({
     </div>
   );
 }
+
+const WorldCard = memo(function WorldCard({
+  card,
+  total,
+  bindCardRef,
+  onOpen,
+}: {
+  card: VisibleCard;
+  total: number;
+  bindCardRef: (key: string, el: HTMLElement | null) => void;
+  onOpen: (imageId: string) => void;
+}) {
+  const label = lightboxDisplayName(card.image.name);
+  const indexLabel = String(card.index + 1).padStart(3, "0");
+  const setRef = useCallback(
+    (el: HTMLElement | null) => bindCardRef(card.key, el),
+    [bindCardRef, card.key],
+  );
+
+  return (
+    <article
+      className="sb-world-card"
+      role="listitem"
+      aria-hidden={card.primary ? undefined : true}
+      data-world-x={card.worldX}
+      data-world-y={card.worldY}
+      ref={setRef}
+      style={{
+        width: CARD_W,
+        height: CARD_H,
+        left: card.worldX,
+        top: card.worldY,
+      }}
+    >
+      <button
+        type="button"
+        className="sb-world-card__hit"
+        data-image-id={card.image.id}
+        tabIndex={card.primary ? undefined : -1}
+        aria-label={
+          card.primary
+            ? `Open ${label}, image ${card.index + 1} of ${total}`
+            : undefined
+        }
+        onClick={() => onOpen(card.image.id)}
+      >
+        <span className="sb-world-card__visual">
+          <span className="sb-world-card__frame">
+            <Image
+              src={card.image.url}
+              alt=""
+              fill
+              quality={GRID_IMAGE_QUALITY}
+              sizes={ARCHIVE_GRID_SIZES}
+              {...(card.eager
+                ? {
+                    loading: "eager" as const,
+                    fetchPriority:
+                      card.worldX === 0 && card.worldY === 0
+                        ? ("high" as const)
+                        : ("auto" as const),
+                  }
+                : { loading: "lazy" as const })}
+              decoding="async"
+              className="sb-world-card__img object-cover"
+              draggable={false}
+            />
+          </span>
+        </span>
+      </button>
+      <div className="sb-world-card__meta" aria-hidden>
+        <span className="sb-world-card__name">{label}</span>
+        <span className="sb-world-card__year">
+          <span className="sb-tile__mark" aria-hidden />
+          {indexLabel}
+        </span>
+      </div>
+    </article>
+  );
+});
 
 export const ARCHIVE_WORLD_CARD = { w: CARD_W, h: CARD_H, cellW: CELL_W, cellH: CELL_H };

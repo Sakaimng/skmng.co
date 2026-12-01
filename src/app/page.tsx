@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { ArchiveExperience } from "@/components/ArchiveExperience";
+import { HomeBootShell } from "@/components/HomeBootShell";
 import { JsonLd } from "@/components/JsonLd";
 import { SrPageIntro } from "@/components/SrOnlySeo";
 import { defaultOgImagePath, defaultOgImageSize } from "@/lib/site";
@@ -47,7 +48,7 @@ export default async function Home() {
         ]}
       />
       <JsonLd id="home-jsonld" data={homeGraph(images)} />
-      <Suspense fallback={null}>
+      <Suspense fallback={<HomeBootShell />}>
         <ArchiveExperience images={images} />
       </Suspense>
     </>

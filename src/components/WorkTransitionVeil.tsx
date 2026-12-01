@@ -105,6 +105,8 @@ export function WorkTransitionVeil() {
     };
   }, []);
 
+  // ClassName must stay identical on server + client. Z-index lives in CSS
+  // (`.work-transition-veil`) — do not put Tailwind z-* here (hydration drift).
   return (
     <div
       ref={veilRef}

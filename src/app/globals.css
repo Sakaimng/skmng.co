@@ -1140,7 +1140,7 @@ body[data-archive-lightbox-open="1"] .sb-archive {
   touch-action: none;
   user-select: none;
   -webkit-user-select: none;
-  perspective-origin: 50% 45%;
+  transform-style: preserve-3d;
   /* Stage keeps wheel/touch pan; nested scaffolding is none so only card buttons steal hits. */
   pointer-events: auto;
 }
@@ -1156,23 +1156,31 @@ body[data-archive-lightbox-open="1"] .sb-archive {
 
 .sb-scaler {
   /* Expand layout by 1/scale, then scale back — keeps zoomed-out tiles
-     inside the hit-test box (plain scale() alone drops edge clicks). */
-  --sb-grid-scale: 1;
+     inside the hit-test box (plain scale() alone drops edge clicks).
+     Width/height/transform are driven inline from JS to avoid inherited
+     custom-property style recalc across every card while zoom eases. */
   position: absolute;
   left: 50%;
   top: 50%;
-  width: calc(100% / var(--sb-grid-scale));
-  height: calc(100% / var(--sb-grid-scale));
-  transform: translate(-50%, -50%) scale(var(--sb-grid-scale));
+  width: calc(100% / 0.56);
+  height: calc(100% / 0.56);
+  transform: translate3d(-50%, -50%, 0) scale(0.56);
   transform-origin: 50% 50%;
   transform-style: preserve-3d;
-  will-change: transform;
   pointer-events: none;
+}
+
+.sb-stage[data-intro="done"] .sb-scaler,
+.sb-stage[data-intro="done"] .sb-world {
+  will-change: transform;
 }
 
 .sb-globe-rig {
   position: absolute;
   inset: 0;
+  /* Perspective lives here so the vanishing point is the viewport center. */
+  perspective: 1800px;
+  perspective-origin: 50% 50%;
   transform-style: preserve-3d;
   pointer-events: none;
 }
@@ -1181,9 +1189,8 @@ body[data-archive-lightbox-open="1"] .sb-archive {
   position: absolute;
   inset: 0;
   transform-style: preserve-3d;
-  transform: translate3d(var(--sb-cam-x, 0px), var(--sb-cam-y, 0px), 0);
-  will-change: transform;
-  contain: layout style;
+  transform: translate3d(0, 0, 0);
+  /* No CSS contain — it flattens preserve-3d and kills the globe depth. */
   pointer-events: none;
 }
 
@@ -1192,8 +1199,8 @@ body[data-archive-lightbox-open="1"] .sb-archive {
   top: 0;
   left: 0;
   transform-origin: center center;
+  transform-style: preserve-3d;
   border-radius: var(--sb-radius);
-  contain: layout style;
   pointer-events: none;
 }
 
@@ -1213,6 +1220,7 @@ body[data-archive-lightbox-open="1"] .sb-archive {
   position: relative;
   text-align: left;
   border-radius: var(--sb-radius);
+  transform-style: preserve-3d;
   pointer-events: auto;
 }
 
@@ -1222,8 +1230,15 @@ body[data-archive-lightbox-open="1"] .sb-archive {
   height: 100%;
   transform-origin: center center;
   transform-style: preserve-3d;
+  transform: translate3d(0, 0, 0);
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
   pointer-events: none;
   border-radius: var(--sb-radius);
+}
+
+.sb-stage[data-intro="done"] .sb-world-card__visual {
+  will-change: transform;
 }
 
 .sb-world-card__hit:focus-visible {
@@ -1240,6 +1255,8 @@ body[data-archive-lightbox-open="1"] .sb-archive {
   border-radius: var(--sb-radius);
   background: #111;
   border: 1px solid color-mix(in srgb, #fff 12%, transparent);
+  /* Isolate paint for image decode without flattening sibling 3D. */
+  contain: paint;
 }
 
 .sb-world-card__frame > span,
@@ -1254,8 +1271,8 @@ body[data-archive-lightbox-open="1"] .sb-archive {
   object-fit: cover;
   object-position: center;
   pointer-events: none;
+  /* Avoid filter / translateZ — both promote extra layers per tile. */
   transform: scale(1.08);
-  filter: brightness(0.97);
 }
 
 .sb-world-card__meta {

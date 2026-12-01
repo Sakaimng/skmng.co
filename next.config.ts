@@ -14,8 +14,8 @@ const nextConfig: NextConfig = {
     formats: ["image/avif", "image/webp"],
     minimumCacheTTL: 2678400, // 31 days — source photos change infrequently
     localPatterns: [{ pathname: "/assets/**" }],
-    qualities: [40, 60, 80],
-    // Match sizes props: 100vw/50vw/33vw lightbox & gallery, grid capped at 200px
+    qualities: [40, 60, 70, 80],
+    // Match sizes props: 100vw lightbox/cover, ~238px archive grid tiles
     deviceSizes: [640, 750, 828, 1080, 1200, 1920],
     imageSizes: [64, 96, 128, 256, 384, 512],
   },

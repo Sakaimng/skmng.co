@@ -36,7 +36,12 @@ import {
 } from "@/lib/archiveLightboxChrome";
 import { ArchiveInfiniteWorld } from "@/components/ArchiveInfiniteWorld";
 import { SitePreloader } from "@/components/SitePreloader";
-import { HOME_BOOT_REVEAL_DELAY_S } from "@/lib/homeBoot";
+import {
+  HOME_BOOT_REVEAL_DELAY_S,
+  hasSeenHomeIntro,
+  markHomeIntroSeen,
+  shouldPreferFastHomeBoot,
+} from "@/lib/homeBoot";
 import { LightboxCrossfadeImage } from "@/components/LightboxCrossfadeImage";
 import { lightboxDisplayName } from "@/lib/lightboxLabel";
 import { LIGHTBOX_IMAGE_QUALITY } from "@/lib/imageQuality";
@@ -62,15 +67,21 @@ function shouldSkipHomePreloader() {
   return (
     params.has(HOME_PRELOADER_BYPASS_QUERY) ||
     params.has(ARCHIVE_LIGHTBOX_IMAGE_QUERY) ||
-    shouldSkipArchiveEnterAnimations()
+    shouldSkipArchiveEnterAnimations() ||
+    hasSeenHomeIntro() ||
+    shouldPreferFastHomeBoot()
   );
 }
 
-function resolveInitialBootState(): "pending" | "preloader" | "content" {
-  if (typeof window === "undefined") return "pending";
+/**
+ * Prefer a branded preloader shell over an empty black pending frame.
+ * First paint (SSR + hydrate) stays on "preloader"; skip paths flip in
+ * useLayoutEffect before browser paint so server/client class trees match.
+ */
+function resolveInitialBootState(): "preloader" | "content" {
   if (homeBootPhase === "done") return "content";
   if (homeBootPhase === "playing") return "preloader";
-  return "pending";
+  return "preloader";
 }
 /** Keep opacity at 1 on the backdrop — parent/self opacity kills backdrop-filter. */
 const LB_BACKDROP_BLUR = "blur(22px) saturate(0.9)";
@@ -480,24 +491,28 @@ export function ArchiveExperience({ images }: { images: AssetImage[] }) {
   }, [lightboxId, images]);
 
   useLayoutEffect(() => {
-    // Decide before paint. Pending matches the server render, so this cannot
-    // hydrate-mismatch, and the overlay or the page is the first frame.
+    // Decide before paint. Server starts on "preloader"; skip paths flip to
+    // content here so first useful paint is never an empty black frame.
     if (shouldSkipHomePreloader() || homeBootPhase === "done") {
       homeBootPhase = "done";
-      // eslint-disable-next-line react-hooks/set-state-in-effect
+      markHomeIntroSeen();
       setBootState("content");
       return;
     }
     homeBootPhase = "playing";
-    // eslint-disable-next-line react-hooks/set-state-in-effect
     setBootState("preloader");
   }, []);
 
   const shouldPlayPreloader = bootState === "preloader" && !preloaderDone;
-  const showContent = bootState === "content" || preloaderDone;
+  // Mount the archive under the overlay so tiles warm during the intro.
+  const showContent =
+    bootState === "content" || bootState === "preloader" || preloaderDone;
 
   const handlePreloaderComplete = useCallback(() => {
     homeBootPhase = "done";
+    markHomeIntroSeen();
+    // World already warmed under the overlay — skip a second blur intro.
+    setAnimateWorldIntro(false);
     setPreloaderDone(true);
     const reveal = () => {
       if (!isSiteBooted()) markSiteBooted({ pendingNavReveal: true });
@@ -844,14 +859,16 @@ export function ArchiveExperience({ images }: { images: AssetImage[] }) {
         className="sb-archive"
         data-page-content
         data-viewer={lightboxId ? "open" : "closed"}
-        inert={lightboxId !== null ? true : undefined}
+        data-under-preloader={shouldPlayPreloader ? "1" : undefined}
+        inert={lightboxId !== null || shouldPlayPreloader ? true : undefined}
+        aria-hidden={shouldPlayPreloader ? true : undefined}
       >
         <div ref={archiveMainLayerRef} className="sb-archive__layer">
           <ArchiveInfiniteWorld
             images={images}
             onOpen={openStory}
-            enabled={lightboxIndex === null}
-            animateIntro={animateWorldIntro}
+            enabled={lightboxIndex === null && !shouldPlayPreloader}
+            animateIntro={animateWorldIntro && !shouldPlayPreloader}
             onIntroComplete={() => {
               setAnimateWorldIntro(false);
               if (!isSiteBooted()) {
