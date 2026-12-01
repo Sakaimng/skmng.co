@@ -419,12 +419,10 @@ export const WorkProjectScroll = memo(function WorkProjectScroll({
     };
 
     let touchY = 0;
-    let touchTracking: "next" | "prev" | null = null;
 
     const onTouchStart = (event: TouchEvent) => {
       if (!navArmedRef.current || navigatingRef.current) return;
       touchY = event.touches[0]?.clientY ?? 0;
-      touchTracking = null;
     };
 
     const onTouchMove = (event: TouchEvent) => {
@@ -437,29 +435,15 @@ export const WorkProjectScroll = memo(function WorkProjectScroll({
       const atBottom = atBottomEdge();
       const atTop = atTopEdge();
 
-      if (
-        nextProject &&
-        (touchTracking === "next" || (!touchTracking && atBottom && dy > 0))
-      ) {
-        touchTracking = "next";
+      // Match desktop: only accumulate progress while continuing past the edge.
+      // Progress is stored across gestures until the user scrolls back into content.
+      if (atBottom && dy > 0 && nextProject) {
         applyTravel("next", dy, TOUCH_TRAVEL);
-        if (nextTravelRef.current <= 0) {
-          hideCue("next");
-          touchTracking = null;
-        }
         return;
       }
 
-      if (
-        prevProject &&
-        (touchTracking === "prev" || (!touchTracking && atTop && dy < 0))
-      ) {
-        touchTracking = "prev";
-        applyTravel("prev", -dy, TOUCH_TRAVEL);
-        if (prevTravelRef.current <= 0) {
-          hideCue("prev");
-          touchTracking = null;
-        }
+      if (atTop && dy < 0 && prevProject) {
+        applyTravel("prev", Math.abs(dy), TOUCH_TRAVEL);
         return;
       }
 
@@ -467,35 +451,13 @@ export const WorkProjectScroll = memo(function WorkProjectScroll({
       if (prevTravelRef.current > 0 && root.scrollTop > EDGE_PX) hideCue("prev");
     };
 
-    const onTouchEnd = () => {
-      if (
-        touchTracking === "next" &&
-        nextTravelRef.current > 0 &&
-        nextTravelRef.current < TOUCH_TRAVEL
-      ) {
-        hideCue("next");
-      }
-      if (
-        touchTracking === "prev" &&
-        prevTravelRef.current > 0 &&
-        prevTravelRef.current < TOUCH_TRAVEL
-      ) {
-        hideCue("prev");
-      }
-      touchTracking = null;
-    };
-
     root.addEventListener("wheel", onWheel, { passive: false });
     root.addEventListener("touchstart", onTouchStart, { passive: true });
     root.addEventListener("touchmove", onTouchMove, { passive: true });
-    root.addEventListener("touchend", onTouchEnd, { passive: true });
-    root.addEventListener("touchcancel", onTouchEnd, { passive: true });
     return () => {
       root.removeEventListener("wheel", onWheel);
       root.removeEventListener("touchstart", onTouchStart);
       root.removeEventListener("touchmove", onTouchMove);
-      root.removeEventListener("touchend", onTouchEnd);
-      root.removeEventListener("touchcancel", onTouchEnd);
     };
   }, [
     goTo,
