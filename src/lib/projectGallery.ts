@@ -22,8 +22,8 @@ const FALLBACK_HEIGHT = 2;
 
 /**
  * Strip entries in directory order. Shapes alternate landscape / portrait for
- * the stacked rhythm; portrait slots use the project's first upright image when
- * it has one, otherwise the thumbnail is cover-cropped.
+ * the stacked rhythm; each plane always uses the project's curated thumbnail
+ * (see PROJECT_THUMBNAILS in works.server.ts), cover-fitted into the plane.
  */
 export function getProjectGalleryEntries(
   projects: WorkProject[],
@@ -36,21 +36,14 @@ export function getProjectGalleryEntries(
     const thumbnail = project.images.find(
       (image) => image.url === project.thumbnailUrl,
     );
-    const upright = project.images.find(
-      (image) =>
-        image.width != null &&
-        image.height != null &&
-        image.height > image.width,
-    );
-    const image = format === "portrait" && upright ? upright : thumbnail;
 
     return {
       slug: project.slug,
       title: project.title,
       format,
-      imageUrl: image?.url ?? project.thumbnailUrl,
-      imageWidth: image?.width ?? FALLBACK_WIDTH,
-      imageHeight: image?.height ?? FALLBACK_HEIGHT,
+      imageUrl: thumbnail?.url ?? project.thumbnailUrl,
+      imageWidth: thumbnail?.width ?? FALLBACK_WIDTH,
+      imageHeight: thumbnail?.height ?? FALLBACK_HEIGHT,
     };
   });
 }
