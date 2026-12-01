@@ -1135,10 +1135,15 @@ body[data-archive-lightbox-open="1"] .sb-archive {
   inset: 0;
   z-index: 1;
   overflow: hidden;
-  cursor: default;
+  cursor: grab;
+  touch-action: none;
   user-select: none;
   -webkit-user-select: none;
   perspective-origin: 50% 45%;
+}
+
+.sb-stage:active {
+  cursor: grabbing;
 }
 
 .sb-stage[data-intro="running"] {
@@ -3244,14 +3249,24 @@ html:not(.dark)
   .project-case__mobile-nav {
     position: fixed;
     right: var(--pc-pad);
-    bottom: var(--pc-pad);
     z-index: 40;
     display: flex;
+    align-items: center;
   }
 
+  /* One shared bottom band so % and Prev/Next share the same vertical axis. */
   .project-case__progress,
   .project-case__mobile-nav {
     bottom: calc(var(--mobile-dock-clearance) + 0.35rem);
+    min-height: 44px;
+  }
+
+  .project-case__progress {
+    left: var(--pc-pad);
+    display: flex;
+    align-items: center;
+    margin: 0;
+    line-height: 1;
   }
 
   .project-case__column {
@@ -3261,9 +3276,10 @@ html:not(.dark)
   .project-case__mobile-nav button {
     margin: 0;
     min-height: 44px;
-    padding: 0.4rem 0;
+    padding: 0;
     border: 0;
     background: transparent;
+    line-height: 1;
     cursor: pointer;
   }
 }

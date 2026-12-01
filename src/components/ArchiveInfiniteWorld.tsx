@@ -408,8 +408,97 @@ export function ArchiveInfiniteWorld({
       schedule();
     };
 
+    // Touch / pen / mouse-drag pan (mobile has no wheel).
+    const DRAG_THRESHOLD_PX = 8;
+    let pointerId: number | null = null;
+    let dragging = false;
+    let lastX = 0;
+    let lastY = 0;
+    let startX = 0;
+    let startY = 0;
+    let suppressClick: ((event: Event) => void) | null = null;
+
+    const clearClickSuppress = () => {
+      if (!suppressClick) return;
+      stage.removeEventListener("click", suppressClick, true);
+      suppressClick = null;
+    };
+
+    const onPointerDown = (event: PointerEvent) => {
+      if (pointerId !== null) return;
+      if (event.pointerType === "mouse" && event.button !== 0) return;
+      pointerId = event.pointerId;
+      dragging = false;
+      lastX = event.clientX;
+      lastY = event.clientY;
+      startX = event.clientX;
+      startY = event.clientY;
+      clearClickSuppress();
+      try {
+        stage.setPointerCapture(event.pointerId);
+      } catch {
+        /* ignore */
+      }
+    };
+
+    const onPointerMove = (event: PointerEvent) => {
+      if (event.pointerId !== pointerId) return;
+      const dx = event.clientX - lastX;
+      const dy = event.clientY - lastY;
+      lastX = event.clientX;
+      lastY = event.clientY;
+      if (!dragging) {
+        if (Math.hypot(event.clientX - startX, event.clientY - startY) < DRAG_THRESHOLD_PX) {
+          return;
+        }
+        dragging = true;
+        userScrolledRef.current = true;
+      }
+      event.preventDefault();
+      // Finger moves content with the drag (camera opposite the pointer delta).
+      camRef.current.x -= dx;
+      camRef.current.y -= dy;
+      velRef.current.x = -dx * 0.55;
+      velRef.current.y = -dy * 0.55;
+      schedule();
+    };
+
+    const onPointerUp = (event: PointerEvent) => {
+      if (event.pointerId !== pointerId) return;
+      pointerId = null;
+      try {
+        if (stage.hasPointerCapture(event.pointerId)) {
+          stage.releasePointerCapture(event.pointerId);
+        }
+      } catch {
+        /* ignore */
+      }
+      if (!dragging) return;
+      dragging = false;
+      // Pan started on a card button — block the synthetic click that would open it.
+      clearClickSuppress();
+      suppressClick = (clickEvent: Event) => {
+        clickEvent.preventDefault();
+        clickEvent.stopPropagation();
+        clearClickSuppress();
+      };
+      stage.addEventListener("click", suppressClick, true);
+      window.setTimeout(clearClickSuppress, 50);
+    };
+
     stage.addEventListener("wheel", onWheel, { passive: false });
-    return () => stage.removeEventListener("wheel", onWheel);
+    stage.addEventListener("pointerdown", onPointerDown);
+    stage.addEventListener("pointermove", onPointerMove, { passive: false });
+    stage.addEventListener("pointerup", onPointerUp);
+    stage.addEventListener("pointercancel", onPointerUp);
+    return () => {
+      clearClickSuppress();
+      stage.removeEventListener("wheel", onWheel);
+      stage.removeEventListener("pointerdown", onPointerDown);
+      stage.removeEventListener("pointermove", onPointerMove);
+      stage.removeEventListener("pointerup", onPointerUp);
+      stage.removeEventListener("pointercancel", onPointerUp);
+    };
   }, [interactionEnabled, schedule]);
 
   const openCard = useCallback(
