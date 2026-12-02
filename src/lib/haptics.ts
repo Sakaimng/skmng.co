@@ -3,14 +3,15 @@
  * playhead crosses a line.
  *
  * The web has no single haptics API, so two paths are used:
- *  - Android (Chrome, Firefox, Samsung…): `navigator.vibrate`.
- *  - iOS / iPadOS Safari 17.4+: Safari plays a system haptic whenever a
+ *  - Anything with `navigator.vibrate` (Android Chrome, Firefox, Samsung…).
+ *  - Safari (iOS, iPadOS, and macOS): Safari plays a system haptic whenever a
  *    `<input type="checkbox" switch>` is toggled by a user gesture, so a hidden
- *    one is toggled through its label.
+ *    one is toggled through its label. Only iOS/iPadOS 17.4+ is known to
+ *    actually produce the tap; elsewhere the toggle is harmless.
  *
- * Desktop browsers expose no haptics API, so on a laptop/desktop this is a
- * silent no-op (nothing is faked with sound). Every call is feature-detected
- * and wrapped so it can never throw.
+ * Browsers with neither (desktop Chrome, Edge, Firefox) expose no haptics API,
+ * so the call is a silent no-op there. Every call is feature-detected and
+ * wrapped so it can never throw.
  */
 
 let switchLabel: HTMLLabelElement | null = null;
@@ -26,13 +27,13 @@ function ensureSwitch(): HTMLLabelElement | null {
   if (typeof document === "undefined") return null;
   if (!probed) {
     probed = true;
-    // Only iOS/iPadOS Safari turns the `switch` toggle into a haptic (iPadOS
-    // reports itself as a Mac, hence the touch-points check).
+    // Safari-family only: every iOS/iPadOS browser is WebKit, and macOS Safari
+    // is the one desktop browser that renders the `switch` control.
     try {
       const ua = navigator.userAgent;
-      supportsSwitch =
-        !canVibrate() &&
-        (/iPad|iPhone|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1));
+      const ios = /iPad|iPhone|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+      const safari = /Safari\//.test(ua) && !/Chrome|Chromium|CriOS|FxiOS|Edg|Android/.test(ua);
+      supportsSwitch = !canVibrate() && (ios || safari);
     } catch {
       supportsSwitch = false;
     }
@@ -57,7 +58,7 @@ function ensureSwitch(): HTMLLabelElement | null {
 export function hapticTick(): void {
   try {
     if (canVibrate()) {
-      navigator.vibrate(6);
+      navigator.vibrate(10);
       return;
     }
     ensureSwitch()?.click();
