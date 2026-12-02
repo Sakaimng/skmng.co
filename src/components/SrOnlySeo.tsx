@@ -17,25 +17,37 @@ const NAV_LINKS = [
   { href: "/info-contact", label: "Info & contact" },
 ] as const;
 
-/** Real `<a href>` links so internal pages are discoverable by crawlers. */
+/**
+ * Real `<a href>` links so internal pages are discoverable by crawlers. They stay
+ * out of the Tab order (tabIndex -1): focus on a visually hidden link is invisible,
+ * and every target is reachable through the visible nav. Screen-reader browse mode
+ * still reads them.
+ */
 export function SrSiteNav() {
   return (
     <nav aria-label="SKMNG site navigation" className="sr-only">
       <ul>
         {NAV_LINKS.map((link) => (
           <li key={link.href}>
-            <a href={link.href}>{link.label}</a>
+            <a href={link.href} tabIndex={-1}>
+              {link.label}
+            </a>
           </li>
         ))}
       </ul>
       <p>
         Contact SKMNG by email at{" "}
-        <a href={`mailto:${profile.email}`}>{profile.email}</a> or on Threads{" "}
-        <a href={profile.threads} rel="me">
+        <a href={`mailto:${profile.email}`} tabIndex={-1}>
+          {profile.email}
+        </a>{" "}
+        or on Threads{" "}
+        <a href={profile.threads} rel="me" tabIndex={-1}>
           @{profile.threadsHandle}
         </a>
         . Photobook:{" "}
-        <a href={profile.book}>{profile.bookTitle}</a>
+        <a href={profile.book} tabIndex={-1}>
+          {profile.bookTitle}
+        </a>
         .
       </p>
     </nav>

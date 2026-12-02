@@ -1,0 +1,643 @@
+#!/usr/bin/env node
+/**
+ * Repeatable lab checks against a running production build (`next build && next start`).
+ *
+ *   node scripts/perf/audit.mjs load        Web-vitals / bytes per route (cold + warm, throttled mobile)
+ *   node scripts/perf/audit.mjs responsive  Viewport sweep: overflow, overlap, tap targets, image sizing
+ *   node scripts/perf/audit.mjs flows       Interaction flows: nav, lightbox, keyboard, menu, back/forward
+ *
+ * Env: BASE (default http://127.0.0.1:3020), ENGINES (chromium,firefox,webkit), RUNS (3),
+ *      RUNS_OTHER (1, Firefox/WebKit), OUT (results dir, default $TMPDIR/skmng-perf), ROUTES (comma list to limit).
+ * Firefox / WebKit need `npx playwright-core install firefox webkit` once; Chromium uses
+ * the installed Google Chrome. These are lab / emulated numbers, not field data.
+ */
+import { chromium, firefox, webkit } from "playwright-core";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+
+const MODE = process.argv[2] ?? "load";
+const BASE = process.env.BASE ?? "http://127.0.0.1:3020";
+const RUNS = Number(process.env.RUNS ?? 3);
+/** Firefox / WebKit expose fewer vitals (no LCP/CLS/long tasks in WebKit), so fewer repeats. */
+const RUNS_OTHER = Number(process.env.RUNS_OTHER ?? 1);
+const OUT = process.env.OUT ?? path.join(os.tmpdir(), "skmng-perf");
+const ENGINES = (process.env.ENGINES ?? "chromium,firefox,webkit").split(",");
+fs.mkdirSync(OUT, { recursive: true });
+
+const ROUTES = [
+  { id: "home", path: "/", settle: 9000 },
+  { id: "project-index", path: "/project", settle: 6000 },
+  { id: "project-jessim", path: "/project/JESSIM", settle: 6000 },
+  { id: "project-tamara", path: "/project/TAMARA", settle: 6000 },
+  { id: "journal", path: "/journal", settle: 4000 },
+  { id: "journal-entry", path: "__first-journal__", settle: 4000 },
+  { id: "info", path: "/info-contact", settle: 4000 },
+].filter((r) => !process.env.ROUTES || process.env.ROUTES.split(",").includes(r.id));
+
+/** Lighthouse "Slow 4G" DevTools-applied values + 4x CPU for a mid/low-end phone. */
+const SLOW_4G = { latency: 562.5, downloadThroughput: 184_320, uploadThroughput: 84_375 };
+const PROFILES = {
+  "desktop-1440": { viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 },
+  "mobile-390-throttled": {
+    viewport: { width: 390, height: 844 },
+    deviceScaleFactor: 3,
+    isMobile: true,
+    hasTouch: true,
+    throttle: { net: SLOW_4G, cpu: 4 },
+  },
+  "mobile-390": { viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true },
+};
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+function launch(name) {
+  if (name === "chromium") return chromium.launch({ channel: "chrome" });
+  if (name === "firefox") return firefox.launch();
+  if (name === "webkit") return webkit.launch();
+  throw new Error(`unknown engine ${name}`);
+}
+
+/** Firefox has no `isMobile`; strip unsupported options per engine. */
+function contextOptions(engine, profile, extra = {}) {
+  const { throttle, ...opts } = profile;
+  if (engine === "firefox") delete opts.isMobile;
+  return { ...opts, ...extra };
+}
+
+const OBSERVERS = `(() => {
+  const p = (window.__perf = { lcp: null, lcpEl: null, shifts: [], longTasks: [], events: [], supported: PerformanceObserver.supportedEntryTypes || [] });
+  const describe = (n) => n ? (n.nodeName + (n.className && typeof n.className === "string" ? "." + n.className.trim().split(/\\s+/).slice(0, 2).join(".") : "")) : "";
+  const obs = (type, fn, extra = {}) => { try { new PerformanceObserver((l) => l.getEntries().forEach(fn)).observe({ type, buffered: true, ...extra }); } catch {} };
+  obs("largest-contentful-paint", (e) => { p.lcp = e.startTime; p.lcpEl = e.url ? e.url.replace(/^.*[?&]url=/, "").slice(0, 80) : describe(e.element); });
+  obs("layout-shift", (e) => { if (!e.hadRecentInput) p.shifts.push({ t: e.startTime, v: e.value, src: (e.sources || []).map((s) => describe(s.node)).join("|").slice(0, 120) }); });
+  obs("longtask", (e) => p.longTasks.push({ t: e.startTime, d: e.duration }));
+  obs("event", (e) => { if (e.interactionId) p.events.push({ id: e.interactionId, name: e.name, d: e.duration, t: e.startTime }); }, { durationThreshold: 16 });
+})();`;
+
+/** CLS = largest session window (gap < 1s, window < 5s), per the web-vitals definition. */
+function clsFromShifts(shifts) {
+  let best = 0, cur = 0, start = -Infinity, last = -Infinity;
+  for (const s of shifts) {
+    if (s.t - last > 1000 || s.t - start > 5000) { cur = 0; start = s.t; }
+    cur += s.v; last = s.t; best = Math.max(best, cur);
+  }
+  return best;
+}
+
+async function collectPerf(page) {
+  return page.evaluate(() => {
+    const nav = performance.getEntriesByType("navigation")[0];
+    const fcp = performance.getEntriesByName("first-contentful-paint")[0];
+    const res = performance.getEntriesByType("resource");
+    const transfer = res.reduce((s, r) => s + (r.transferSize || 0), 0);
+    return {
+      ...window.__perf,
+      ttfb: nav ? nav.responseStart : null,
+      fcp: fcp ? fcp.startTime : null,
+      domContentLoaded: nav ? nav.domContentLoadedEventEnd : null,
+      load: nav ? nav.loadEventEnd : null,
+      resourceTransfer: transfer,
+    };
+  });
+}
+
+function summarisePerf(raw) {
+  const fcp = raw.fcp ?? 0;
+  const tbt = raw.supported.includes("longtask")
+    ? raw.longTasks.filter((t) => t.t >= fcp).reduce((s, t) => s + Math.max(0, t.d - 50), 0)
+    : null;
+  const byInteraction = new Map();
+  for (const e of raw.events) byInteraction.set(e.id, Math.max(byInteraction.get(e.id) ?? 0, e.d));
+  return {
+    ttfb: round(raw.ttfb),
+    fcp: round(raw.fcp),
+    lcp: raw.supported.includes("largest-contentful-paint") ? round(raw.lcp) : null,
+    lcpEl: raw.lcpEl,
+    cls: raw.supported.includes("layout-shift") ? +clsFromShifts(raw.shifts).toFixed(4) : null,
+    shiftSources: [...new Set(raw.shifts.filter((s) => s.v > 0.001).map((s) => s.src))].slice(0, 4),
+    tbt: tbt == null ? null : round(tbt),
+    longTasks: raw.supported.includes("longtask") ? raw.longTasks.length : null,
+    maxInteraction: raw.supported.includes("event") && byInteraction.size ? round(Math.max(...byInteraction.values())) : null,
+    interactions: byInteraction.size,
+    load: round(raw.load),
+  };
+}
+
+const round = (v) => (v == null ? null : Math.round(v));
+
+function trackNetwork(page) {
+  const net = { requests: 0, failed: [], bytes: { document: 0, script: 0, stylesheet: 0, image: 0, font: 0, other: 0 }, images: 0 };
+  page.on("requestfinished", async (req) => {
+    net.requests++;
+    const type = req.resourceType();
+    const key = type in net.bytes ? type : "other";
+    if (type === "image") net.images++;
+    try {
+      const s = await req.sizes();
+      net.bytes[key] += s.responseBodySize + s.responseHeadersSize;
+    } catch {}
+    const res = await req.response().catch(() => null);
+    // Vercel Analytics is only served on Vercel deployments; it 404s on a local `next start`.
+    if (res && res.status() >= 400 && !req.url().includes("/_vercel/insights/")) net.failed.push(`${res.status()} ${req.url().slice(-80)}`);
+  });
+  page.on("requestfailed", (req) => {
+    const f = req.failure()?.errorText ?? "";
+    // Aborted prefetches / superseded image requests are expected noise.
+    if (!/abort|cancel|NS_BINDING_ABORTED/i.test(f) && !req.url().includes("/_vercel/insights/")) net.failed.push(`${f} ${req.url().slice(-80)}`);
+  });
+  return net;
+}
+
+function trackErrors(page) {
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(`pageerror: ${e.message.slice(0, 160)}`));
+  page.on("console", (m) => {
+    const local404 = /status of 404/.test(m.text()) && /_vercel\/insights/.test(m.location()?.url ?? "");
+    if ((m.type() === "error" || /hydrat/i.test(m.text())) && !local404) errors.push(`console.${m.type()}: ${m.text().slice(0, 160)}`);
+  });
+  return errors;
+}
+
+async function applyThrottle(page, context, engine, profile) {
+  if (!profile.throttle || engine !== "chromium") return false;
+  const cdp = await context.newCDPSession(page);
+  await cdp.send("Network.enable");
+  await cdp.send("Network.emulateNetworkConditions", { offline: false, ...profile.throttle.net });
+  await cdp.send("Emulation.setCPUThrottlingRate", { rate: profile.throttle.cpu });
+  return true;
+}
+
+async function resolveJournalEntry(browser) {
+  const page = await browser.newPage();
+  await page.goto(BASE + "/journal", { waitUntil: "domcontentloaded" });
+  const href = await page.evaluate(() => [...document.querySelectorAll('a[href^="/journal/"]')].map((a) => a.getAttribute("href"))[0] ?? null);
+  await page.close();
+  return href;
+}
+
+function median(values) {
+  const v = values.filter((x) => x != null).sort((a, b) => a - b);
+  if (!v.length) return null;
+  const m = Math.floor(v.length / 2);
+  return v.length % 2 ? v[m] : Math.round((v[m - 1] + v[m]) / 2 * 1000) / 1000;
+}
+
+/* ───────────────────────────── load ───────────────────────────── */
+
+async function modeLoad() {
+  const rows = [];
+  const plan = [
+    ["chromium", "desktop-1440"],
+    ["chromium", "mobile-390-throttled"],
+    ["firefox", "desktop-1440"],
+    ["firefox", "mobile-390"],
+    ["webkit", "desktop-1440"],
+    ["webkit", "mobile-390"],
+  ].filter(([e]) => ENGINES.includes(e));
+
+  for (const [engine, profileId] of plan) {
+    const profile = PROFILES[profileId];
+    const browser = await launch(engine);
+    const journalHref = await resolveJournalEntry(browser);
+    for (const route of ROUTES) {
+      const routePath = route.path === "__first-journal__" ? journalHref : route.path;
+      if (!routePath) continue;
+      const settle = route.settle * (profile.throttle ? 1.8 : 1);
+      for (const cache of ["cold", "warm"]) {
+        const runs = [];
+        const runCount = engine === "chromium" ? RUNS : RUNS_OTHER;
+        for (let i = 0; i < runCount; i++) {
+          const context = await browser.newContext(contextOptions(engine, profile));
+          await context.addInitScript(OBSERVERS);
+          let page = await context.newPage();
+          if (cache === "warm") {
+            // Prime the HTTP cache with one visit, then measure a fresh page in the same context.
+            await page.goto(BASE + routePath, { waitUntil: "load", timeout: 90_000 });
+            await sleep(settle);
+            await page.close();
+            page = await context.newPage();
+          }
+          const throttled = await applyThrottle(page, context, engine, profile);
+          const net = trackNetwork(page);
+          const errors = trackErrors(page);
+          const t0 = Date.now();
+          try {
+            await page.goto(BASE + routePath, { waitUntil: "load", timeout: 120_000 });
+            await sleep(settle);
+            const perf = summarisePerf(await collectPerf(page));
+            runs.push({ ...perf, wall: Date.now() - t0, net: structuredClone(net), errors: [...errors], throttled });
+          } catch (e) {
+            runs.push({ error: e.message.slice(0, 160), errors });
+          }
+          await context.close();
+        }
+        const ok = runs.filter((r) => !r.error);
+        const pick = (k) => median(ok.map((r) => r[k]));
+        const row = {
+          engine, profile: profileId, route: route.id, path: routePath, cache, runs: runs.length,
+          ttfb: pick("ttfb"), fcp: pick("fcp"), lcp: pick("lcp"), cls: pick("cls"), tbt: pick("tbt"), load: pick("load"),
+          lcpEl: ok.at(-1)?.lcpEl ?? null,
+          shiftSources: ok.at(-1)?.shiftSources ?? [],
+          requests: median(ok.map((r) => r.net.requests)),
+          kb: Object.fromEntries(Object.keys(ok[0]?.net.bytes ?? {}).map((k) => [k, Math.round(median(ok.map((r) => r.net.bytes[k])) / 1024)])),
+          transferKB: Math.round(median(ok.map((r) => r.resourceTransfer ?? 0)) / 1024),
+          failed: [...new Set(runs.flatMap((r) => r.net?.failed ?? []))].slice(0, 5),
+          errors: [...new Set(runs.flatMap((r) => r.errors ?? []))].slice(0, 5),
+          runErrors: runs.filter((r) => r.error).map((r) => r.error),
+        };
+        rows.push(row);
+        const kb = row.kb;
+        console.log(
+          `${engine.padEnd(8)} ${profileId.padEnd(21)} ${route.id.padEnd(15)} ${cache.padEnd(4)} ` +
+          `ttfb ${row.ttfb} fcp ${row.fcp} lcp ${row.lcp} cls ${row.cls} tbt ${row.tbt} | ` +
+          `req ${row.requests} js ${kb.script}KB css ${kb.stylesheet}KB img ${kb.image}KB font ${kb.font}KB doc ${kb.document}KB` +
+          (row.errors.length || row.failed.length || row.runErrors.length ? ` | ERR ${[...row.errors, ...row.failed, ...row.runErrors].join(" ; ").slice(0, 200)}` : ""),
+        );
+      }
+    }
+    await browser.close();
+  }
+  write("load", rows);
+}
+
+/* ─────────────────────────── responsive ─────────────────────────── */
+
+const VIEWPORTS = [
+  { id: "320x568@2", viewport: { width: 320, height: 568 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true },
+  { id: "360x780@3", viewport: { width: 360, height: 780 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true },
+  { id: "390x844@3", viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true },
+  { id: "430x932@3", viewport: { width: 430, height: 932 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true },
+  { id: "844x390@3-land", viewport: { width: 844, height: 390 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true },
+  { id: "768x1024@2", viewport: { width: 768, height: 1024 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true },
+  { id: "1024x768@2-land", viewport: { width: 1024, height: 768 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true },
+  { id: "1280x800@1", viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 },
+  { id: "1440x900@2", viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 },
+  { id: "1920x1080@1", viewport: { width: 1920, height: 1080 }, deviceScaleFactor: 1 },
+];
+
+const LAYOUT_PROBE = `(() => {
+  const vw = document.documentElement.clientWidth, vh = innerHeight;
+  const visible = (el) => { const cs = getComputedStyle(el); if (cs.visibility === "hidden" || cs.display === "none" || +cs.opacity === 0) return false; const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
+  const visibleDeep = (el) => { for (let e = el; e && e !== document.body; e = e.parentElement) { const cs = getComputedStyle(e); if (cs.visibility === "hidden" || cs.display === "none" || +cs.opacity < 0.05) return false; } return true; };
+  const name = (el) => el.tagName.toLowerCase() + (typeof el.className === "string" && el.className ? "." + el.className.trim().split(/\\s+/).slice(0, 2).join(".") : "") + (el.textContent ? " '" + el.textContent.trim().slice(0, 24) + "'" : "");
+  const docOverflowX = Math.max(document.documentElement.scrollWidth, document.body.scrollWidth) - vw;
+  const skip = (el) => el.closest(".sr-only, .sb-world, .sb-stage, [data-preloader-root], [aria-hidden='true'], .project-gallery__stage, .work-hover-bg");
+  // Text cut by the viewport edge (would read as clipped on a phone).
+  const clipped = [];
+  for (const el of document.querySelectorAll("body *")) {
+    if (clipped.length >= 6) break;
+    if (skip(el) || !el.childNodes.length) continue;
+    const ownText = [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim().length > 1);
+    if (!ownText || !visible(el) || !visibleDeep(el)) continue;
+    const r = el.getBoundingClientRect();
+    if (r.bottom < 0 || r.top > vh) continue;
+    if (r.left < -1 || r.right > vw + 1) clipped.push(name(el) + " [" + Math.round(r.left) + "→" + Math.round(r.right) + "]");
+  }
+  // Fixed / sticky controls that overlap each other.
+  const controls = [...document.querySelectorAll("a, button, [role='button']")].filter((el) => {
+    if (skip(el) || !visible(el) || !visibleDeep(el)) return false;
+    for (let e = el; e; e = e.parentElement) { const p = getComputedStyle(e).position; if (p === "fixed" || p === "sticky") return true; }
+    return false;
+  });
+  const overlaps = [];
+  for (let i = 0; i < controls.length; i++) for (let j = i + 1; j < controls.length; j++) {
+    const a = controls[i].getBoundingClientRect(), b = controls[j].getBoundingClientRect();
+    if (controls[i].contains(controls[j]) || controls[j].contains(controls[i])) continue;
+    const ix = Math.min(a.right, b.right) - Math.max(a.left, b.left), iy = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+    if (ix > 2 && iy > 2) overlaps.push(name(controls[i]) + " × " + name(controls[j]));
+  }
+  // Small tap targets (WCAG 2.2 AA minimum is 24×24 CSS px).
+  const small = [];
+  for (const el of document.querySelectorAll("a, button, [role='button'], input, select")) {
+    if (skip(el) || !visible(el) || !visibleDeep(el)) continue;
+    const cs = getComputedStyle(el); if (cs.pointerEvents === "none") continue;
+    const r = el.getBoundingClientRect();
+    if (r.bottom < 0 || r.top > vh || r.right < 0 || r.left > vw) continue;
+    if (r.width < 24 || r.height < 24) small.push(name(el) + " " + Math.round(r.width) + "x" + Math.round(r.height));
+  }
+  // Delivered image resolution vs rendered box (object-fit: cover aware).
+  const images = [];
+  for (const img of document.images) {
+    if (!img.currentSrc || !img.naturalWidth || skip(img) && !img.closest(".sb-world")) continue;
+    const r = img.getBoundingClientRect();
+    if (r.width < 40 || r.bottom < 0 || r.top > vh || r.right < 0 || r.left > vw || !visibleDeep(img)) continue;
+    // naturalWidth is density-corrected for srcset picks; the optimizer's w= is the real pixel width.
+    const wParam = Number(new URL(img.currentSrc, location.href).searchParams.get("w"));
+    const pixels = wParam || img.naturalWidth;
+    const aspect = img.naturalWidth / img.naturalHeight;
+    const fit = getComputedStyle(img).objectFit;
+    const need = (fit === "cover" ? Math.max(r.width, r.height * aspect) : r.width) * devicePixelRatio;
+    images.push({ ratio: +(pixels / need).toFixed(2), w: Math.round(r.width), px: pixels, src: decodeURIComponent(img.currentSrc).replace(/^.*[?&]url=/, "").replace(/&.*$/, "").slice(-40) });
+  }
+  const oversized = images.filter((i) => i.ratio > 2.2);
+  const undersized = images.filter((i) => i.ratio < 0.7);
+  return { docOverflowX, clipped, overlaps: overlaps.slice(0, 6), smallTargets: small.slice(0, 8), smallTargetCount: small.length, images: images.length, oversized: oversized.slice(0, 4), undersized: undersized.slice(0, 4) };
+})()`;
+
+async function modeResponsive() {
+  const rows = [];
+  for (const engine of ENGINES) {
+    const browser = await launch(engine);
+    const journalHref = await resolveJournalEntry(browser);
+    for (const vp of VIEWPORTS) {
+      const { id, ...profile } = vp;
+      for (const route of ROUTES) {
+        const routePath = route.path === "__first-journal__" ? journalHref : route.path;
+        if (!routePath) continue;
+        const context = await browser.newContext(contextOptions(engine, profile));
+        await context.addInitScript(OBSERVERS);
+        const page = await context.newPage();
+        const errors = trackErrors(page);
+        let probe;
+        try {
+          await page.goto(BASE + routePath, { waitUntil: "load", timeout: 60_000 });
+          await sleep(route.settle);
+          probe = await page.evaluate(LAYOUT_PROBE);
+          const perf = summarisePerf(await collectPerf(page));
+          probe.cls = perf.cls;
+          probe.shiftSources = perf.shiftSources;
+          await page.screenshot({ path: path.join(OUT, `resp-${engine}-${id}-${route.id}.png`) });
+        } catch (e) {
+          probe = { error: e.message.slice(0, 160) };
+        }
+        await context.close();
+        const row = { engine, viewport: id, route: route.id, ...probe, errors: [...new Set(errors)].slice(0, 4) };
+        rows.push(row);
+        const flags = [
+          row.error && `ERROR ${row.error}`,
+          row.docOverflowX > 1 && `overflowX ${row.docOverflowX}px`,
+          row.clipped?.length && `clipped ${row.clipped.length}: ${row.clipped.slice(0, 2).join(", ")}`,
+          row.overlaps?.length && `overlap ${row.overlaps.slice(0, 2).join(", ")}`,
+          row.smallTargetCount && `small-targets ${row.smallTargetCount}`,
+          row.oversized?.length && `oversized-img ${row.oversized.length} (x${row.oversized[0].ratio})`,
+          row.undersized?.length && `undersized-img ${row.undersized.length} (x${row.undersized[0].ratio})`,
+          row.cls > 0.05 && `cls ${row.cls} ${row.shiftSources?.join(",")}`,
+          row.errors.length && `errors ${row.errors.join(" ; ").slice(0, 160)}`,
+        ].filter(Boolean);
+        console.log(`${engine.padEnd(8)} ${id.padEnd(16)} ${route.id.padEnd(15)} ${flags.length ? flags.join(" | ") : "ok"}`);
+      }
+    }
+    await browser.close();
+  }
+  write("responsive", rows);
+}
+
+/* ───────────────────────────── flows ───────────────────────────── */
+
+async function step(log, name, fn) {
+  const t0 = Date.now();
+  try {
+    const detail = await fn();
+    log.push({ name, ok: true, ms: Date.now() - t0, ...(detail && typeof detail === "object" ? detail : {}) });
+  } catch (e) {
+    log.push({ name, ok: false, ms: Date.now() - t0, error: e.message.split("\n")[0].slice(0, 160) });
+  }
+}
+
+async function tapOrClick(page, mobile, x, y) {
+  if (mobile && page.touchscreen) {
+    try { await page.touchscreen.tap(x, y); return; } catch {}
+  }
+  await page.mouse.click(x, y);
+}
+
+/** Mobile WebKit in Playwright has no wheel or touch-drag API; fall back to scripted scrolling. */
+async function wheel(page, dx, dy, fallbackSelector) {
+  try {
+    await page.mouse.wheel(dx, dy);
+    return "wheel";
+  } catch {
+    if (!fallbackSelector) return "unsupported";
+    await page.evaluate(([sel, x, y]) => (document.querySelector(sel) ?? document.scrollingElement).scrollBy(x, y), [fallbackSelector, dx, dy]);
+    return "scrollBy";
+  }
+}
+
+async function interactionDelays(page) {
+  return page.evaluate(() => {
+    const p = window.__perf;
+    if (!p.supported.includes("event")) return null;
+    const by = new Map();
+    for (const e of p.events) by.set(e.id, Math.max(by.get(e.id) ?? 0, e.d));
+    const all = [...by.values()].sort((a, b) => b - a);
+    p.events.length = 0;
+    return { n: all.length, max: Math.round(all[0] ?? 0) };
+  });
+}
+
+async function flowOnce(browser, engine, profileId, reducedMotion = false) {
+  const profile = PROFILES[profileId];
+  const mobile = Boolean(profile.hasTouch);
+  const context = await browser.newContext(contextOptions(engine, profile, reducedMotion ? { reducedMotion: "reduce" } : {}));
+  await context.addInitScript(OBSERVERS);
+  const page = await context.newPage();
+  const errors = trackErrors(page);
+  const net = trackNetwork(page);
+  const log = [];
+  const { width: vw, height: vh } = profile.viewport;
+  const delays = async (name) => {
+    const d = await interactionDelays(page);
+    if (d) log.push({ name: `${name}:event-timing`, ok: true, ms: "", ...d });
+  };
+
+  await step(log, "home-load", async () => {
+    const t0 = Date.now();
+    await page.goto(BASE + "/", { waitUntil: "load" });
+    await page.waitForSelector(".sb-world-card", { timeout: 20_000 });
+    return { cardsAfterMs: Date.now() - t0 };
+  });
+  await sleep(reducedMotion ? 1500 : 6000);
+
+  await step(log, "home-pan", async () => {
+    await page.mouse.move(vw / 2, vh / 2);
+    let how;
+    for (let i = 0; i < 40; i++) { how = await wheel(page, 30, 60); if (how === "unsupported") break; await sleep(16); }
+    if (how === "unsupported") return { skipped: "no wheel/drag input in Playwright mobile WebKit" };
+    await sleep(1200);
+    return { cards: await page.locator(".sb-world-card").count() };
+  });
+
+  await step(log, "lightbox-open", async () => {
+    const hit = await page.evaluate(() => {
+      let best = null, bd = 1e9;
+      for (const el of document.querySelectorAll(".sb-world-card__hit")) {
+        const r = el.getBoundingClientRect();
+        if (r.width < 20 || getComputedStyle(el.closest(".sb-world-card")).visibility === "hidden") continue;
+        const d = Math.hypot(r.x + r.width / 2 - innerWidth / 2, r.y + r.height / 2 - innerHeight / 2);
+        if (d < bd) { bd = d; best = { x: r.x + r.width / 2, y: r.y + r.height / 2 }; }
+      }
+      return best;
+    });
+    if (!hit) throw new Error("no card under centre");
+    await tapOrClick(page, mobile, hit.x, hit.y);
+    await page.waitForSelector(".sb-viewer", { timeout: 8000 });
+    await sleep(1800);
+    return { url: new URL(page.url()).search };
+  });
+  await delays("lightbox-open");
+
+  await step(log, "lightbox-keyboard", async () => {
+    const before = page.url();
+    await page.keyboard.press("ArrowRight");
+    await sleep(900);
+    await page.keyboard.press("ArrowRight");
+    await sleep(900);
+    if (page.url() === before) throw new Error("ArrowRight did not advance");
+  });
+  await delays("lightbox-next");
+
+  await step(log, "lightbox-close-escape", async () => {
+    await page.keyboard.press("Escape");
+    await page.waitForSelector(".sb-viewer", { state: "detached", timeout: 6000 });
+    await sleep(800);
+    const focused = await page.evaluate(() => document.activeElement?.className?.toString().slice(0, 40) ?? "");
+    return { focusReturnedTo: focused };
+  });
+  await delays("lightbox-close");
+
+  await step(log, "keyboard-tab-focus-visible", async () => {
+    // Safari only tabs to links/buttons with Option+Tab unless "Press Tab to highlight" is on.
+    const tab = engine === "webkit" ? "Alt+Tab" : "Tab";
+    await page.keyboard.press(tab);
+    await page.keyboard.press(tab);
+    const f = await page.evaluate(() => {
+      const el = document.activeElement;
+      if (!el || el === document.body) return null;
+      const cs = getComputedStyle(el);
+      const r = el.getBoundingClientRect();
+      return { el: el.tagName + "." + String(el.className).slice(0, 30), outline: cs.outlineStyle !== "none" && parseFloat(cs.outlineWidth) > 0, inView: r.bottom > 0 && r.top < innerHeight && r.right > 0 && r.left < innerWidth };
+    });
+    if (!f) throw new Error("focus stayed on body");
+    return f;
+  });
+
+  if (mobile && vw < 768) {
+    await step(log, "mobile-menu-open-close", async () => {
+      const toggle = page.locator("button[aria-controls][aria-expanded]").first();
+      await toggle.tap({ timeout: 5000 }).catch(() => toggle.click());
+      await page.waitForFunction(() => document.querySelector("button[aria-controls][aria-expanded]")?.getAttribute("aria-expanded") === "true", null, { timeout: 4000 });
+      await sleep(700);
+      await page.keyboard.press("Escape");
+      await sleep(700);
+      let state = await toggle.getAttribute("aria-expanded");
+      if (state === "true") { await toggle.tap().catch(() => toggle.click()); await sleep(700); state = await toggle.getAttribute("aria-expanded"); }
+      if (state !== "false") throw new Error("menu did not close");
+    });
+    await delays("menu");
+  }
+
+  await step(log, "nav-to-project", async () => {
+    if (mobile && vw < 768) {
+      const toggle = page.locator("button[aria-controls][aria-expanded]").first();
+      const menuId = await toggle.getAttribute("aria-controls");
+      await toggle.tap().catch(() => toggle.click());
+      await sleep(900);
+      await page.locator(`[id="${menuId}"] a[href="/project"]`).first().tap({ timeout: 8000 });
+    } else {
+      const link = page.locator('header a[href="/project"], header button:has-text("Project")').filter({ visible: true }).first();
+      if (await link.count()) await link.click(); else await page.goto(BASE + "/project");
+    }
+    await page.waitForURL(/\/project$/, { timeout: 10_000 });
+    await page.waitForSelector(".project-gallery__item", { state: "attached", timeout: 15_000 });
+    // The directory only takes input once its intro has finished (the list fades in last).
+    await page.waitForFunction(() => getComputedStyle(document.querySelector("[data-pg-list]")).opacity === "1", null, { timeout: 20_000 });
+    await sleep(500);
+  });
+  await delays("nav-to-project");
+
+  await step(log, "open-project", async () => {
+    // Desktop: a list click scrolls that project to the centre, clicking the centred image opens it.
+    // Mobile: the list is hidden and tapping any image opens its project.
+    if (!mobile) {
+      await page.locator(".project-gallery__item[data-slug]").nth(1).click({ timeout: 8000 });
+      await sleep(2000);
+    }
+    await tapOrClick(page, mobile, vw / 2, vh / 2);
+    await page.waitForURL(/\/project\/[^/]+$/, { timeout: 12_000 });
+    const slug = decodeURIComponent(new URL(page.url()).pathname.split("/").pop());
+    await page.waitForSelector(".project-case", { timeout: 15_000 });
+    await sleep(3000);
+    return { slug };
+  });
+  await delays("open-project");
+
+  await step(log, "project-scroll", async () => {
+    await page.mouse.move(vw / 2, vh / 2);
+    let how;
+    for (let i = 0; i < 30; i++) { how = await wheel(page, 0, 120, "[data-page-content]"); await sleep(30); }
+    await sleep(1200);
+    const imgs = await page.evaluate(() => [...document.querySelectorAll(".project-case img")].filter((i) => { const r = i.getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight; }).map((i) => i.complete && i.naturalWidth > 0));
+    if (imgs.length && imgs.some((ok) => !ok)) throw new Error(`in-view images not loaded ${imgs.filter((x) => !x).length}/${imgs.length}`);
+    return { inViewImages: imgs.length, input: how };
+  });
+
+  await step(log, "browser-back", async () => {
+    await page.goBack();
+    await page.waitForURL(/\/project$/, { timeout: 10_000 });
+    await sleep(2500);
+    const items = await page.locator(".project-gallery__plane").count();
+    if (!items) throw new Error("project index empty after back");
+    return { items };
+  });
+
+  await step(log, "browser-forward", async () => {
+    await page.goForward();
+    await page.waitForURL(/\/project\/[^/]+$/, { timeout: 10_000 });
+    await page.waitForSelector(".project-case", { timeout: 15_000 });
+    await sleep(2000);
+  });
+
+  const spaLongTasks = await page.evaluate(() => window.__perf.longTasks.map((t) => Math.round(t.d))).catch(() => []);
+  await step(log, "nav-to-journal-info", async () => {
+    await page.goto(BASE + "/journal", { waitUntil: "load" });
+    await sleep(2500);
+    const entry = page.locator('a[href^="/journal/"]').filter({ visible: true }).first();
+    if (await entry.count()) {
+      if (mobile) await entry.tap().catch(() => entry.click()); else await entry.click();
+      await page.waitForURL(/\/journal\/.+/, { timeout: 10_000 });
+      await sleep(2000);
+    }
+    await page.goto(BASE + "/info-contact", { waitUntil: "load" });
+    await sleep(2500);
+  });
+
+  const perf = { longTasks: spaLongTasks.length, worst: Math.max(0, ...spaLongTasks), over100: spaLongTasks.filter((d) => d > 100).length };
+  await context.close();
+  return { log, errors: [...new Set(errors)], failed: [...new Set(net.failed)], perf };
+}
+
+async function modeFlows() {
+  const rows = [];
+  for (const engine of ENGINES) {
+    const browser = await launch(engine);
+    for (const [profileId, reduced] of [["desktop-1440", false], ["mobile-390", false], ["mobile-390", true]]) {
+      const res = await flowOnce(browser, engine, profileId, reduced);
+      rows.push({ engine, profile: profileId, reducedMotion: reduced, ...res });
+      const label = `${engine.padEnd(8)} ${profileId}${reduced ? "+reduced-motion" : ""}`;
+      console.log(label);
+      for (const s of res.log) {
+        const extra = Object.entries(s).filter(([k]) => !["name", "ok", "ms"].includes(k)).map(([k, v]) => `${k}=${typeof v === "object" ? JSON.stringify(v) : v}`).join(" ");
+        console.log(`   ${s.ok ? "ok  " : "FAIL"} ${s.name.padEnd(32)} ${String(s.ms).padStart(6)}ms ${extra}`);
+      }
+      if (res.perf) console.log(`   long tasks home→project (one document): ${res.perf.longTasks}, >100ms ${res.perf.over100}, worst ${res.perf.worst}ms`);
+      if (res.errors.length) console.log(`   errors: ${res.errors.join(" ; ").slice(0, 300)}`);
+      if (res.failed.length) console.log(`   failed requests: ${res.failed.join(" ; ").slice(0, 400)}`);
+    }
+    await browser.close();
+  }
+  write("flows", rows);
+}
+
+function write(name, rows) {
+  const file = path.join(OUT, `${name}-${process.env.TAG ?? "run"}.json`);
+  fs.writeFileSync(file, JSON.stringify(rows, null, 1));
+  console.log(`\nwrote ${file}`);
+}
+
+const modes = { load: modeLoad, responsive: modeResponsive, flows: modeFlows };
+if (!modes[MODE]) {
+  console.error(`usage: node scripts/perf/audit.mjs <${Object.keys(modes).join("|")}>`);
+  process.exit(1);
+}
+await modes[MODE]();

@@ -33,6 +33,14 @@ const CELL_H = CARD_H + 120;
  * shared globe shell (1 = single hero tile fills the view).
  */
 const SCALE_IDLE = 0.56;
+/**
+ * World units are laid out at this factor and the scaler multiplies back by
+ * 1 / LAYOUT_K. Same picture, but each card's compositing layer is backed at
+ * roughly its on-screen size instead of ~1.8x it — WebKit sizes 3D layer
+ * surfaces from layout size, and the oversized cards exhausted iOS memory.
+ * Keep in sync with `--sb-world-k` in globals.css.
+ */
+const LAYOUT_K = SCALE_IDLE;
 /** Deepest zoom-out while actively panning. */
 const SCALE_MIN = 0.34;
 /** Any scroll above this counts as active (not speed-gated). */
@@ -210,6 +218,48 @@ function collectVisibleCards(
   return out;
 }
 
+type Slotted<T> = T & { slot: number; parked: boolean };
+
+/**
+ * Pins each visible item to a reusable slot (the React key) so panning
+ * recycles DOM nodes instead of mounting new ones. Every fresh card made
+ * WebKit allocate new layer backing stores — ~100 MB/s of graphics memory in
+ * Safari while panning, often never reclaimed — whereas a recycled node
+ * repaints into surfaces it already owns. Slots that fall out of view stay
+ * mounted but parked (hidden) so the pool never shrinks and regrows, and the
+ * output stays sorted by slot so React never moves nodes.
+ */
+function assignSlots<T extends { key: string }>(
+  prev: Slotted<T>[],
+  next: T[],
+): Slotted<T>[] {
+  const nextKeys = new Set(next.map((item) => item.key));
+  // Parked slots still own their key, so a returning item reclaims its node.
+  const prevSlot = new Map(prev.map((item) => [item.key, item.slot]));
+  const bySlot = new Map<number, Slotted<T>>();
+  const newcomers: T[] = [];
+  for (const item of next) {
+    const slot = prevSlot.get(item.key);
+    if (slot === undefined) newcomers.push(item);
+    else bySlot.set(slot, { ...item, slot, parked: false });
+  }
+  const free = prev
+    .filter((item) => !nextKeys.has(item.key))
+    .map((item) => item.slot)
+    .sort((a, b) => a - b);
+  let fresh = prev.reduce((max, item) => Math.max(max, item.slot + 1), 0);
+  for (const item of newcomers) {
+    const slot = free.length ? free.shift()! : fresh++;
+    bySlot.set(slot, { ...item, slot, parked: false });
+  }
+  for (const item of prev) {
+    if (!bySlot.has(item.slot)) {
+      bySlot.set(item.slot, item.parked ? item : { ...item, parked: true });
+    }
+  }
+  return [...bySlot.values()].sort((a, b) => a.slot - b.slot);
+}
+
 function collectPluses(
   camX: number,
   camY: number,
@@ -281,15 +331,14 @@ export function ArchiveInfiniteWorld({
         root: HTMLElement;
         visual: HTMLElement | null;
         lastTransform: string;
-        lastZ: string;
       }
     >(),
   );
   const [introDone, setIntroDone] = useState(!animateIntro);
-  const [visibleCards, setVisibleCards] = useState<VisibleCard[]>([]);
-  const [pluses, setPluses] = useState<{ key: string; left: number; top: number }[]>(
-    [],
-  );
+  const [visibleCards, setVisibleCards] = useState<Slotted<VisibleCard>[]>([]);
+  const [pluses, setPluses] = useState<
+    Slotted<{ key: string; left: number; top: number }>[]
+  >([]);
 
   const cols = useMemo(() => computeCols(images.length), [images.length]);
   const rows = useMemo(
@@ -309,7 +358,6 @@ export function ArchiveInfiniteWorld({
       root: el,
       visual: el.querySelector<HTMLElement>(".sb-world-card__visual"),
       lastTransform: "",
-      lastZ: "",
     });
   }, []);
 
@@ -348,8 +396,9 @@ export function ArchiveInfiniteWorld({
       // Always skip identical sets — force only bypasses the bucket gate above.
       if (key === visibleKeyRef.current) return;
       visibleKeyRef.current = key;
-      setVisibleCards(next);
-      setPluses(collectPluses(cam.x, cam.y, viewW, viewH, scale));
+      const nextPluses = collectPluses(cam.x, cam.y, viewW, viewH, scale);
+      setVisibleCards((prev) => assignSlots(prev, next));
+      setPluses((prev) => assignSlots(prev, nextPluses));
     },
     [cols, images, rows],
   );
@@ -363,21 +412,19 @@ export function ArchiveInfiniteWorld({
     const scale = Math.max(scrollScaleRef.current, 0.2);
     // Inline transforms — avoid inherited CSS custom properties that force
     // style recalc across every mounted card while zoom eases.
-    const inv = 100 / scale;
+    const domScale = scale / LAYOUT_K;
+    const inv = 100 / domScale;
     scaler.style.width = `${inv}%`;
     scaler.style.height = `${inv}%`;
-    scaler.style.transform = `translate3d(-50%, -50%, 0) scale(${scale})`;
-    world.style.transform = `translate3d(${-cam.x}px, ${-cam.y}px, 0)`;
+    // z is scaled by 1 / LAYOUT_K too so card tilt depth matches world units.
+    scaler.style.transform = `translate3d(-50%, -50%, 0) scale3d(${domScale}, ${domScale}, ${1 / LAYOUT_K})`;
+    world.style.transform = `translate3d(${-cam.x * LAYOUT_K}px, ${-cam.y * LAYOUT_K}px, 0)`;
 
     if (reduceMotionRef.current) {
       for (const entry of cardElsRef.current.values()) {
         if (entry.visual && entry.lastTransform) {
           entry.visual.style.transform = "";
           entry.lastTransform = "";
-        }
-        if (entry.lastZ) {
-          entry.root.style.zIndex = "";
-          entry.lastZ = "";
         }
       }
       return;
@@ -416,18 +463,14 @@ export function ArchiveInfiniteWorld({
       const cardScale = 1 - Math.min(0.12, ang * 0.08);
 
       const transform =
-        `translateZ(${translateZ.toFixed(1)}px) ` +
+        `translateZ(${(translateZ * LAYOUT_K).toFixed(1)}px) ` +
         `rotateY(${rotY.toFixed(3)}rad) rotateX(${rotX.toFixed(3)}rad) ` +
         `scale(${cardScale.toFixed(3)})`;
+      // Depth order comes from the shared preserve-3d context. Per-frame
+      // z-index writes forced WebKit to rebuild its layer tree every frame.
       if (entry.visual && transform !== entry.lastTransform) {
         entry.visual.style.transform = transform;
         entry.lastTransform = transform;
-      }
-
-      const z = String(Math.max(1, Math.round(2000 - translateZ)));
-      if (z !== entry.lastZ) {
-        entry.root.style.zIndex = z;
-        entry.lastZ = z;
       }
     }
   }, []);
@@ -899,6 +942,49 @@ export function ArchiveInfiniteWorld({
     };
   }, [interactionEnabled, paintSettled, schedule]);
 
+  // Tab order follows DOM slots, so keyboard focus can land on a mounted card
+  // outside the frame; pan that card to the centre so focus stays visible.
+  useEffect(() => {
+    if (!interactionEnabled) return;
+    const stage = stageRef.current;
+    if (!stage) return;
+
+    const onFocusIn = (event: FocusEvent) => {
+      const hit = event.target;
+      if (
+        !enabledRef.current ||
+        !(hit instanceof HTMLElement) ||
+        !hit.matches(".sb-world-card__hit:focus-visible")
+      ) {
+        return;
+      }
+      const view = stage.getBoundingClientRect();
+      const rect = hit.getBoundingClientRect();
+      const margin = 16;
+      if (
+        rect.left >= view.left + margin &&
+        rect.right <= view.right - margin &&
+        rect.top >= view.top + margin &&
+        rect.bottom <= view.bottom - margin
+      ) {
+        return;
+      }
+      // Screen px → camera units: the world moves `cam * scale` px on screen.
+      const scale = Math.max(scrollScaleRef.current, 0.2);
+      camRef.current.x +=
+        (rect.left + rect.width / 2 - (view.left + view.width / 2)) / scale;
+      camRef.current.y +=
+        (rect.top + rect.height / 2 - (view.top + view.height / 2)) / scale;
+      velRef.current.x = 0;
+      velRef.current.y = 0;
+      paintSettled();
+      schedule();
+    };
+
+    stage.addEventListener("focusin", onFocusIn);
+    return () => stage.removeEventListener("focusin", onFocusIn);
+  }, [interactionEnabled, paintSettled, schedule]);
+
   const openCard = useCallback(
     (imageId: string) => {
       if (!interactionEnabled) return;
@@ -944,7 +1030,7 @@ export function ArchiveInfiniteWorld({
           <div ref={worldRef} className="sb-world">
             {visibleCards.map((card) => (
               <WorldCard
-                key={card.key}
+                key={card.slot}
                 card={card}
                 total={images.length}
                 bindCardRef={bindCardRef}
@@ -954,10 +1040,14 @@ export function ArchiveInfiniteWorld({
 
             {pluses.map((p) => (
               <span
-                key={p.key}
+                key={p.slot}
                 className="sb-world-plus"
                 aria-hidden
-                style={{ left: p.left, top: p.top }}
+                style={{
+                  left: p.left * LAYOUT_K,
+                  top: p.top * LAYOUT_K,
+                  visibility: p.parked ? "hidden" : undefined,
+                }}
               >
                 +
               </span>
@@ -975,13 +1065,14 @@ const WorldCard = memo(function WorldCard({
   bindCardRef,
   onOpen,
 }: {
-  card: VisibleCard;
+  card: Slotted<VisibleCard>;
   total: number;
   bindCardRef: (key: string, el: HTMLElement | null) => void;
   onOpen: (imageId: string) => void;
 }) {
   const label = lightboxDisplayName(card.image.name);
   const indexLabel = String(card.index + 1).padStart(3, "0");
+  const interactive = card.primary && !card.parked;
   const setRef = useCallback(
     (el: HTMLElement | null) => bindCardRef(card.key, el),
     [bindCardRef, card.key],
@@ -991,24 +1082,25 @@ const WorldCard = memo(function WorldCard({
     <article
       className="sb-world-card"
       role="listitem"
-      aria-hidden={card.primary ? undefined : true}
+      aria-hidden={interactive ? undefined : true}
       data-world-x={card.worldX}
       data-world-y={card.worldY}
       ref={setRef}
       style={{
-        width: CARD_W,
-        height: CARD_H,
-        left: card.worldX,
-        top: card.worldY,
+        width: CARD_W * LAYOUT_K,
+        height: CARD_H * LAYOUT_K,
+        left: card.worldX * LAYOUT_K,
+        top: card.worldY * LAYOUT_K,
+        visibility: card.parked ? "hidden" : undefined,
       }}
     >
       <button
         type="button"
         className="sb-world-card__hit"
-        data-image-id={card.image.id}
-        tabIndex={card.primary ? undefined : -1}
+        data-image-id={card.parked ? undefined : card.image.id}
+        tabIndex={interactive ? undefined : -1}
         aria-label={
-          card.primary
+          interactive
             ? `Open ${label}, image ${card.index + 1} of ${total}`
             : undefined
         }

@@ -709,6 +709,7 @@ export function SiteHeader({
       <header
         ref={headerRef}
         data-nav-interactive={isNavInteractive ? "1" : "0"}
+        data-preloading={isPreloading ? "1" : undefined}
         className={`fixed inset-0 pointer-events-none ${
           workChromeDifference ? "work-chrome-difference" : ""
         } ${isPreloading ? "z-[130]" : "z-50"}`}

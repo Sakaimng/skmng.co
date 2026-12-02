@@ -28,6 +28,7 @@ import {
   consumeWorkProjectEnter,
   consumeWorkReturnEnter,
 } from "@/lib/workNavEvents";
+import { safeSessionStorage } from "@/lib/safeStorage";
 
 const SITE_BOOT_STORAGE_KEY = "skmng-site-booted";
 
@@ -75,7 +76,7 @@ export function PageTransitionProvider({
 
   useEffect(() => {
     if (pathname !== "/") {
-      window.sessionStorage.setItem(SITE_BOOT_STORAGE_KEY, "1");
+      safeSessionStorage.setItem(SITE_BOOT_STORAGE_KEY, "1");
     }
   }, [pathname]);
 

@@ -1,3 +1,5 @@
+import { safeLocalStorage } from "@/lib/safeStorage";
+
 export const LOCALE_STORAGE_KEY = "skmng-locale";
 
 export const LOCALE_CHANGED_EVENT = "skmng:locale-changed";
@@ -7,7 +9,7 @@ export type Locale = "en" | "ja";
 export function getStoredLocale(): Locale | null {
   if (typeof window === "undefined") return null;
   try {
-    const value = window.localStorage.getItem(LOCALE_STORAGE_KEY);
+    const value = safeLocalStorage.getItem(LOCALE_STORAGE_KEY);
     return value === "en" || value === "ja" ? value : null;
   } catch {
     return null;
@@ -27,7 +29,7 @@ export function applyLocale(locale: Locale) {
 export function setLocale(locale: Locale) {
   applyLocale(locale);
   try {
-    window.localStorage.setItem(LOCALE_STORAGE_KEY, locale);
+    safeLocalStorage.setItem(LOCALE_STORAGE_KEY, locale);
   } catch {
     /* ignore quota / private mode */
   }

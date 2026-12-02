@@ -47,7 +47,7 @@ import { LightboxCrossfadeImage } from "@/components/LightboxCrossfadeImage";
 import { lightboxDisplayName } from "@/lib/lightboxLabel";
 import { LIGHTBOX_IMAGE_QUALITY } from "@/lib/imageQuality";
 import { ARCHIVE_LEAVE_OUTRO_EVENT } from "@/components/PageTransitionProvider";
-import { isSiteBooted, markSiteBooted } from "@/lib/siteBoot";
+import { isSiteBooted, markSiteBooted, resetSiteBoot } from "@/lib/siteBoot";
 
 const ARCHIVE_LIGHTBOX_FADE_S = 0.28;
 const ARCHIVE_LEAVE_OUTRO_S = 0.4;
@@ -123,7 +123,7 @@ function ArchiveImageQuerySync({
   return null;
 }
 /** Keep opacity at 1 on the backdrop — parent/self opacity kills backdrop-filter. */
-const LB_BACKDROP_BLUR = "blur(22px) saturate(0.9)";
+const LB_BACKDROP_BLUR = "blur(22px)";
 /** Backdrop tint follows the active theme (black in dark mode, white in light mode). */
 function lbBackdropRgb(): string {
   if (typeof document === "undefined") return "0, 0, 0";
@@ -529,6 +529,8 @@ export function ArchiveExperience({
   const archiveMainLayerRef = useRef<HTMLDivElement>(null);
   const lightboxLayerRef = useRef<HTMLDivElement>(null);
   const lastOpenedIdRef = useRef<string | null>(null);
+  /** Card the viewer was opened from; focus falls back here if the last-viewed card is off-world. */
+  const openerIdRef = useRef<string | null>(null);
   const deepLinkHandledRef = useRef(false);
   const lightboxOpenedFromHomeRef = useRef(
     typeof window !== "undefined" && shouldSkipArchiveEnterAnimations(),
@@ -561,6 +563,7 @@ export function ArchiveExperience({
       setBootState("content");
       return;
     }
+    if (homeBootPhase !== "playing" && isSiteBooted()) resetSiteBoot();
     homeBootPhase = "playing";
     setBootState("preloader");
   }, [initialImageId]);
@@ -699,6 +702,7 @@ export function ArchiveExperience({
       lightboxClosingRef.current = false;
       lightboxOpeningRef.current = true;
       lastOpenedIdRef.current = imageId;
+      openerIdRef.current = imageId;
       hideSiteChrome();
       setLightboxId(imageId);
       syncUrl(imageId);
@@ -725,13 +729,17 @@ export function ArchiveExperience({
       setLightboxId(null);
       requestAnimationFrame(() => {
         restoreSiteChromeVisibility();
-        const id = lastOpenedIdRef.current;
-        if (!id) return;
-        document
-          .querySelector<HTMLElement>(
-            `.sb-world-card__hit[data-image-id="${CSS.escape(id)}"]`,
-          )
-          ?.focus({ preventScroll: true });
+        const cardFor = (id: string | null) => {
+          if (!id) return null;
+          const hit = `.sb-world-card__hit[data-image-id="${CSS.escape(id)}"]`;
+          return (
+            document.querySelector<HTMLElement>(`${hit}:not([tabindex="-1"])`) ??
+            document.querySelector<HTMLElement>(hit)
+          );
+        };
+        (cardFor(lastOpenedIdRef.current) ?? cardFor(openerIdRef.current))?.focus({
+          preventScroll: true,
+        });
       });
     };
 

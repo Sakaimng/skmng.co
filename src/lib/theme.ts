@@ -1,3 +1,5 @@
+import { safeLocalStorage } from "@/lib/safeStorage";
+
 export const THEME_STORAGE_KEY = "skmng-theme";
 
 export const THEME_CHANGED_EVENT = "skmng:theme-changed";
@@ -9,7 +11,7 @@ export const DEFAULT_THEME: ThemeMode = "dark";
 
 export function getStoredTheme(): ThemeMode | null {
   try {
-    const v = window.localStorage.getItem(THEME_STORAGE_KEY);
+    const v = safeLocalStorage.getItem(THEME_STORAGE_KEY);
     return v === "light" || v === "dark" ? v : null;
   } catch {
     return null;
@@ -40,7 +42,7 @@ export function setTheme(mode: ThemeMode, options?: { transition?: boolean }) {
 
   applyTheme(mode);
   try {
-    window.localStorage.setItem(THEME_STORAGE_KEY, mode);
+    safeLocalStorage.setItem(THEME_STORAGE_KEY, mode);
   } catch {
     /* ignore quota / private mode */
   }

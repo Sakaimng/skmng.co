@@ -17,6 +17,7 @@ import {
   clearStaleDeferChromeRevealOnReload,
   restoreSiteChromeVisibility,
 } from "@/lib/siteChrome";
+import { safeSessionStorage } from "@/lib/safeStorage";
 
 /** Preloader ~3.6s + settle; if boot never arrives, force-show chrome. */
 const BOOT_SAFETY_MS = 8000;
@@ -40,7 +41,7 @@ export function GlobalSiteHeader() {
   const [isBooted, setIsBooted] = useState(() => {
     if (typeof window === "undefined") return pathname !== "/";
     if (isFullPageReload()) return false;
-    return window.sessionStorage.getItem(SITE_BOOT_STORAGE_KEY) === "1";
+    return safeSessionStorage.getItem(SITE_BOOT_STORAGE_KEY) === "1";
   });
   const [playLandingReveal, setPlayLandingReveal] = useState(false);
 
@@ -52,10 +53,10 @@ export function GlobalSiteHeader() {
     let booted: boolean;
 
     if (isFullPageReload()) {
-      window.sessionStorage.removeItem(SITE_BOOT_STORAGE_KEY);
-      window.sessionStorage.removeItem(PENDING_NAV_REVEAL_KEY);
+      safeSessionStorage.removeItem(SITE_BOOT_STORAGE_KEY);
+      safeSessionStorage.removeItem(PENDING_NAV_REVEAL_KEY);
       // Allow the branded home intro to replay after reload.
-      window.sessionStorage.removeItem(HOME_INTRO_SEEN_KEY);
+      safeSessionStorage.removeItem(HOME_INTRO_SEEN_KEY);
       // Lightbox sessions persist a defer-chrome lock across reload; clear it
       // unless this URL is itself an open lightbox deep link.
       if (
@@ -68,7 +69,7 @@ export function GlobalSiteHeader() {
       }
       booted = false;
     } else {
-      booted = window.sessionStorage.getItem(SITE_BOOT_STORAGE_KEY) === "1";
+      booted = safeSessionStorage.getItem(SITE_BOOT_STORAGE_KEY) === "1";
       // Fresh document navigations can also inherit a stale defer lock.
       if (
         clearStaleDeferChromeRevealOnReload({
@@ -85,22 +86,22 @@ export function GlobalSiteHeader() {
 
     if (booted) {
       const pending =
-        window.sessionStorage.getItem(PENDING_NAV_REVEAL_KEY) === "1";
+        safeSessionStorage.getItem(PENDING_NAV_REVEAL_KEY) === "1";
       if (pending) {
-        window.sessionStorage.removeItem(PENDING_NAV_REVEAL_KEY);
+        safeSessionStorage.removeItem(PENDING_NAV_REVEAL_KEY);
         setPlayLandingReveal(true);
       }
     }
 
     const syncBootState = () => {
       const nextBooted =
-        window.sessionStorage.getItem(SITE_BOOT_STORAGE_KEY) === "1";
+        safeSessionStorage.getItem(SITE_BOOT_STORAGE_KEY) === "1";
       setIsBooted(nextBooted);
       if (
         nextBooted &&
-        window.sessionStorage.getItem(PENDING_NAV_REVEAL_KEY) === "1"
+        safeSessionStorage.getItem(PENDING_NAV_REVEAL_KEY) === "1"
       ) {
-        window.sessionStorage.removeItem(PENDING_NAV_REVEAL_KEY);
+        safeSessionStorage.removeItem(PENDING_NAV_REVEAL_KEY);
         setPlayLandingReveal(true);
       }
     };

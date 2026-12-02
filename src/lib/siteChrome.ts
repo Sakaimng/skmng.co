@@ -1,4 +1,5 @@
 import { gsap } from "gsap";
+import { safeSessionStorage } from "@/lib/safeStorage";
 
 export const DEFER_CHROME_REVEAL_KEY = "skmng-defer-chrome-reveal";
 
@@ -24,18 +25,18 @@ function shouldShowScrollHint(): boolean {
 
 export function markDeferChromeReveal() {
   if (typeof window === "undefined") return;
-  window.sessionStorage.setItem(DEFER_CHROME_REVEAL_KEY, "1");
+  safeSessionStorage.setItem(DEFER_CHROME_REVEAL_KEY, "1");
   document.body.dataset.deferChromeReveal = "1";
 }
 
 export function shouldDeferChromeReveal(): boolean {
   if (typeof window === "undefined") return false;
-  return window.sessionStorage.getItem(DEFER_CHROME_REVEAL_KEY) === "1";
+  return safeSessionStorage.getItem(DEFER_CHROME_REVEAL_KEY) === "1";
 }
 
 export function clearDeferChromeReveal() {
   if (typeof window === "undefined") return;
-  window.sessionStorage.removeItem(DEFER_CHROME_REVEAL_KEY);
+  safeSessionStorage.removeItem(DEFER_CHROME_REVEAL_KEY);
   delete document.body.dataset.deferChromeReveal;
 }
 
@@ -66,7 +67,7 @@ export function clearStaleDeferChromeRevealOnReload(options?: {
 /** Force site chrome hidden without clearing prior tweens' end state. */
 export function hideSiteChrome() {
   if (typeof window !== "undefined") {
-    window.sessionStorage.setItem(DEFER_CHROME_REVEAL_KEY, "1");
+    safeSessionStorage.setItem(DEFER_CHROME_REVEAL_KEY, "1");
     document.body.dataset.deferChromeReveal = "1";
   }
   const chrome = getSiteChromeTargets();

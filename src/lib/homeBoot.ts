@@ -1,3 +1,5 @@
+import { safeSessionStorage } from "@/lib/safeStorage";
+
 export const HOME_PRELOADER_START_EVENT = "skmng:preloader-start";
 
 /**
@@ -27,7 +29,7 @@ declare global {
 export function markHomeIntroSeen() {
   if (typeof window === "undefined") return;
   try {
-    window.sessionStorage.setItem(HOME_INTRO_SEEN_KEY, "1");
+    safeSessionStorage.setItem(HOME_INTRO_SEEN_KEY, "1");
   } catch {
     /* private mode */
   }
@@ -36,7 +38,7 @@ export function markHomeIntroSeen() {
 export function hasSeenHomeIntro(): boolean {
   if (typeof window === "undefined") return false;
   try {
-    return window.sessionStorage.getItem(HOME_INTRO_SEEN_KEY) === "1";
+    return safeSessionStorage.getItem(HOME_INTRO_SEEN_KEY) === "1";
   } catch {
     return false;
   }
