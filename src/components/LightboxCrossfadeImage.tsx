@@ -10,13 +10,18 @@ const CROSSFADE_S = 0.42;
 const SLIDE_IN_VW = 10;
 const SLIDE_OUT_VW = 6;
 
+/** Full-viewport fallback when the caller cannot say how large the frame renders. */
+const DEFAULT_SIZES = "(max-width: 767px) 100vw, min(1100px, 100vw)";
+
 function LightboxImage({
   image,
   quality,
+  sizes,
   objectFitClassName,
 }: {
   image: AssetImage;
   quality: number;
+  sizes: string;
   objectFitClassName: string;
 }) {
   return (
@@ -28,7 +33,7 @@ function LightboxImage({
       loading="eager"
       fetchPriority="high"
       quality={quality}
-      sizes="(max-width: 767px) 100vw, min(1100px, 100vw)"
+      sizes={sizes}
       className={objectFitClassName}
       draggable={false}
       style={{ transform: "translateZ(0)", backfaceVisibility: "hidden" }}
@@ -65,6 +70,12 @@ export function LightboxCrossfadeImage({
   objectFitClassName = "object-contain max-md:object-cover",
   /** `fade` avoids slide gaps that read as blinks in the archive viewer. */
   transitionStyle = "slide",
+  /**
+   * `sizes` for an image, from the width the frame actually renders it at.
+   * Keeps the chosen `srcset` candidate (and so the number of cached
+   * transformations) tied to the real layout instead of the whole viewport.
+   */
+  sizesFor,
 }: {
   images: AssetImage[];
   index: number;
@@ -72,7 +83,14 @@ export function LightboxCrossfadeImage({
   quality: number;
   objectFitClassName?: string;
   transitionStyle?: "slide" | "fade";
+  sizesFor?: (image: AssetImage) => string;
 }) {
+  const sizesForRef = useRef(sizesFor);
+  useEffect(() => {
+    sizesForRef.current = sizesFor;
+  }, [sizesFor]);
+  const resolveSizes = (image: AssetImage) =>
+    sizesFor?.(image) ?? DEFAULT_SIZES;
   const frontLayerRef = useRef<"a" | "b">("a");
   const [indexA, setIndexA] = useState(index);
   const [indexB, setIndexB] = useState(index);
@@ -103,25 +121,25 @@ export function LightboxCrossfadeImage({
     const len = images.length;
     if (!len) return;
 
-    const next = (index + 1) % len;
-    const prev = (index - 1 + len) % len;
-    for (const i of [next, prev]) {
-      const image = images[i];
-      if (!image) continue;
-      const { props } = getImageProps({
-        src: image.url,
-        alt: "",
-        fill: true,
-        quality,
-        sizes: "(max-width: 767px) 100vw, min(1100px, 100vw)",
-      });
-      const img = new window.Image();
-      img.fetchPriority = "low";
-      if (props.srcSet) img.srcset = props.srcSet;
-      if (props.sizes) img.sizes = props.sizes;
-      img.src = props.src;
-    }
-  }, [index, images, quality]);
+    // Warm only the slide in the direction of travel. Warming both neighbours
+    // doubled the speculative transformations for every step, and the one
+    // behind the viewer is rarely the next one wanted.
+    const ahead = (index + direction + len) % len;
+    const image = images[ahead];
+    if (!image || ahead === index) return;
+    const { props } = getImageProps({
+      src: image.url,
+      alt: "",
+      fill: true,
+      quality,
+      sizes: sizesForRef.current?.(image) ?? DEFAULT_SIZES,
+    });
+    const img = new window.Image();
+    img.fetchPriority = "low";
+    if (props.srcSet) img.srcset = props.srcSet;
+    if (props.sizes) img.sizes = props.sizes;
+    img.src = props.src;
+  }, [index, direction, images, quality]);
 
   // Stage the incoming image on the back layer (async commit — no flushSync).
   useLayoutEffect(() => {
@@ -278,6 +296,7 @@ export function LightboxCrossfadeImage({
           <LightboxImage
             image={imageA}
             quality={quality}
+            sizes={resolveSizes(imageA)}
             objectFitClassName={objectFitClassName}
           />
         ) : null}
@@ -291,6 +310,7 @@ export function LightboxCrossfadeImage({
           <LightboxImage
             image={imageB}
             quality={quality}
+            sizes={resolveSizes(imageB)}
             objectFitClassName={objectFitClassName}
           />
         ) : null}

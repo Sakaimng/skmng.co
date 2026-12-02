@@ -2,8 +2,15 @@ import type { Locale } from "@/lib/locale";
 
 export const messages = {
   en: {
+    nav: {
+      project: "Project",
+      journal: "Journal",
+      info: "Info",
+    },
     chrome: {
       online: "ONLINE",
+      lightMode: "LIGHT",
+      darkMode: "DARK",
     },
     work: {
       categories: {
@@ -52,6 +59,8 @@ export const messages = {
     a11y: {
       switchToJapanese: "Switch to Japanese",
       switchToEnglish: "Switch to English",
+      switchToLightMode: "Switch to light mode",
+      switchToDarkMode: "Switch to dark mode",
       copyEmail: "Copy email address",
       openBook: "Open A Journey of Solitude",
       openThreads: "Open Threads @skmng.co",
@@ -75,8 +84,15 @@ export const messages = {
     },
   },
   ja: {
+    nav: {
+      project: "プロジェクト",
+      journal: "ジャーナル",
+      info: "インフォ",
+    },
     chrome: {
       online: "オンライン",
+      lightMode: "ライト",
+      darkMode: "ダーク",
     },
     work: {
       categories: {
@@ -125,6 +141,8 @@ export const messages = {
     a11y: {
       switchToJapanese: "日本語に切り替え",
       switchToEnglish: "英語に切り替え",
+      switchToLightMode: "ライトモードに切り替え",
+      switchToDarkMode: "ダークモードに切り替え",
       copyEmail: "メールアドレスをコピー",
       openBook: "写真集『A Journey of Solitude』を開く",
       openThreads: "Threads @skmng.co を開く",

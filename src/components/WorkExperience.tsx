@@ -24,7 +24,6 @@ import {
   saveWorkTitlePins,
   type WorkTitlePins,
 } from "@/lib/workTitlePin";
-import { preloadWorkCover } from "@/lib/workCoverImage";
 import {
   clearWorkActiveSlug,
   clearWorkEntryCover,
@@ -543,24 +542,12 @@ export function WorkExperience({ projects, selectedSlug }: WorkExperienceProps) 
     [entryBridgeSlug, selectedSlug],
   );
 
-  useEffect(() => {
-    if (selectedSlug) return;
-
-    projects.forEach((project) => {
-      void preloadWorkCover(project.thumbnailUrl, "low");
-    });
-  }, [projects, selectedSlug]);
-
   const enterProject = useCallback(
     (slug: string) => {
       if (selectingRef.current || selectedSlug) return;
 
       const nextPath = workProjectPath(slug);
       router.prefetch(nextPath);
-      const thumbUrl =
-        projects.find((project) => project.slug === slug)?.thumbnailUrl ?? null;
-      if (thumbUrl) void preloadWorkCover(thumbUrl);
-
       selectingRef.current = true;
       setEntryBridgeSlug(null);
       // Solid overlay only — a full-screen thumbnail bridge flashes on open.
@@ -620,7 +607,7 @@ export function WorkExperience({ projects, selectedSlug }: WorkExperienceProps) 
         0,
       );
     },
-    [projects, router, selectedSlug],
+    [router, selectedSlug],
   );
 
   useEffect(() => {

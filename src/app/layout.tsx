@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Analytics } from "@vercel/analytics/next";
 import Script from "next/script";
 import { DeferredGlobalSiteHeader } from "@/components/DeferredGlobalSiteHeader";
 import { LocaleProvider } from "@/components/LocaleProvider";
@@ -118,6 +119,7 @@ export default function RootLayout({
             <div id="page-content">{children}</div>
           </LocaleProvider>
         </PageTransitionProvider>
+        <Analytics />
       </body>
     </html>
   );

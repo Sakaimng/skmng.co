@@ -88,7 +88,7 @@ export function MobileNavDock({
   const isExpanded = phase === "opening" || phase === "open";
   const isVisible = phase !== "closed";
   const activeItem = getActiveNavItem(currentPath);
-  const pageLabel = activeItem?.label ?? messages.mobileNav.home;
+  const pageLabel = activeItem ? messages.nav[activeItem.key] : messages.mobileNav.home;
   const reduceMotion =
     typeof window !== "undefined" &&
     window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -239,7 +239,11 @@ export function MobileNavDock({
 
   const menuLinks = [
     { href: "/", label: messages.mobileNav.home, index: "00" },
-    ...NAV_ITEMS,
+    ...NAV_ITEMS.map((item) => ({
+      href: item.href,
+      label: messages.nav[item.key],
+      index: item.index,
+    })),
   ] as const;
 
   return (
@@ -432,17 +436,17 @@ export function MobileNavDock({
           <span
             className="mobile-nav-dock__bar-pill"
             aria-hidden
-            style={{ color: "#121212" }}
+            style={{ color: "var(--background)" }}
           >
             <span
               className="mobile-nav-dock__bar-word mobile-nav-dock__bar-word--rest"
-              style={{ color: "#121212", WebkitTextFillColor: "#121212" }}
+              style={{ color: "var(--background)", WebkitTextFillColor: "var(--background)" }}
             >
               {pageLabel}
             </span>
             <span
               className="mobile-nav-dock__bar-word mobile-nav-dock__bar-word--active"
-              style={{ color: "#121212", WebkitTextFillColor: "#121212" }}
+              style={{ color: "var(--background)", WebkitTextFillColor: "var(--background)" }}
             >
               {messages.mobileNav.close}
             </span>

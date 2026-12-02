@@ -1,15 +1,16 @@
 @import "tailwindcss";
 
 :root {
-  --color-white: #f6f6f6;
-  --color-black: #060606;
+  --color-white: #ffffff;
+  --color-black: #000000;
   --background: var(--color-white);
   --foreground: var(--color-black);
   --chrome-overlay: var(--color-black);
   --scroll-track: rgba(6, 6, 6, 0.18);
   --scroll-beam: var(--color-black);
   --home-gallery-chrome: var(--color-white);
-  --site-indicator-red: #e02020;
+  /* ONLINE label — follows the active type colour. */
+  --site-indicator-red: var(--foreground);
   --selection-bg: rgba(6, 6, 6, 0.14);
   --site-font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
   --site-font-size: 0.81em;
@@ -58,14 +59,19 @@
 }
 
 html.dark {
-  --background: #121212;
-  --foreground: #991121;
-  --chrome-overlay: #121212;
-  --scroll-track: color-mix(in srgb, #991121 28%, transparent);
-  --scroll-beam: #991121;
-  --selection-bg: color-mix(in srgb, #991121 22%, transparent);
-  /* Home/archive chrome stays brand red over imagery (no white swap). */
-  --home-gallery-chrome: #991121;
+  --background: #000000;
+  --foreground: #ffffff;
+  --chrome-overlay: #000000;
+  --scroll-track: color-mix(in srgb, #ffffff 28%, transparent);
+  --scroll-beam: #ffffff;
+  --selection-bg: color-mix(in srgb, #ffffff 22%, transparent);
+  /* Home/archive chrome stays white over imagery. */
+  --home-gallery-chrome: #ffffff;
+  color-scheme: dark;
+}
+
+html:not(.dark) {
+  color-scheme: light;
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -112,6 +118,13 @@ html:not(.dark) body[data-home-gallery-over-imagery="1"] {
   --site-chrome-text: var(--home-gallery-chrome);
   --site-chrome-scroll-beam: var(--home-gallery-chrome);
   --site-chrome-scroll-track: rgba(246, 246, 246, 0.3);
+}
+
+/* Light mode over the gallery: white chrome inverts against the white page, so
+   it reads black on blank areas and stays white over photographs. */
+html:not(.dark) body[data-home-gallery-over-imagery="1"] :is(header.fixed, .chrome-toggles-wrap, .live-indicator-wrap, .theme-toggle-wrap, .scroll-hint-wrap),
+html:not(.dark) body[data-archive-chrome-bright="1"] :is(header.fixed, .chrome-toggles-wrap, .live-indicator-wrap, .theme-toggle-wrap, .scroll-hint-wrap) {
+  mix-blend-mode: difference;
 }
 
 /* Light mode: keep nav foreground until gallery track landing finishes */
@@ -980,7 +993,7 @@ header .nav-link .nav-split-target::after,
   position: absolute;
   inset: 0;
   z-index: 1;
-  background: #000;
+  background: var(--background);
   opacity: 0;
   pointer-events: none;
 }
@@ -1263,8 +1276,8 @@ body[data-archive-lightbox-open="1"] .sb-archive {
   height: 100%;
   overflow: hidden;
   border-radius: var(--sb-radius);
-  background: #111;
-  border: 1px solid color-mix(in srgb, #fff 12%, transparent);
+  background: color-mix(in srgb, var(--foreground) 7%, var(--background));
+  border: 1px solid color-mix(in srgb, var(--foreground) 12%, transparent);
   /* Isolate paint for image decode without flattening sibling 3D. */
   contain: paint;
 }
@@ -1317,7 +1330,7 @@ body[data-archive-lightbox-open="1"] .sb-archive {
 
 .sb-world-plus {
   position: absolute;
-  color: color-mix(in srgb, #fff 32%, transparent);
+  color: color-mix(in srgb, var(--foreground) 32%, transparent);
   font-size: 0.62rem;
   line-height: 1;
   transform: translate(-50%, -50%);
@@ -1371,7 +1384,7 @@ body[data-archive-lightbox-open="1"] .sb-archive {
 
   .sb-grid__plus {
     position: absolute;
-    color: color-mix(in srgb, #e7e5e1 35%, transparent);
+    color: color-mix(in srgb, var(--foreground) 35%, transparent);
     font-size: 0.62rem;
     line-height: 1;
     transform: translate(-50%, -50%);
@@ -1424,14 +1437,14 @@ body[data-archive-lightbox-open="1"] .sb-archive {
   min-height: 12rem;
   overflow: hidden;
   border-radius: var(--sb-radius);
-  background: #111318;
-  border: 1px dotted color-mix(in srgb, #e7e5e1 18%, transparent);
+  background: color-mix(in srgb, var(--foreground) 8%, var(--background));
+  border: 1px dotted color-mix(in srgb, var(--foreground) 18%, transparent);
   isolation: isolate;
 }
 
 .sb-tile__frame.is-loaded {
   border-style: solid;
-  border-color: color-mix(in srgb, #e7e5e1 10%, transparent);
+  border-color: color-mix(in srgb, var(--foreground) 10%, transparent);
 }
 
 .sb-tile__frame > span,
@@ -1457,7 +1470,7 @@ body[data-archive-lightbox-open="1"] .sb-archive {
   transform: translate(-50%, -50%);
   padding: 0.45rem 0.7rem;
   border-radius: 999px;
-  background: color-mix(in srgb, #181a1e 72%, transparent);
+  background: color-mix(in srgb, color-mix(in srgb, var(--foreground) 10%, var(--background)) 72%, transparent);
   color: var(--sb-fg);
   font-size: 0.68rem;
   letter-spacing: 0.08em;
@@ -1637,7 +1650,7 @@ body[data-archive-lightbox-open="1"] .sb-archive {
   inset: 0;
   /* Opacity must stay 1 — any opacity < 1 disables backdrop-filter. */
   opacity: 1;
-  background: rgba(5, 5, 5, 0.58);
+  background: color-mix(in srgb, var(--background) 58%, transparent);
   backdrop-filter: blur(22px) saturate(0.9);
   -webkit-backdrop-filter: blur(22px) saturate(0.9);
   cursor: default;
@@ -1685,21 +1698,47 @@ body[data-archive-lightbox-open="1"] .sb-archive {
   box-shadow: none;
 }
 
-.sb-viewer__progress {
+/* Ruler-style progress (lightbox + next-project cue): fine ticks, one tall playhead. */
+.tick-progress {
+  --tp: 0;
+  --tick-h: 14px;
+  --head-h: 26px;
+  position: relative;
+  display: block;
   flex: 1 1 auto;
-  height: 2px;
-  overflow: hidden;
-  border-radius: 0;
-  background: color-mix(in srgb, var(--foreground) 22%, transparent);
+  min-width: 4rem;
+  height: var(--head-h);
+  pointer-events: none;
 }
 
-.sb-viewer__progress-bar {
+.tick-progress__ticks {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.tick-progress__ticks i {
   display: block;
-  width: 100%;
-  height: 100%;
-  transform-origin: left center;
+  flex: none;
+  width: 1px;
+  height: var(--tick-h);
+  background: color-mix(in srgb, var(--foreground) 45%, transparent);
+}
+
+.tick-progress__head {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc((100% - 2px) * var(--tp));
+  width: 2px;
   background: var(--foreground);
-  transition: transform 0.3s var(--site-ease);
+  transition: left 0.3s var(--site-ease);
+}
+
+.sb-viewer__progress {
+  flex: 1 1 auto;
 }
 
 .sb-viewer__close {
@@ -1736,8 +1775,8 @@ body[data-archive-lightbox-open="1"] .sb-archive {
   width: 42px;
   height: 42px;
   border-radius: 999px;
-  border: 1px solid color-mix(in srgb, #fff 35%, transparent);
-  color: #fff;
+  border: 1px solid color-mix(in srgb, var(--foreground) 35%, transparent);
+  color: var(--foreground);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1763,8 +1802,8 @@ body[data-archive-lightbox-open="1"] .sb-archive {
   z-index: 5;
   padding: 0.85rem 0.9rem;
   border-radius: 10px;
-  background: color-mix(in srgb, #000 78%, transparent);
-  color: #fff;
+  background: color-mix(in srgb, var(--background) 78%, transparent);
+  color: var(--foreground);
 }
 
 .sb-viewer__info-title,
@@ -1832,7 +1871,7 @@ body[data-archive-lightbox-open="1"] .sb-archive {
 
   .sb-tile__img,
   .sb-tile__open,
-  .sb-viewer__progress-bar,
+  .tick-progress__head,
   .sb-list__action {
     transition: none !important;
   }
@@ -2154,8 +2193,8 @@ html:not(.dark)
   height: 8px;
   flex-shrink: 0;
   border-radius: 50%;
-  background: var(--color-white);
-  box-shadow: 0 0 10px rgba(246, 246, 246, 0.7);
+  background: var(--site-chrome-text, var(--foreground));
+  box-shadow: 0 0 10px color-mix(in srgb, var(--site-chrome-text, var(--foreground)) 70%, transparent);
   animation: live-dot-beep 1.15s ease-in-out infinite;
 }
 
@@ -2164,18 +2203,18 @@ html:not(.dark)
   65% {
     opacity: 1;
     transform: scale(1);
-    box-shadow: 0 0 10px rgba(246, 246, 246, 0.7);
+    box-shadow: 0 0 10px color-mix(in srgb, var(--site-chrome-text, var(--foreground)) 70%, transparent);
   }
   72% {
     opacity: 0.28;
     transform: scale(0.88);
-    box-shadow: 0 0 4px rgba(246, 246, 246, 0.35);
+    box-shadow: 0 0 4px color-mix(in srgb, var(--site-chrome-text, var(--foreground)) 35%, transparent);
   }
   80%,
   100% {
     opacity: 1;
     transform: scale(1);
-    box-shadow: 0 0 10px rgba(246, 246, 246, 0.7);
+    box-shadow: 0 0 10px color-mix(in srgb, var(--site-chrome-text, var(--foreground)) 70%, transparent);
   }
 }
 
@@ -2184,6 +2223,30 @@ html:not(.dark)
     animation: none;
     opacity: 1;
   }
+}
+
+/* Light / dark toggle — bottom right, sits on the scroll-hint label row. */
+.theme-toggle-wrap {
+  right: var(--site-gutter-right);
+  bottom: calc(var(--scroll-hint-bottom) + 0.55rem);
+  font-size: 1rem;
+}
+
+@media (max-width: 767px) {
+  .theme-toggle-wrap {
+    /* Float above the mobile dock rather than behind it. */
+    bottom: calc(var(--mobile-dock-clearance) + 0.9rem);
+  }
+
+  html[data-mobile-nav-open="1"] .theme-toggle-wrap {
+    opacity: 0;
+    pointer-events: none;
+  }
+}
+
+.theme-toggle:focus-visible {
+  outline: 1px solid currentColor;
+  outline-offset: 3px;
 }
 
 /* Mode toggle — dot slides in from left on hover (clipped slot) */
@@ -2223,10 +2286,10 @@ html:not(.dark)
 
 /* ─── Mobile navigation dock (Unanim.studio pattern) ─────────────────────── */
 .mobile-nav-dock {
-  --mobile-dock-bar-bg: #1a1a1a;
-  --mobile-dock-glass: rgba(18, 18, 18, 0.72);
-  --mobile-dock-pill: #991121;
-  --mobile-dock-pill-fg: #121212;
+  --mobile-dock-bar-bg: color-mix(in srgb, var(--foreground) 10%, var(--background));
+  --mobile-dock-glass: color-mix(in srgb, var(--background) 72%, transparent);
+  --mobile-dock-pill: var(--foreground);
+  --mobile-dock-pill-fg: var(--background);
   --mobile-dock-radius-bar: 26px;
   --mobile-dock-radius-panel: 22px 22px 29px 29px;
   --mobile-dock-pill-width: 6.75rem;
@@ -3088,7 +3151,7 @@ html:not(.dark)
 .project-case__wide,
 .project-case__portrait {
   position: relative;
-  background: rgb(6 6 6 / 4%);
+  background: color-mix(in srgb, var(--foreground) 4%, transparent);
 }
 
 .project-case__photo,
@@ -3213,13 +3276,14 @@ html:not(.dark)
   right: 0;
   bottom: 0;
   left: 0;
-  width: min(98.89vw, 100%);
+  width: 100%;
   max-width: 100%;
   height: 18vh;
-  margin-inline: auto;
+  margin-inline: 0;
   box-sizing: border-box;
-  padding-left: var(--pc-ml-2);
-  padding-right: var(--pc-pad);
+  padding-left: calc(var(--pc-ml-2) + (100% - min(98.89vw, 100%)) / 2);
+  /* Track ends flush with the right edge of the ONLINE label. */
+  padding-right: var(--site-gutter-right);
 }
 
 .project-case__cue-label {
@@ -3236,17 +3300,12 @@ html:not(.dark)
 }
 
 .project-case__cue-track {
-  width: auto;
-  min-width: 4rem;
   flex: 1;
-  height: 2px;
-  background: color-mix(in srgb, var(--foreground) 20%, transparent);
 }
 
-.project-case__cue-fill {
-  display: block;
-  height: 100%;
-  background: var(--foreground);
+/* The playhead follows the finger / wheel, so no easing lag behind it. */
+.project-case__cue-track .tick-progress__head {
+  transition-duration: 0.12s;
 }
 
 .project-case__mobile-nav {
@@ -3313,7 +3372,7 @@ html:not(.dark)
   }
 
   .project-case__next-cue {
-    right: var(--pc-pad);
+    right: var(--site-gutter-right);
     bottom: calc(var(--mobile-dock-clearance) + 3.35rem);
     left: var(--pc-pad);
     width: auto;

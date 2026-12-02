@@ -2,26 +2,34 @@ export const THEME_STORAGE_KEY = "skmng-theme";
 
 export const THEME_CHANGED_EVENT = "skmng:theme-changed";
 
-export type ThemeMode = "dark";
+export type ThemeMode = "dark" | "light";
+
+/** Dark is the default; light is opt-in via the bottom-right toggle. */
+export const DEFAULT_THEME: ThemeMode = "dark";
 
 export function getStoredTheme(): ThemeMode | null {
-  return "dark";
+  try {
+    const v = window.localStorage.getItem(THEME_STORAGE_KEY);
+    return v === "light" || v === "dark" ? v : null;
+  } catch {
+    return null;
+  }
 }
 
-export function applyTheme() {
-  document.documentElement.classList.add("dark");
+export function applyTheme(mode: ThemeMode) {
+  document.documentElement.classList.toggle("dark", mode === "dark");
 }
 
 export function readThemeMode(): ThemeMode {
-  return "dark";
+  if (typeof document === "undefined") return DEFAULT_THEME;
+  return document.documentElement.classList.contains("dark") ? "dark" : "light";
 }
 
-export function setTheme(_mode?: ThemeMode, options?: { transition?: boolean }) {
+export function setTheme(mode: ThemeMode, options?: { transition?: boolean }) {
   const root = document.documentElement;
 
   if (
     options?.transition &&
-    typeof window !== "undefined" &&
     !window.matchMedia("(prefers-reduced-motion: reduce)").matches
   ) {
     root.classList.add("theme-transition");
@@ -30,16 +38,15 @@ export function setTheme(_mode?: ThemeMode, options?: { transition?: boolean }) 
     }, 450);
   }
 
-  applyTheme();
+  applyTheme(mode);
   try {
-    window.localStorage.setItem(THEME_STORAGE_KEY, "dark");
+    window.localStorage.setItem(THEME_STORAGE_KEY, mode);
   } catch {
     /* ignore quota / private mode */
   }
 
-  if (typeof window !== "undefined") {
-    window.dispatchEvent(new Event(THEME_CHANGED_EVENT));
-  }
+  window.dispatchEvent(new Event(THEME_CHANGED_EVENT));
 }
 
-export const themeInitScript = `(function(){try{document.documentElement.classList.add("dark");localStorage.setItem("${THEME_STORAGE_KEY}","dark");}catch(e){document.documentElement.classList.add("dark");}})();`;
+/** Runs before paint: restores the saved theme (dark when nothing is saved). */
+export const themeInitScript = `(function(){var d=document.documentElement;try{var t=localStorage.getItem("${THEME_STORAGE_KEY}");if(t==="light"){d.classList.remove("dark");}else{d.classList.add("dark");}}catch(e){d.classList.add("dark");}})();`;

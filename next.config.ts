@@ -11,13 +11,23 @@ const nextConfig: NextConfig = {
   images: {
     // Assets are committed with the deployment, so responsive variants can be
     // generated safely instead of sending full-resolution JPEGs to every viewport.
+    // Every distinct (source, width, quality, format) is one Vercel transformation
+    // + cache write, so the allowlists below are kept as small as the layouts allow.
+    //
+    // AVIF stays on: through Next's encoder (sharp quality = q - 20, effort 3) it is
+    // ~30-40% smaller than WebP at matching PSNR on these photographs, and browsers
+    // without AVIF only add a WebP variant for the images they actually view.
     formats: ["image/avif", "image/webp"],
     minimumCacheTTL: 2678400, // 31 days — source photos change infrequently
     localPatterns: [{ pathname: "/assets/**" }],
-    qualities: [40, 60, 70, 80],
-    // Match sizes props: 100vw lightbox/cover, ~238px archive grid tiles
-    deviceSizes: [640, 750, 828, 1080, 1200, 1920],
-    imageSizes: [64, 96, 128, 256, 384, 512],
+    // Exactly the tiers in `src/lib/imageQuality.ts` (grid/thumbs 60, lightbox/covers 70).
+    qualities: [60, 70],
+    // Full-bleed / column images (`sizes` with vw): ~1.4x apart so the browser's
+    // pick overshoots by <= ~40% while a source only has a handful of variants.
+    deviceSizes: [750, 1080, 1440, 1920],
+    // Cards (~238px, 1x/2x) and the 96px thumbnail rail. Larger cards at 3x
+    // resolve to 750 from the list above.
+    imageSizes: [256, 512],
   },
   async redirects() {
     return [

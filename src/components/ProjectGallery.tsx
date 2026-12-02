@@ -11,8 +11,13 @@ import {
 } from "@/lib/projectGalleryEngine";
 import type { WorkProject } from "@/lib/works";
 
-/** Slider planes span roughly half the viewport and the image is zoomed past it. */
-const PLANE_IMAGE_SIZES = "(max-width: 768px) 100vw, 62vw";
+/**
+ * List-mode planes are ~24vw wide (landscape) and ~16vw (portrait); slider mode
+ * doubles them to ~49vw / ~32vw, and the image is shown 1.25x zoomed inside.
+ * 50vw covers the slider's largest plane at 1x and is within ~10% at 2x, without
+ * requesting the full-viewport candidate for every plane in the default list view.
+ */
+const PLANE_IMAGE_SIZES = "(max-width: 768px) 100vw, 50vw";
 const PLANE_IMAGE_WIDTH = 1920;
 
 type ProjectGalleryProps = {

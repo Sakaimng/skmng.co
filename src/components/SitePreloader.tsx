@@ -29,8 +29,8 @@ const PRELOADER_DURATION_MS = 3600;
 const PRELOADER_FAST_MS = 1600;
 const PRELOADER_COUNTER_DURATION_S =
   PRELOADER_DURATION_MS / 1000 - PRELOADER_COUNTER_DELAY_S;
-/** Same red as `.live-indicator-dot` (globals.css) */
-const PRELOADER_COMPLETE_RED = "#e02020";
+/** Preloader 100% takes the active type colour. */
+const PRELOADER_COMPLETE_RED = "var(--foreground)";
 const SCRAMBLE_POOL = SCRAMBLE_CHARS;
 const SCRAMBLE_FRAMES = 28;
 

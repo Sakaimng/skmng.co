@@ -12,7 +12,14 @@ import {
 } from "react";
 import { gsap } from "gsap";
 
-import { COVER_IMAGE_QUALITY } from "@/lib/imageQuality";
+import { useLocale } from "@/components/LocaleProvider";
+import { TickProgress } from "@/components/TickProgress";
+
+import {
+  COVER_IMAGE_QUALITY,
+  GRID_IMAGE_QUALITY,
+  PROJECT_THUMB_SIZES,
+} from "@/lib/imageQuality";
 import type { AssetImage } from "@/lib/assets";
 import { clearWorkEntryCover } from "@/lib/workNavEvents";
 import type { WorkProject } from "@/lib/works";
@@ -101,6 +108,7 @@ function ProjectPhoto({
   className,
   alt,
   sizes,
+  quality = COVER_IMAGE_QUALITY,
 }: {
   image: AssetImage;
   /** Above-the-fold frame. Eager + preload so it is decoded before the cover lifts. */
@@ -108,6 +116,7 @@ function ProjectPhoto({
   className: string;
   alt: string;
   sizes: string;
+  quality?: number;
 }) {
   return (
     <Image
@@ -115,7 +124,7 @@ function ProjectPhoto({
       alt={alt}
       width={image.width ?? 1920}
       height={image.height ?? 1080}
-      quality={COVER_IMAGE_QUALITY}
+      quality={quality}
       sizes={sizes}
       preload={eager}
       loading={eager ? "eager" : "lazy"}
@@ -133,6 +142,7 @@ export const WorkProjectScroll = memo(function WorkProjectScroll({
   onInitialHeroReady,
   deferHeroReady = false,
 }: WorkProjectScrollProps) {
+  const { messages } = useLocale();
   const caseRootRef = useRef<HTMLDivElement>(null);
   const columnRef = useRef<HTMLElement>(null);
   const railRef = useRef<HTMLDivElement>(null);
@@ -456,7 +466,7 @@ export const WorkProjectScroll = memo(function WorkProjectScroll({
               <h1 className="project-case__title">{project.title}</h1>
             </div>
             <div data-case-copy>
-              <p className="project-case__about">{project.category}</p>
+              <p className="project-case__about">{messages.work.categories[project.category]}</p>
             </div>
           </div>
         </header>
@@ -474,7 +484,7 @@ export const WorkProjectScroll = memo(function WorkProjectScroll({
                       image={block.left}
                       alt={`${project.title} photograph`}
                       eager={block.mediaIndex === 0}
-                      sizes="(max-width: 767px) 100vw, 25vw"
+                      sizes="(max-width: 767px) 96vw, 25vw"
                       className="project-case__photo"
                     />
                   </div>
@@ -485,8 +495,8 @@ export const WorkProjectScroll = memo(function WorkProjectScroll({
                     <ProjectPhoto
                       image={block.right}
                       alt={`${project.title} photograph`}
-                      eager={block.mediaIndex === 0}
-                      sizes="(max-width: 767px) 100vw, 25vw"
+                      eager={false}
+                      sizes="(max-width: 767px) 96vw, 25vw"
                       className="project-case__photo"
                     />
                   </div>
@@ -510,8 +520,8 @@ export const WorkProjectScroll = memo(function WorkProjectScroll({
                   eager={block.mediaIndex === 0}
                   sizes={
                     block.type === "portrait"
-                      ? "(max-width: 767px) 100vw, 25vw"
-                      : "(max-width: 767px) 100vw, 58vw"
+                      ? "(max-width: 767px) 96vw, 25vw"
+                      : "(max-width: 767px) 96vw, 58vw"
                   }
                   className="project-case__photo"
                 />
@@ -535,7 +545,8 @@ export const WorkProjectScroll = memo(function WorkProjectScroll({
               <ProjectPhoto
                 image={image}
                 alt=""
-                sizes="96px"
+                sizes={PROJECT_THUMB_SIZES}
+                quality={GRID_IMAGE_QUALITY}
                 className="project-case__thumb-photo"
               />
             </button>
@@ -562,12 +573,10 @@ export const WorkProjectScroll = memo(function WorkProjectScroll({
         <p ref={nextLabelRef} className="project-case__cue-label">
           Scroll down to next project
         </p>
-        <span className="project-case__cue-track" aria-hidden>
-          <span
-            className="project-case__cue-fill"
-            style={{ width: `${nextProgress}%` }}
-          />
-        </span>
+        <TickProgress
+          className="project-case__cue-track"
+          value={nextProgress / 100}
+        />
       </div>
       {mobile ? (
         <div className="project-case__mobile-nav">

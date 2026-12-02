@@ -7,6 +7,7 @@ import { usePageTransition } from "@/components/PageTransitionProvider";
 import { LanguageToggle } from "@/components/LanguageToggle";
 import { useLocale } from "@/components/LocaleProvider";
 import { MobileNavDock } from "@/components/MobileNavDock";
+import { ThemeToggle } from "@/components/ThemeToggle";
 import { NAV_ITEMS } from "@/lib/nav";
 import { SCRAMBLE_CHARS } from "@/lib/scrambleChars";
 import {
@@ -26,40 +27,44 @@ import { WORK_PROJECT_LOADING_EVENT, WORK_NAV_LOADING_FADE_OUT_S } from "@/lib/w
 
 const navItems = NAV_ITEMS;
 
-const NAV_TARGET_LABELS = ["SKMNG", ...navItems.map((item) => item.label)];
-const NAV_ITEM_LABELS = navItems.map((item) => item.label);
 const WORK_NAV_LOADING_FADE_IN_S = 0.22;
 const WORK_NAV_LOADING_OPACITY = 0.88;
 const MOBILE_MQ = "(max-width: 767px)";
+
+/** The desktop (grid) or mobile (centred) loading label — whichever is on screen. */
+function pickWorkLoadingEl(
+  desktop: React.RefObject<HTMLSpanElement | null>,
+  mobile: React.RefObject<HTMLSpanElement | null>,
+) {
+  return isMobileViewport() ? mobile.current : desktop.current;
+}
 
 function isMobileViewport() {
   return typeof window !== "undefined" && window.matchMedia(MOBILE_MQ).matches;
 }
 
-function resetNavTargetText(targets: HTMLElement[]) {
+function resetNavTargetText(targets: HTMLElement[], itemLabels: string[]) {
+  const labels = ["SKMNG", ...itemLabels];
   targets.forEach((el, i) => {
-    const text = NAV_TARGET_LABELS[i];
+    const text = labels[i];
     if (text === undefined) return;
     el.replaceChildren(document.createTextNode(text));
   });
 }
 
-function resetNavItemText(els: HTMLElement[]) {
+function resetNavItemText(els: HTMLElement[], itemLabels: string[]) {
   els.forEach((el, i) => {
-    const text = NAV_ITEM_LABELS[i];
+    const text = itemLabels[i];
     if (text !== undefined) el.replaceChildren(document.createTextNode(text));
   });
 }
 
 // ─── Scramble ────────────────────────────────────────────────────────────────
 
-/** Same red as LIVE dot + preloader 100% (`globals.css` / `PRELOADER_COMPLETE_RED`) */
-const NAV_SCRAMBLE_RED = "#e02020";
-
 function getForegroundColor(): string {
-  if (typeof document === "undefined") return "#991121";
+  if (typeof document === "undefined") return "#ffffff";
   const v = getComputedStyle(document.documentElement).getPropertyValue("--foreground").trim();
-  return v || "#991121";
+  return v || "#ffffff";
 }
 
 /** Fade inline nav red back to theme foreground, then drop inline color for `text-foreground`. */
@@ -86,7 +91,7 @@ function runTypewriterScrambleReveal(
   el: HTMLElement,
   text: string,
   options?: {
-    /** When false, keeps `NAV_SCRAMBLE_RED` after typing so the label can fade to foreground later (e.g. after the hero logo is gone). Default true. */
+    /** When false, keeps the foreground colour after typing so the label can fade to foreground later (e.g. after the hero logo is gone). Default true. */
     fadeToForegroundWhenDone?: boolean;
     onDone?: () => void;
   },
@@ -120,12 +125,12 @@ function runTypewriterScrambleReveal(
   const SCRAMBLE_TICKS_PER_CHAR = 5;
 
   el.textContent = "";
-  el.style.color = NAV_SCRAMBLE_RED;
+  el.style.color = getForegroundColor();
 
   const finish = () => {
     if (cancelled) return;
     el.textContent = text;
-    el.style.color = NAV_SCRAMBLE_RED;
+    el.style.color = getForegroundColor();
     if (fadeToForegroundWhenDone) {
       fadeNavLabelColorOut(el);
     }
@@ -196,6 +201,8 @@ export function SiteHeader({
   const chromeTogglesWrapRef = useRef<HTMLDivElement>(null);
   const scrollHintTweenRef = useRef<gsap.core.Tween | null>(null);
   const workLoadingRef = useRef<HTMLSpanElement>(null);
+  /** Mobile has no header grid (the nav lives in the dock) — own centred label. */
+  const workLoadingMobileRef = useRef<HTMLSpanElement>(null);
   const workLoadingTweenRef = useRef<gsap.core.Tween | null>(null);
   const workLoadingFadeOutActiveRef = useRef(false);
   /** True once the label has faded in for the current loading session — prevents
@@ -204,6 +211,9 @@ export function SiteHeader({
   const navRevealActiveRef = useRef(false);
   const { navigate } = usePageTransition();
   const { messages } = useLocale();
+  const navLabels = navItems.map((item) => messages.nav[item.key]);
+  const navLabelsKey = navLabels.join("|");
+  const navLabelsRef = useRef<string[]>(navLabels);
   const [workProjectLoading, setWorkProjectLoading] = useState(false);
   const [showWorkLoadingLabel, setShowWorkLoadingLabel] = useState(false);
 
@@ -274,7 +284,7 @@ export function SiteHeader({
 
   useEffect(() => {
     const fadeOutWorkLoadingLabel = (duration: number) => {
-      const el = workLoadingRef.current;
+      const el = pickWorkLoadingEl(workLoadingRef, workLoadingMobileRef);
       if (!el) return;
 
       workLoadingFadeOutActiveRef.current = true;
@@ -316,9 +326,7 @@ export function SiteHeader({
         // New loading session — fade in fresh (the route-change re-run holds steady).
         workLoadingShownRef.current = false;
         setWorkProjectLoading(true);
-        if (!isMobileViewport()) {
-          setShowWorkLoadingLabel(true);
-        }
+        setShowWorkLoadingLabel(true);
         return;
       }
 
@@ -342,9 +350,7 @@ export function SiteHeader({
 
   useLayoutEffect(() => {
     if (!workProjectLoading || workLoadingFadeOutActiveRef.current) return;
-    if (isMobileViewport()) return;
-
-    const el = workLoadingRef.current;
+    const el = pickWorkLoadingEl(workLoadingRef, workLoadingMobileRef);
     if (!el || !/^\/project\/[^/]+$/.test(currentPath)) return;
 
     // Already faded in this loading session (route changed mid-load on a
@@ -519,6 +525,21 @@ export function SiteHeader({
     hideSiteChrome();
   }, [currentPath]);
 
+  // Language switch: the nav words are rewritten imperatively by the reveal
+  // animation, so push the new labels into the DOM without replaying it.
+  useLayoutEffect(() => {
+    const previous = navLabelsRef.current.join("|");
+    navLabelsRef.current = navLabelsKey.split("|");
+    if (previous === navLabelsKey) return;
+
+    const header = headerRef.current;
+    if (!header || isPreloading || navRevealActiveRef.current) return;
+    const [, ...navTargets] = Array.from(
+      header.querySelectorAll<HTMLElement>(".nav-split-target"),
+    );
+    resetNavItemText(navTargets, navLabelsRef.current);
+  }, [navLabelsKey, isPreloading]);
+
   // ── Nav reveal ────────────────────────────────────────────────────────────
   useLayoutEffect(() => {
     const header = headerRef.current;
@@ -571,7 +592,7 @@ export function SiteHeader({
 
     // ── Case 2: no landing reveal (internal navigation, etc.) ─────────────
     if (!playLandingReveal) {
-      resetNavTargetText(allTargets);
+      resetNavTargetText(allTargets, navLabelsRef.current);
       gsap.set(allTargets, { autoAlpha: 1 });
       if (shouldDeferChromeReveal()) {
         hideSiteChrome();
@@ -584,7 +605,7 @@ export function SiteHeader({
     if (skmngTarget) {
       skmngTarget.replaceChildren(document.createTextNode("SKMNG"));
       gsap.set(skmngTarget, { autoAlpha: 1 });
-      skmngTarget.style.color = NAV_SCRAMBLE_RED;
+      skmngTarget.style.color = getForegroundColor();
       fadeNavLabelColorOut(skmngTarget);
     }
 
@@ -595,12 +616,12 @@ export function SiteHeader({
     // animate them without resetting the parent, the animated words are visible
     // but their invisible parent container swallows them entirely.
     navTargets.forEach((el) => gsap.set(el, { autoAlpha: 1 }));
-    resetNavItemText(navTargets);
+    resetNavItemText(navTargets, navLabelsRef.current);
 
     const allWords = navTargets.map((el, index) => {
       const word = document.createElement("span");
       word.className = "nav-split-word";
-      word.textContent = NAV_ITEM_LABELS[index] ?? "";
+      word.textContent = navLabelsRef.current[index] ?? "";
       el.replaceChildren(word);
       return word;
     });
@@ -616,7 +637,7 @@ export function SiteHeader({
       stagger: 0.1,
       onComplete: () => {
         navRevealActiveRef.current = false;
-        resetNavItemText(navTargets);
+        resetNavItemText(navTargets, navLabelsRef.current);
         gsap.set(navTargets, { autoAlpha: 1 });
         onLandingRevealDone?.();
       },
@@ -627,7 +648,7 @@ export function SiteHeader({
       navRevealActiveRef.current = false;
       // Always restore visible labels — interrupted tweens used to leave
       // Project/Journal/Info at autoAlpha 0 after refresh races.
-      resetNavItemText(navTargets);
+      resetNavItemText(navTargets, navLabelsRef.current);
       gsap.set(navTargets, { autoAlpha: 1 });
     };
   }, [onLandingRevealDone, playLandingReveal, isPreloading]);
@@ -660,6 +681,15 @@ export function SiteHeader({
         </span>
       </div>
 
+      {/* Light / dark — bottom right */}
+      <div
+        className={`theme-toggle-wrap fixed z-[70] pointer-events-none select-none transition-opacity duration-300 ${
+          workChromeDifference ? "work-chrome-difference" : ""
+        } ${isPreloading ? "opacity-0" : "opacity-100"}`}
+      >
+        <ThemeToggle />
+      </div>
+
       {/* Bottom-left scroll / swipe hint — home gallery; fades out on route change (stay mounted for CSS transition) */}
       <div
         ref={scrollHintWrapRef}
@@ -683,6 +713,15 @@ export function SiteHeader({
           workChromeDifference ? "work-chrome-difference" : ""
         } ${isPreloading ? "z-[130]" : "z-50"}`}
       >
+        {showWorkLoadingLabel ? (
+          <span
+            ref={workLoadingMobileRef}
+            className="work-nav-loading site-chrome-text pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 uppercase leading-none tracking-[0.14em] md:hidden"
+            aria-live="polite"
+          >
+            LOADING
+          </span>
+        ) : null}
         <div
           className={`absolute left-1/2 top-1/2 w-full -translate-x-1/2 -translate-y-1/2 ${
             isPreloading ? "" : "max-md:hidden"
@@ -736,7 +775,7 @@ export function SiteHeader({
                     type="button"
                     onPointerDown={handleNavPointerDown(item.href)}
                     onClick={handleNavClick(item.href)}
-                    aria-label={item.label}
+                    aria-label={messages.nav[item.key]}
                     aria-current={isCurrent ? "page" : undefined}
                     aria-disabled={!isNavInteractive}
                     data-nav-href={item.href}
@@ -747,7 +786,7 @@ export function SiteHeader({
                         isPreloading ? "opacity-0" : ""
                       }`}
                     >
-                      {item.label}
+                      {messages.nav[item.key]}
                     </span>
                   </button>
                 );

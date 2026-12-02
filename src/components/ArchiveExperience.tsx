@@ -10,6 +10,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 import type { PointerEvent as ReactPointerEvent } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -41,6 +42,7 @@ import {
   HOME_BOOT_REVEAL_DELAY_S,
   markHomeIntroSeen,
 } from "@/lib/homeBoot";
+import { TickProgress } from "@/components/TickProgress";
 import { LightboxCrossfadeImage } from "@/components/LightboxCrossfadeImage";
 import { lightboxDisplayName } from "@/lib/lightboxLabel";
 import { LIGHTBOX_IMAGE_QUALITY } from "@/lib/imageQuality";
@@ -54,6 +56,28 @@ const LIGHTBOX_WHEEL_STEP_PX = 48;
 const ARCHIVE_BODY_ATTR = "data-archive-page";
 const HOME_PRELOADER_BYPASS_QUERY = "no-preloader";
 const PRELOADER_WARMUP_COUNT = 3;
+
+const VIEWPORT_BOX_SERVER = { w: 1200, h: 800 };
+let viewportBoxCache = VIEWPORT_BOX_SERVER;
+
+function getViewportBoxSnapshot() {
+  const w = window.innerWidth;
+  const h = window.innerHeight;
+  if (viewportBoxCache.w !== w || viewportBoxCache.h !== h) {
+    viewportBoxCache = { w, h };
+  }
+  return viewportBoxCache;
+}
+
+function getViewportBoxServerSnapshot() {
+  return VIEWPORT_BOX_SERVER;
+}
+
+function subscribeViewportBox(onChange: () => void) {
+  window.addEventListener("resize", onChange);
+  return () => window.removeEventListener("resize", onChange);
+}
+
 
 /**
  * "playing" survives a Strict/dev remount so the overlay is not skipped mid-run.
@@ -100,8 +124,13 @@ function ArchiveImageQuerySync({
 }
 /** Keep opacity at 1 on the backdrop — parent/self opacity kills backdrop-filter. */
 const LB_BACKDROP_BLUR = "blur(22px) saturate(0.9)";
-const LB_BACKDROP_BG_OPEN = "rgba(5, 5, 5, 0.58)";
-const LB_BACKDROP_BG_CLOSED = "rgba(5, 5, 5, 0)";
+/** Backdrop tint follows the active theme (black in dark mode, white in light mode). */
+function lbBackdropRgb(): string {
+  if (typeof document === "undefined") return "0, 0, 0";
+  return document.documentElement.classList.contains("dark") ? "0, 0, 0" : "255, 255, 255";
+}
+const lbBackdropOpen = () => `rgba(${lbBackdropRgb()}, 0.58)`;
+const lbBackdropClosed = () => `rgba(${lbBackdropRgb()}, 0)`;
 
 function lightboxChrome(lb: HTMLElement) {
   return lb.querySelectorAll<HTMLElement>(
@@ -286,10 +315,9 @@ const ArchiveStoryViewer = memo(function ArchiveStoryViewer({
 
   const activeImage = images[activeIndex];
   const activeLabel = activeImage ? lightboxDisplayName(activeImage.name) : "";
+  // Playhead position along the tick ruler: first image at the left end, last at the right.
   const progress =
-    images.length > 0
-      ? Math.max((activeIndex + 1) / images.length, 1 / images.length)
-      : 0;
+    images.length > 1 ? Math.min(Math.max(activeIndex / (images.length - 1), 0), 1) : 0;
 
   const probeAspect = useCallback((image: AssetImage | undefined) => {
     if (!image) return;
@@ -350,14 +378,14 @@ const ArchiveStoryViewer = memo(function ArchiveStoryViewer({
     };
   }, [activeIndex, images, probeAspect]);
 
-  const [viewportBox, setViewportBox] = useState({ w: 1200, h: 800 });
-  useLayoutEffect(() => {
-    const measure = () =>
-      setViewportBox({ w: window.innerWidth, h: window.innerHeight });
-    measure();
-    window.addEventListener("resize", measure);
-    return () => window.removeEventListener("resize", measure);
-  }, []);
+  // Read the real viewport on the very first client render. The lightbox image
+  // requests its `srcset` candidate when it mounts, so a placeholder box here
+  // would fetch (and bill) a larger variant than the frame ever shows.
+  const viewportBox = useSyncExternalStore(
+    subscribeViewportBox,
+    getViewportBoxSnapshot,
+    getViewportBoxServerSnapshot,
+  );
 
   // Frame hugs the image aspect within the viewport — no letterbox plate behind it.
   const frameStyle = useMemo(() => {
@@ -377,6 +405,20 @@ const ArchiveStoryViewer = memo(function ArchiveStoryViewer({
     };
   }, [frameAspect, viewportBox.h, viewportBox.w]);
 
+  // Same fit as `frameStyle`, per image, so `srcset` selection follows the width
+  // the photo really renders at (portraits are height-limited, far below 100vw).
+  const lightboxSizesFor = useCallback(
+    (image: AssetImage) => {
+      const maxW = Math.min(viewportBox.w - 24, 1100);
+      if (!image.width || !image.height) return `${Math.round(maxW)}px`;
+      const maxH = Math.min(viewportBox.h - 44 - 48, 760);
+      const aspect = image.width / image.height;
+      const width = Math.min(maxW, maxH * aspect);
+      return `${Math.max(1, Math.round(width))}px`;
+    },
+    [viewportBox.h, viewportBox.w],
+  );
+
   return (
     <div
       ref={panelRef}
@@ -393,12 +435,7 @@ const ArchiveStoryViewer = memo(function ArchiveStoryViewer({
       <div className="sb-viewer__backdrop" aria-hidden />
 
       <div className="sb-viewer__chrome-top">
-        <div className="sb-viewer__progress" aria-hidden>
-          <span
-            className="sb-viewer__progress-bar"
-            style={{ transform: `scaleX(${progress})` }}
-          />
-        </div>
+        <TickProgress className="sb-viewer__progress" value={progress} />
         <button
           ref={closeBtnRef}
           type="button"
@@ -431,6 +468,7 @@ const ArchiveStoryViewer = memo(function ArchiveStoryViewer({
                 quality={LIGHTBOX_IMAGE_QUALITY}
                 objectFitClassName="object-contain"
                 transitionStyle="fade"
+                sizesFor={lightboxSizesFor}
               />
             ) : null}
           </div>
@@ -729,7 +767,7 @@ export function ArchiveExperience({
       tl.to(
         backdrop,
         {
-          backgroundColor: LB_BACKDROP_BG_CLOSED,
+          backgroundColor: lbBackdropClosed(),
           duration: dur,
         },
         0,
@@ -757,7 +795,7 @@ export function ArchiveExperience({
       if (backdrop) {
         gsap.set(backdrop, {
           backdropFilter: LB_BACKDROP_BLUR,
-          backgroundColor: LB_BACKDROP_BG_OPEN,
+          backgroundColor: lbBackdropOpen(),
         });
         syncBackdropFilter(backdrop);
       }
@@ -782,7 +820,7 @@ export function ArchiveExperience({
     if (backdrop) {
       gsap.set(backdrop, {
         backdropFilter: LB_BACKDROP_BLUR,
-        backgroundColor: LB_BACKDROP_BG_CLOSED,
+        backgroundColor: lbBackdropClosed(),
       });
       syncBackdropFilter(backdrop);
     }
@@ -794,7 +832,7 @@ export function ArchiveExperience({
       tl.to(
         backdrop,
         {
-          backgroundColor: LB_BACKDROP_BG_OPEN,
+          backgroundColor: lbBackdropOpen(),
           duration: ARCHIVE_LIGHTBOX_FADE_S,
         },
         0,
