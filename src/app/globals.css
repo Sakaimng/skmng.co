@@ -1079,7 +1079,6 @@ body[data-archive-lightbox-open="1"] .sb-archive {
 .sb-order__pill,
 .sb-list__hit,
 .sb-tile__hit,
-.sb-viewer__edge,
 .sb-viewer__close,
 .sb-viewer__icon-btn {
   appearance: none;
@@ -1686,9 +1685,23 @@ body[data-archive-lightbox-open="1"] .sb-archive {
   right: max(var(--site-gutter-right), 1rem);
   display: flex;
   align-items: center;
+  justify-content: flex-end;
   gap: 0.85rem;
   width: auto;
   min-height: 28px;
+  pointer-events: none;
+  color: var(--foreground);
+}
+
+/* Ruler docked to the bottom of the viewport, same gutters as the top row. */
+.sb-viewer__chrome-bottom {
+  position: absolute;
+  z-index: 4;
+  bottom: max(1.25rem, env(safe-area-inset-bottom));
+  left: max(var(--site-gutter-left), 1rem);
+  right: max(var(--site-gutter-right), 1rem);
+  display: flex;
+  align-items: center;
   pointer-events: none;
   color: var(--foreground);
 }
@@ -1782,7 +1795,8 @@ body[data-archive-lightbox-open="1"] .sb-archive {
   pointer-events: auto;
   color: var(--foreground);
   font-size: 1rem;
-  letter-spacing: 0.12em;
+  /* Same tracking as the ONLINE label (computes to `normal` there). */
+  letter-spacing: normal;
   line-height: 1;
   text-transform: uppercase;
   cursor: pointer;
@@ -1822,8 +1836,7 @@ body[data-archive-lightbox-open="1"] .sb-archive {
 }
 
 .sb-viewer__icon-btn:focus-visible,
-.sb-viewer__close:focus-visible,
-.sb-viewer__edge:focus-visible {
+.sb-viewer__close:focus-visible {
   outline: 1px solid var(--foreground);
   outline-offset: 3px;
 }
@@ -1854,26 +1867,6 @@ body[data-archive-lightbox-open="1"] .sb-archive {
   line-height: 1.35;
 }
 
-.sb-viewer__edge {
-  position: absolute;
-  top: 50%;
-  z-index: 3;
-  transform: translateY(-50%);
-  min-height: 44px;
-  min-width: 44px;
-  color: var(--sb-fg);
-  letter-spacing: 0.12em;
-  font-size: 1rem;
-}
-
-.sb-viewer__edge--prev {
-  left: max(0.75rem, env(safe-area-inset-left));
-}
-
-.sb-viewer__edge--next {
-  right: max(0.75rem, env(safe-area-inset-right));
-}
-
 @media (max-width: 767px) {
   .sb-viewer__shell {
     max-width: calc(100vw - 1rem);
@@ -1891,10 +1884,10 @@ body[data-archive-lightbox-open="1"] .sb-archive {
     border-radius: 0;
   }
 
-  .sb-viewer__edge {
-    top: auto;
+  .sb-viewer__chrome-bottom {
     bottom: max(1rem, env(safe-area-inset-bottom));
-    transform: none;
+    left: max(var(--site-gutter-left), 0.75rem);
+    right: max(var(--site-gutter-right), 0.75rem);
   }
 }
 

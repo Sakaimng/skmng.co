@@ -20,6 +20,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { gsap } from "gsap";
 
 import type { AssetImage } from "@/lib/assets";
+import { hapticTick } from "@/lib/haptics";
 import {
   ARCHIVE_LIGHTBOX_IMAGE_QUERY,
   consumeArchiveLightboxNavFromHome,
@@ -139,7 +140,7 @@ const lbBackdropClosed = () => `rgba(${lbBackdropRgb()}, 0)`;
 
 function lightboxChrome(lb: HTMLElement) {
   return lb.querySelectorAll<HTMLElement>(
-    ".sb-viewer__shell, .sb-viewer__chrome-top, .sb-viewer__edge",
+    ".sb-viewer__shell, .sb-viewer__chrome-top, .sb-viewer__chrome-bottom",
   );
 }
 
@@ -243,6 +244,9 @@ const ArchiveStoryViewer = memo(function ArchiveStoryViewer({
   const moveScrub = useCallback(
     (clientX: number) => {
       const index = indexFromPointer(clientX);
+      // One light tick each time the playhead lands on a new line.
+      // (Pressing on the line that's already showing is silent.)
+      if (index !== (scrubTargetRef.current ?? shownIndexRef.current)) hapticTick();
       scrubTargetRef.current = index;
       setScrubIndex(index);
       // The playhead follows the pointer every frame; the photo (and the URL
@@ -414,7 +418,7 @@ const ArchiveStoryViewer = memo(function ArchiveStoryViewer({
   const handleSwipeDown = useCallback((e: ReactPointerEvent<HTMLDivElement>) => {
     const target = e.target as HTMLElement;
     // Keep CLOSE / PREV / NEXT as plain clicks; allow swipe on backdrop + image.
-    if (target.closest(".sb-viewer__close, .sb-viewer__edge, .sb-viewer__scrub")) return;
+    if (target.closest(".sb-viewer__close, .sb-viewer__scrub")) return;
     swipeRef.current = { x: e.clientX, y: e.clientY };
     try {
       e.currentTarget.setPointerCapture(e.pointerId);
@@ -527,7 +531,7 @@ const ArchiveStoryViewer = memo(function ArchiveStoryViewer({
 
   // Frame hugs the image aspect within the viewport — no letterbox plate behind it.
   const frameStyle = useMemo(() => {
-    const chromeH = 44;
+    const chromeH = 72;
     const maxW = Math.min(viewportBox.w - 24, 1100);
     const maxH = Math.min(viewportBox.h - chromeH - 48, 760);
     const aspect = frameAspect > 0.05 ? frameAspect : 360 / 640;
@@ -549,7 +553,7 @@ const ArchiveStoryViewer = memo(function ArchiveStoryViewer({
     (image: AssetImage) => {
       const maxW = Math.min(viewportBox.w - 24, 1100);
       if (!image.width || !image.height) return `${Math.round(maxW)}px`;
-      const maxH = Math.min(viewportBox.h - 44 - 48, 760);
+      const maxH = Math.min(viewportBox.h - 72 - 48, 760);
       const aspect = image.width / image.height;
       const width = Math.min(maxW, maxH * aspect);
       return `${Math.max(1, Math.round(width))}px`;
@@ -573,6 +577,17 @@ const ArchiveStoryViewer = memo(function ArchiveStoryViewer({
       <div className="sb-viewer__backdrop" aria-hidden />
 
       <div className="sb-viewer__chrome-top">
+        <button
+          ref={closeBtnRef}
+          type="button"
+          className="sb-viewer__close"
+          onClick={requestClose}
+        >
+          CLOSE
+        </button>
+      </div>
+
+      <div className="sb-viewer__chrome-bottom">
         {images.length > 1 ? (
           <div
             ref={scrubRef}
@@ -598,14 +613,6 @@ const ArchiveStoryViewer = memo(function ArchiveStoryViewer({
         ) : (
           <TickProgress className="sb-viewer__progress" value={progress} />
         )}
-        <button
-          ref={closeBtnRef}
-          type="button"
-          className="sb-viewer__close"
-          onClick={requestClose}
-        >
-          CLOSE
-        </button>
       </div>
 
       <div className="sb-viewer__shell" style={{ width: frameStyle.width }}>
@@ -636,23 +643,6 @@ const ArchiveStoryViewer = memo(function ArchiveStoryViewer({
           </div>
         </div>
       </div>
-
-      <button
-        type="button"
-        className="sb-viewer__edge sb-viewer__edge--prev"
-        aria-label={`Previous archive image`}
-        onClick={goPrev}
-      >
-        PREV
-      </button>
-      <button
-        type="button"
-        className="sb-viewer__edge sb-viewer__edge--next"
-        aria-label={`Next archive image`}
-        onClick={goNext}
-      >
-        NEXT
-      </button>
     </div>
   );
 });
