@@ -12,7 +12,10 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import type { PointerEvent as ReactPointerEvent } from "react";
+import type {
+  KeyboardEvent as ReactKeyboardEvent,
+  PointerEvent as ReactPointerEvent,
+} from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { gsap } from "gsap";
 
@@ -53,6 +56,8 @@ const ARCHIVE_LIGHTBOX_FADE_S = 0.28;
 const ARCHIVE_LEAVE_OUTRO_S = 0.4;
 const ARCHIVE_LEAVE_BLUR_PX = 14;
 const LIGHTBOX_WHEEL_STEP_PX = 48;
+/** While scrubbing the ruler, how often the photo (and URL) follow the playhead. */
+const SCRUB_COMMIT_MS = 140;
 const ARCHIVE_BODY_ATTR = "data-archive-page";
 const HOME_PRELOADER_BYPASS_QUERY = "no-preloader";
 const PRELOADER_WARMUP_COUNT = 3;
@@ -194,6 +199,138 @@ const ArchiveStoryViewer = memo(function ArchiveStoryViewer({
     onClose();
   }, [onClose]);
 
+  // ── Progress ruler as a scrubber (mouse, touch and pen) ───────────────────────
+  /** Index under the pointer while dragging; null when idle. */
+  const [scrubIndex, setScrubIndex] = useState<number | null>(null);
+  const scrubRef = useRef<HTMLDivElement>(null);
+  const scrubPointerRef = useRef<number | null>(null);
+  const shownIndexRef = useRef(initialIndex);
+  const scrubTimerRef = useRef<number | null>(null);
+  const scrubLastCommitRef = useRef(0);
+  const scrubTargetRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    shownIndexRef.current = activeIndex;
+  }, [activeIndex]);
+
+  const commitScrub = useCallback(
+    (index: number) => {
+      if (scrubTimerRef.current != null) {
+        window.clearTimeout(scrubTimerRef.current);
+        scrubTimerRef.current = null;
+      }
+      scrubLastCommitRef.current = performance.now();
+      const from = shownIndexRef.current;
+      if (index === from) return;
+      shownIndexRef.current = index;
+      goTo(index, index > from ? 1 : -1);
+    },
+    [goTo],
+  );
+
+  const indexFromPointer = useCallback(
+    (clientX: number) => {
+      const el = scrubRef.current;
+      if (!el || images.length < 2) return shownIndexRef.current;
+      const rect = el.getBoundingClientRect();
+      // The playhead is 2px wide, so its centre travels from 1px to width - 1px.
+      const ratio = (clientX - rect.left - 1) / Math.max(1, rect.width - 2);
+      return Math.round(Math.min(1, Math.max(0, ratio)) * (images.length - 1));
+    },
+    [images.length],
+  );
+
+  const moveScrub = useCallback(
+    (clientX: number) => {
+      const index = indexFromPointer(clientX);
+      scrubTargetRef.current = index;
+      setScrubIndex(index);
+      // The playhead follows the pointer every frame; the photo (and the URL
+      // that mirrors it) catch up at a steady rate so a fast drag across 100+
+      // frames doesn't request every image in between.
+      const wait = SCRUB_COMMIT_MS - (performance.now() - scrubLastCommitRef.current);
+      if (wait <= 0) {
+        commitScrub(index);
+      } else if (scrubTimerRef.current == null) {
+        scrubTimerRef.current = window.setTimeout(() => {
+          scrubTimerRef.current = null;
+          if (scrubTargetRef.current != null) commitScrub(scrubTargetRef.current);
+        }, wait);
+      }
+    },
+    [commitScrub, indexFromPointer],
+  );
+
+  const endScrub = useCallback(
+    (event: ReactPointerEvent<HTMLDivElement>, commit: boolean) => {
+      if (scrubPointerRef.current !== event.pointerId) return;
+      event.stopPropagation();
+      scrubPointerRef.current = null;
+      try {
+        if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+          event.currentTarget.releasePointerCapture(event.pointerId);
+        }
+      } catch {
+        /* ignore */
+      }
+      if (commit && scrubTargetRef.current != null) {
+        commitScrub(scrubTargetRef.current);
+      } else if (scrubTimerRef.current != null) {
+        window.clearTimeout(scrubTimerRef.current);
+        scrubTimerRef.current = null;
+      }
+      scrubTargetRef.current = null;
+      setScrubIndex(null);
+    },
+    [commitScrub],
+  );
+
+  const handleScrubDown = useCallback(
+    (event: ReactPointerEvent<HTMLDivElement>) => {
+      if (images.length < 2 || event.button > 0) return;
+      // Keep the backdrop swipe-to-navigate from also starting.
+      event.stopPropagation();
+      scrubPointerRef.current = event.pointerId;
+      try {
+        event.currentTarget.setPointerCapture(event.pointerId);
+      } catch {
+        /* ignore */
+      }
+      moveScrub(event.clientX);
+    },
+    [images.length, moveScrub],
+  );
+
+  const handleScrubMove = useCallback(
+    (event: ReactPointerEvent<HTMLDivElement>) => {
+      if (scrubPointerRef.current !== event.pointerId) return;
+      event.stopPropagation();
+      moveScrub(event.clientX);
+    },
+    [moveScrub],
+  );
+
+  const handleScrubKeyDown = useCallback(
+    (event: ReactKeyboardEvent<HTMLDivElement>) => {
+      // Arrow keys are already handled for the whole viewer.
+      if (event.key === "Home") {
+        event.preventDefault();
+        commitScrub(0);
+      } else if (event.key === "End") {
+        event.preventDefault();
+        commitScrub(images.length - 1);
+      }
+    },
+    [commitScrub, images.length],
+  );
+
+  useEffect(
+    () => () => {
+      if (scrubTimerRef.current != null) window.clearTimeout(scrubTimerRef.current);
+    },
+    [],
+  );
+
   useEffect(() => {
     const panel = panelRef.current;
     if (!panel || images.length < 2) return;
@@ -277,7 +414,7 @@ const ArchiveStoryViewer = memo(function ArchiveStoryViewer({
   const handleSwipeDown = useCallback((e: ReactPointerEvent<HTMLDivElement>) => {
     const target = e.target as HTMLElement;
     // Keep CLOSE / PREV / NEXT as plain clicks; allow swipe on backdrop + image.
-    if (target.closest(".sb-viewer__close, .sb-viewer__edge")) return;
+    if (target.closest(".sb-viewer__close, .sb-viewer__edge, .sb-viewer__scrub")) return;
     swipeRef.current = { x: e.clientX, y: e.clientY };
     try {
       e.currentTarget.setPointerCapture(e.pointerId);
@@ -316,8 +453,9 @@ const ArchiveStoryViewer = memo(function ArchiveStoryViewer({
   const activeImage = images[activeIndex];
   const activeLabel = activeImage ? lightboxDisplayName(activeImage.name) : "";
   // Playhead position along the tick ruler: first image at the left end, last at the right.
+  const progressIndex = scrubIndex ?? activeIndex;
   const progress =
-    images.length > 1 ? Math.min(Math.max(activeIndex / (images.length - 1), 0), 1) : 0;
+    images.length > 1 ? Math.min(Math.max(progressIndex / (images.length - 1), 0), 1) : 0;
 
   const probeAspect = useCallback((image: AssetImage | undefined) => {
     if (!image) return;
@@ -435,7 +573,31 @@ const ArchiveStoryViewer = memo(function ArchiveStoryViewer({
       <div className="sb-viewer__backdrop" aria-hidden />
 
       <div className="sb-viewer__chrome-top">
-        <TickProgress className="sb-viewer__progress" value={progress} />
+        {images.length > 1 ? (
+          <div
+            ref={scrubRef}
+            className="sb-viewer__scrub"
+            data-scrubbing={scrubIndex != null ? "1" : undefined}
+            role="slider"
+            tabIndex={0}
+            aria-label="Archive position"
+            aria-orientation="horizontal"
+            aria-valuemin={1}
+            aria-valuemax={images.length}
+            aria-valuenow={progressIndex + 1}
+            aria-valuetext={`Image ${progressIndex + 1} of ${images.length}`}
+            onPointerDown={handleScrubDown}
+            onPointerMove={handleScrubMove}
+            onPointerUp={(event) => endScrub(event, true)}
+            onPointerCancel={(event) => endScrub(event, false)}
+            onLostPointerCapture={(event) => endScrub(event, true)}
+            onKeyDown={handleScrubKeyDown}
+          >
+            <TickProgress className="sb-viewer__progress" value={progress} />
+          </div>
+        ) : (
+          <TickProgress className="sb-viewer__progress" value={progress} />
+        )}
         <button
           ref={closeBtnRef}
           type="button"
@@ -737,9 +899,19 @@ export function ArchiveExperience({
             document.querySelector<HTMLElement>(hit)
           );
         };
-        (cardFor(lastOpenedIdRef.current) ?? cardFor(openerIdRef.current))?.focus({
-          preventScroll: true,
-        });
+        // The archive stays `inert` until React commits the close, which a
+        // synchronous (reduced-motion) close can outrun — retry for a few frames.
+        let attempts = 24;
+        const restoreFocus = () => {
+          const active = document.activeElement;
+          // Someone already moved focus somewhere real — leave it alone.
+          if (active && active !== document.body && !active.closest(".sb-viewer")) return;
+          const card = cardFor(lastOpenedIdRef.current) ?? cardFor(openerIdRef.current);
+          card?.focus({ preventScroll: true });
+          if (card && document.activeElement === card) return;
+          if (--attempts > 0) requestAnimationFrame(restoreFocus);
+        };
+        restoreFocus();
       });
     };
 

@@ -15,6 +15,7 @@ import Link from "next/link";
 import { LanguageToggle } from "@/components/LanguageToggle";
 import { useLocale } from "@/components/LocaleProvider";
 import { usePageTransition } from "@/components/PageTransitionProvider";
+import { ThemeToggle } from "@/components/ThemeToggle";
 import { NAV_ITEMS, getActiveNavItem } from "@/lib/nav";
 import { profile } from "@/lib/site";
 
@@ -83,6 +84,7 @@ export function MobileNavDock({
   const [phase, setPhase] = useState<MenuPhase>("closed");
   const openerRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
+  const themeRef = useRef<HTMLDivElement>(null);
   const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const isExpanded = phase === "opening" || phase === "open";
@@ -199,6 +201,7 @@ export function MobileNavDock({
           'a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])',
         ),
         openerRef.current,
+        themeRef.current?.querySelector<HTMLElement>("button") ?? null,
       ].filter(Boolean) as HTMLElement[];
       if (focusables.length === 0) return;
 
@@ -425,9 +428,6 @@ export function MobileNavDock({
           disabled={!interactive}
           onClick={toggleMenu}
         >
-          <span className="mobile-nav-dock__bar-label">
-            {messages.mobileNav.menu}
-          </span>
           <span className="mobile-nav-dock__bar-lines" aria-hidden>
             <i />
             <i />
@@ -452,6 +452,10 @@ export function MobileNavDock({
             </span>
           </span>
         </button>
+        {/* Sibling of the bar button (buttons can't nest); sits over its right end. */}
+        <div ref={themeRef} className="mobile-nav-dock__theme">
+          <ThemeToggle />
+        </div>
       </div>
     </div>
   );

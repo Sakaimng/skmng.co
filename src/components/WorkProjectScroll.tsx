@@ -102,9 +102,13 @@ function scrollDuration(distance: number, scrollSpan: number) {
   return Math.max(1, Math.min(2.75, scaled * factor));
 }
 
+/** Frames this early in a project sit inside the first mobile viewport, so they must not wait on lazy-loading. */
+const EARLY_FRAME_COUNT = 2;
+
 function ProjectPhoto({
   image,
   eager = false,
+  early = false,
   className,
   alt,
   sizes,
@@ -113,6 +117,8 @@ function ProjectPhoto({
   image: AssetImage;
   /** Above-the-fold frame. Eager + preload so it is decoded before the cover lifts. */
   eager?: boolean;
+  /** Loads without lazy-loading but is not preloaded. */
+  early?: boolean;
   className: string;
   alt: string;
   sizes: string;
@@ -127,7 +133,7 @@ function ProjectPhoto({
       quality={quality}
       sizes={sizes}
       preload={eager}
-      loading={eager ? "eager" : "lazy"}
+      loading={eager || early ? "eager" : "lazy"}
       draggable={false}
       className={className}
     />
@@ -484,6 +490,7 @@ export const WorkProjectScroll = memo(function WorkProjectScroll({
                       image={block.left}
                       alt={`${project.title} photograph`}
                       eager={block.mediaIndex === 0}
+                      early={block.mediaIndex < EARLY_FRAME_COUNT}
                       sizes="(max-width: 767px) 96vw, 25vw"
                       className="project-case__photo"
                     />
@@ -495,7 +502,7 @@ export const WorkProjectScroll = memo(function WorkProjectScroll({
                     <ProjectPhoto
                       image={block.right}
                       alt={`${project.title} photograph`}
-                      eager={false}
+                      early={block.mediaIndex + 1 < EARLY_FRAME_COUNT}
                       sizes="(max-width: 767px) 96vw, 25vw"
                       className="project-case__photo"
                     />
@@ -518,6 +525,7 @@ export const WorkProjectScroll = memo(function WorkProjectScroll({
                   image={image}
                   alt={`${project.title} photograph`}
                   eager={block.mediaIndex === 0}
+                  early={block.mediaIndex < EARLY_FRAME_COUNT}
                   sizes={
                     block.type === "portrait"
                       ? "(max-width: 767px) 96vw, 25vw"

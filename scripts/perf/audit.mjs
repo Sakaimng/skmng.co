@@ -498,9 +498,14 @@ async function flowOnce(browser, engine, profileId, reducedMotion = false) {
 
   await step(log, "keyboard-tab-focus-visible", async () => {
     // Safari only tabs to links/buttons with Option+Tab unless "Press Tab to highlight" is on.
-    const tab = engine === "webkit" ? "Alt+Tab" : "Tab";
-    await page.keyboard.press(tab);
-    await page.keyboard.press(tab);
+    // Playwright WebKit follows the host OS setting: try plain Tab first, then Option+Tab.
+    const focusedNow = () => page.evaluate(() => document.activeElement && document.activeElement !== document.body);
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("Tab");
+    if (engine === "webkit" && !(await focusedNow())) {
+      await page.keyboard.press("Alt+Tab");
+      await page.keyboard.press("Alt+Tab");
+    }
     const f = await page.evaluate(() => {
       const el = document.activeElement;
       if (!el || el === document.body) return null;
@@ -553,12 +558,32 @@ async function flowOnce(browser, engine, profileId, reducedMotion = false) {
       await page.locator(".project-gallery__item[data-slug]").nth(1).click({ timeout: 8000 });
       await sleep(2000);
     }
-    await tapOrClick(page, mobile, vw / 2, vh / 2);
-    await page.waitForURL(/\/project\/[^/]+$/, { timeout: 12_000 });
+    // Aim at the image nearest the middle: the strip has gaps, so the exact centre can miss.
+    const target = await page.evaluate(() => {
+      let best = null, bd = 1e9;
+      for (const el of document.querySelectorAll(".project-gallery__plane")) {
+        const r = el.getBoundingClientRect();
+        if (r.width < 20 || r.bottom < 0 || r.top > innerHeight || +getComputedStyle(el).opacity < 0.5) continue;
+        const x = Math.min(Math.max(innerWidth / 2, r.left + 4), r.right - 4);
+        const y = Math.min(Math.max(innerHeight / 2, r.top + 4), r.bottom - 4);
+        const d = Math.hypot(x - innerWidth / 2, y - innerHeight / 2);
+        if (d < bd) { bd = d; best = { x, y }; }
+      }
+      return best;
+    });
+    if (!target) throw new Error("no project image in view");
+    // Input is ignored until the directory's intro has finished, and the intro has no DOM "ready" flag:
+    // retry the tap until the route changes (the wait before the first success is reported as `retries`).
+    let retries = 0;
+    for (; retries < 10; retries++) {
+      await tapOrClick(page, mobile, target.x, target.y);
+      try { await page.waitForURL(/\/project\/[^/]+$/, { timeout: 1500 }); break; } catch {}
+    }
+    await page.waitForURL(/\/project\/[^/]+$/, { timeout: 3000 });
     const slug = decodeURIComponent(new URL(page.url()).pathname.split("/").pop());
     await page.waitForSelector(".project-case", { timeout: 15_000 });
     await sleep(3000);
-    return { slug };
+    return { slug, retries };
   });
   await delays("open-project");
 

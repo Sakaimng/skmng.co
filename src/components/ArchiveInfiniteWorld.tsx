@@ -958,6 +958,9 @@ export function ArchiveInfiniteWorld({
       ) {
         return;
       }
+      // The browser scrolls the clipped stage to reveal focus; undo it before measuring.
+      stage.scrollLeft = 0;
+      stage.scrollTop = 0;
       const view = stage.getBoundingClientRect();
       const rect = hit.getBoundingClientRect();
       const margin = 16;

@@ -1749,6 +1749,32 @@ body[data-archive-lightbox-open="1"] .sb-archive {
   flex: 1 1 auto;
 }
 
+/* Draggable ruler: same footprint as the bar, with a 44px-tall touch target. */
+.sb-viewer__scrub {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  min-width: 4rem;
+  height: 44px;
+  margin-block: -9px;
+  pointer-events: auto;
+  cursor: pointer;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.sb-viewer__scrub:focus-visible {
+  outline: 1px solid currentColor;
+  outline-offset: 2px;
+}
+
+/* The playhead tracks the pointer, not an ease, while dragging. */
+.sb-viewer__scrub[data-scrubbing] .tick-progress__head {
+  transition-duration: 0.08s;
+}
+
 .sb-viewer__close {
   flex: 0 0 auto;
   min-height: 28px;
@@ -2241,22 +2267,9 @@ html:not(.dark)
 }
 
 @media (max-width: 767px) {
+  /* The switch lives in the mobile dock below 768px. */
   .theme-toggle-wrap {
-    /* Float above the mobile dock rather than behind it. */
-    bottom: calc(var(--mobile-dock-clearance) + 0.9rem);
-  }
-
-  html[data-mobile-nav-open="1"] .theme-toggle-wrap {
-    opacity: 0;
-    pointer-events: none;
-  }
-
-  /* Project pages: join the % / Prev-Next band (Prev/Next steps left to make room). */
-  body:has(.project-case__mobile-nav) .theme-toggle-wrap {
-    bottom: calc(var(--mobile-dock-clearance) + 0.35rem);
-    display: flex;
-    align-items: center;
-    min-height: 44px;
+    display: none;
   }
 }
 
@@ -2420,24 +2433,10 @@ html:not(.dark)
   outline-offset: 3px;
 }
 
-.mobile-nav-dock__bar-label {
-  position: absolute;
-  left: 1.15rem;
-  top: 50%;
-  transform: translateY(-50%);
-  color: var(--foreground);
-  font-size: 13px;
-  font-weight: 500;
-  line-height: 1;
-  letter-spacing: 0.01em;
-  pointer-events: none;
-  white-space: nowrap;
-}
-
 .mobile-nav-dock__bar-lines {
   position: absolute;
   top: 50%;
-  right: calc(1.15rem + var(--bar-pill-width));
+  left: calc(7px + var(--bar-pill-width) + 0.95rem);
   width: 1.375rem;
   height: calc(1.2px + 0.625rem);
   margin-top: calc(-0.6px - 0.3125rem);
@@ -2489,7 +2488,7 @@ html:not(.dark)
 .mobile-nav-dock__bar-pill {
   position: absolute;
   top: 7px;
-  right: 7px;
+  left: 7px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -2536,6 +2535,44 @@ html:not(.dark)
 
 .mobile-nav-dock__bar.is-active .mobile-nav-dock__bar-word--active {
   transform: translateY(0);
+}
+
+/* Light / dark switch — right end of the bar. */
+.mobile-nav-dock__theme {
+  position: absolute;
+  z-index: 3;
+  top: 0;
+  right: 0.45rem;
+  display: flex;
+  align-items: center;
+  height: var(--mobile-dock-bar);
+  pointer-events: auto;
+}
+
+.mobile-nav-dock .mobile-nav-dock__theme .theme-toggle {
+  height: var(--mobile-dock-bar);
+  min-width: 44px;
+  padding: 0 0.7rem;
+  color: var(--foreground) !important;
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  text-transform: none;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.mobile-nav-dock .mobile-nav-dock__theme .theme-toggle * {
+  color: inherit !important;
+}
+
+.mobile-nav-dock .mobile-nav-dock__theme .theme-toggle::after {
+  display: none;
+}
+
+.mobile-nav-dock .mobile-nav-dock__theme .theme-toggle:focus-visible {
+  outline-offset: -4px;
+  border-radius: var(--mobile-dock-radius-bar);
 }
 
 /* Sibling of the clipped sheet — never place backdrop-filter under clip-path. */
@@ -3370,8 +3407,7 @@ html:not(.dark)
 
   .project-case__mobile-nav {
     position: fixed;
-    /* Clears the theme toggle (LIGHT / DARK / ライト / ダーク) at the band's right end. */
-    right: calc(var(--site-gutter-right) + 4.75rem);
+    right: var(--pc-pad);
     z-index: 40;
     display: flex;
     align-items: center;
