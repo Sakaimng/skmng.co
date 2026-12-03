@@ -11,7 +11,6 @@ const ERROR_FADE_MS = 400;
 export function JournalPasswordForm({ nextPath }: { nextPath: string }) {
   const { messages } = useLocale();
   const [state, formAction, pending] = useActionState(unlockJournalAction, null);
-  const rootRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const errorTimersRef = useRef<number[]>([]);
   const [errorPhase, setErrorPhase] = useState<"idle" | "show" | "fade">("idle");
@@ -39,54 +38,11 @@ export function JournalPasswordForm({ nextPath }: { nextPath: string }) {
     };
   }, [state]);
 
-  useLayoutEffect(() => {
-    const root = rootRef.current;
-    if (!root) return;
-
-    const align = () => {
-      const input = inputRef.current;
-      const header = document.querySelector<HTMLElement>(".site-header-grid");
-      if (!input || !header || header.getBoundingClientRect().height === 0) return false;
-
-      const desktop = window.matchMedia("(min-width: 768px)").matches;
-      if (!desktop) {
-        root.style.top = "";
-        root.style.translate = "";
-        root.style.transform = "";
-        return true;
-      }
-
-      const headerTop = header.getBoundingClientRect().top;
-      const delta = headerTop - input.getBoundingClientRect().top;
-      root.style.translate = "none";
-      root.style.transform = "none";
-      root.style.top = `${root.getBoundingClientRect().top + delta}px`;
-      return true;
-    };
-
-    let observer: MutationObserver | undefined;
-    if (!align()) {
-      observer = new MutationObserver(() => {
-        if (align()) observer?.disconnect();
-      });
-      observer.observe(document.body, { childList: true, subtree: true });
-    }
-
-    window.addEventListener("resize", align);
-    return () => {
-      observer?.disconnect();
-      window.removeEventListener("resize", align);
-    };
-  }, []);
-
   return (
-    <div
-      ref={rootRef}
-      className="pointer-events-none fixed inset-x-0 z-30 flex justify-center site-gutter-x max-md:bottom-0 max-md:pb-[max(4.5rem,var(--site-chrome-bottom))] md:top-1/2"
-    >
+    <div className="pointer-events-none fixed inset-0 z-30 flex items-center justify-center site-gutter-x">
       <form
         action={formAction}
-        className="pointer-events-auto flex w-[min(100%,16rem)] flex-col items-center gap-3 text-center"
+        className="journal-password-form pointer-events-auto relative flex w-[min(100%,16rem)] flex-col items-center text-center"
       >
         <input type="hidden" name="next" value={nextPath} />
         <div className="relative w-full">
@@ -124,7 +80,7 @@ export function JournalPasswordForm({ nextPath }: { nextPath: string }) {
         <button
           type="submit"
           disabled={pending}
-          className="contact-link mt-1 leading-none text-foreground disabled:opacity-40"
+          className="journal-password-submit contact-link leading-none text-foreground disabled:opacity-40"
         >
           {messages.journal.enter}
         </button>

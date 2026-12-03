@@ -28,7 +28,8 @@ type MobileNavDockProps = {
 type MenuPhase = "closed" | "opening" | "open" | "closing";
 
 const PANEL_MS = 640;
-const PANEL_CLOSE_MS = 320;
+/** 50ms hold (type blurs out first) + 320ms fold — see `[data-phase="closing"]` CSS. */
+const PANEL_CLOSE_MS = 370;
 
 function isModifiedClick(event: ReactMouseEvent) {
   return event.metaKey || event.ctrlKey || event.shiftKey || event.altKey;
