@@ -11,5 +11,9 @@ export const LIGHTBOX_IMAGE_QUALITY = 70;
 export const COVER_IMAGE_QUALITY = 70;
 /** Screen-space card width at idle scale — keep warmup + grid on the same variant. */
 export const ARCHIVE_GRID_SIZES = "238px";
-/** Project rail thumbnail width in CSS px. */
-export const PROJECT_THUMB_SIZES = "96px";
+/**
+ * Project rail thumbnail, after the rail's `scale: 0.6`.
+ * Layout width is ~7.7vw; 0.6 × that is ~4.6vw (~60px at 1280, ~90px at 1920).
+ * `96px` made every browser pick the 256px file — about 4× the pixels drawn at 1x.
+ */
+export const PROJECT_THUMB_SIZES = "4.7vw";

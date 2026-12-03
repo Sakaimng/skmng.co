@@ -91,6 +91,7 @@ export function MobileNavDock({
   const isExpanded = phase === "opening" || phase === "open";
   const isVisible = phase !== "closed";
   const activeItem = getActiveNavItem(currentPath);
+  const pageFit = activeItem ? activeItem.key : "home";
   const pageLabel = activeItem ? messages.nav[activeItem.key] : messages.mobileNav.home;
   const reduceMotion =
     typeof window !== "undefined" &&
@@ -441,12 +442,14 @@ export function MobileNavDock({
           >
             <span
               className="mobile-nav-dock__bar-word mobile-nav-dock__bar-word--rest"
+              data-fit={pageFit}
               style={{ color: "var(--background)", WebkitTextFillColor: "var(--background)" }}
             >
               {pageLabel}
             </span>
             <span
               className="mobile-nav-dock__bar-word mobile-nav-dock__bar-word--active"
+              data-fit="close"
               style={{ color: "var(--background)", WebkitTextFillColor: "var(--background)" }}
             >
               {messages.mobileNav.close}

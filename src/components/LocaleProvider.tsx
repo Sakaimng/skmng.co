@@ -5,6 +5,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useState,
 } from "react";
@@ -12,6 +13,7 @@ import {
 import { getMessages, type Messages } from "@/lib/i18n/messages";
 import {
   LOCALE_CHANGED_EVENT,
+  applyLocale,
   readLocale,
   setLocale as persistLocale,
   type Locale,
@@ -35,6 +37,12 @@ export function LocaleProvider({ children }: { children: React.ReactNode }) {
     window.addEventListener(LOCALE_CHANGED_EVENT, syncLocale);
     return () => window.removeEventListener(LOCALE_CHANGED_EVENT, syncLocale);
   }, []);
+
+  // Hydration rewrites <html lang> from the server tree. Put the active
+  // locale back on the document before paint so type scales match the copy.
+  useLayoutEffect(() => {
+    applyLocale(locale);
+  }, [locale]);
 
   const setLocale = useCallback((next: Locale) => {
     persistLocale(next);

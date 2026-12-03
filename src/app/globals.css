@@ -48,6 +48,23 @@
   --type-meta-opacity: 0.72;
   --type-micro-opacity: 0.68;
   --type-micro-tracking: 0.06em;
+  /* EN title-case nav is much narrower than the kana labels. These scales
+     meet in the middle so the row and gallery controls keep nearly the same
+     measure in both languages. 1 = the designed size. */
+  --lang-nav-scale: 1;
+  --lang-ui-scale: 1;
+}
+
+html[lang="en"],
+html[data-locale="en"] {
+  --lang-nav-scale: 1.18;
+  --lang-ui-scale: 1.08;
+}
+
+html[lang="ja"],
+html[data-locale="ja"] {
+  --lang-nav-scale: 0.78;
+  --lang-ui-scale: 0.88;
 }
 
 @media (min-width: 768px) {
@@ -372,6 +389,12 @@ header .nav-link .nav-split-target {
 header .nav-link .nav-item-label,
 header .nav-link .nav-item-label .nav-split-word {
   text-transform: none;
+}
+
+/* Nav links only — SKMNG stays at 1rem so the brand doesn't jump. */
+header nav .nav-link,
+header nav .nav-link * {
+  font-size: calc(1rem * var(--lang-nav-scale));
 }
 
 a.contact-link,
@@ -2531,6 +2554,28 @@ html:not(.dark)
   transition: transform 0.5s var(--mobile-dock-ease);
 }
 
+/* Each pill word meets its translation at one width, and stays inside the pill. */
+html[lang="en"] .mobile-nav-dock__bar-word[data-fit="home"],
+html[data-locale="en"] .mobile-nav-dock__bar-word[data-fit="home"] { font-size: calc(13px * 0.992); }
+html[lang="ja"] .mobile-nav-dock__bar-word[data-fit="home"],
+html[data-locale="ja"] .mobile-nav-dock__bar-word[data-fit="home"] { font-size: calc(13px * 1.008); }
+html[lang="en"] .mobile-nav-dock__bar-word[data-fit="project"],
+html[data-locale="en"] .mobile-nav-dock__bar-word[data-fit="project"] { font-size: calc(13px * 1.1); }
+html[lang="ja"] .mobile-nav-dock__bar-word[data-fit="project"],
+html[data-locale="ja"] .mobile-nav-dock__bar-word[data-fit="project"] { font-size: calc(13px * 0.851); }
+html[lang="en"] .mobile-nav-dock__bar-word[data-fit="journal"],
+html[data-locale="en"] .mobile-nav-dock__bar-word[data-fit="journal"] { font-size: calc(13px * 1.028); }
+html[lang="ja"] .mobile-nav-dock__bar-word[data-fit="journal"],
+html[data-locale="ja"] .mobile-nav-dock__bar-word[data-fit="journal"] { font-size: calc(13px * 0.972); }
+html[lang="en"] .mobile-nav-dock__bar-word[data-fit="info"],
+html[data-locale="en"] .mobile-nav-dock__bar-word[data-fit="info"] { font-size: calc(13px * 1.304); }
+html[lang="ja"] .mobile-nav-dock__bar-word[data-fit="info"],
+html[data-locale="ja"] .mobile-nav-dock__bar-word[data-fit="info"] { font-size: calc(13px * 0.767); }
+html[lang="en"] .mobile-nav-dock__bar-word[data-fit="close"],
+html[data-locale="en"] .mobile-nav-dock__bar-word[data-fit="close"] { font-size: calc(13px * 0.949); }
+html[lang="ja"] .mobile-nav-dock__bar-word[data-fit="close"],
+html[data-locale="ja"] .mobile-nav-dock__bar-word[data-fit="close"] { font-size: calc(13px * 1.054); }
+
 .mobile-nav-dock__bar-word--active {
   transform: translateY(100%);
 }
@@ -2996,6 +3041,13 @@ html:not(.dark)
 .project-gallery__toggle-button {
   opacity: 0;
   pointer-events: none;
+  font-size: calc(1rem * var(--lang-ui-scale));
+}
+
+.project-gallery__crosshair-label,
+.project-gallery__crosshair-label > span,
+.live-indicator > .site-chrome-text {
+  font-size: calc(1rem * var(--lang-ui-scale));
 }
 
 .project-gallery__list {

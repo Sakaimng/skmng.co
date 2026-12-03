@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef } from "react";
 import { getImageProps } from "next/image";
 
+import { useLocale } from "@/components/LocaleProvider";
 import { COVER_IMAGE_QUALITY } from "@/lib/imageQuality";
 import { getProjectGalleryEntries } from "@/lib/projectGallery";
 import {
@@ -40,6 +41,7 @@ export function ProjectGallery({
   onSelect,
   enabled = true,
 }: ProjectGalleryProps) {
+  const { messages } = useLocale();
   const rootRef = useRef<HTMLDivElement>(null);
   const engineRef = useRef<ProjectGalleryEngine | null>(null);
   const onSelectRef = useRef(onSelect);
@@ -121,7 +123,7 @@ export function ProjectGallery({
           data-pg-toggle="list"
           aria-pressed="true"
         >
-          List
+          {messages.work.list}
         </button>
         <button
           type="button"
@@ -129,7 +131,7 @@ export function ProjectGallery({
           data-pg-toggle="slider"
           aria-pressed="false"
         >
-          Slider
+          {messages.work.slider}
         </button>
       </div>
 
@@ -177,7 +179,7 @@ export function ProjectGallery({
           data-pg-crosshair-fill
         />
         <p className="project-gallery__crosshair-label">
-          <span data-pg-crosshair-text>Open project</span>
+          <span data-pg-crosshair-text>{messages.work.openProject}</span>
         </p>
       </div>
     </div>

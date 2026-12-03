@@ -17,6 +17,9 @@ export const messages = {
         PORTRAIT: "PORTRAIT",
         INTERIOR: "INTERIOR",
       },
+      openProject: "Open project",
+      list: "List",
+      slider: "Slider",
     },
     info: {
       pageTitle: "INFO",
@@ -99,6 +102,9 @@ export const messages = {
         PORTRAIT: "ポートレート",
         INTERIOR: "インテリア",
       },
+      openProject: "プロジェクトを開く",
+      list: "リスト",
+      slider: "スライダー",
     },
     info: {
       pageTitle: "INFO",

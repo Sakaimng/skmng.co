@@ -25,9 +25,10 @@ const nextConfig: NextConfig = {
     // Full-bleed / column images (`sizes` with vw): ~1.4x apart so the browser's
     // pick overshoots by <= ~40% while a source only has a handful of variants.
     deviceSizes: [750, 1080, 1440, 1920],
-    // Cards (~238px, 1x/2x) and the 96px thumbnail rail. Larger cards at 3x
+    // Rail thumbs paint at ~0.6× a 7.7vw column (~60px at 1280). 128 covers that
+    // at 1x; 256/512 cover archive cards and thumbs at 2x. Larger cards at 3x
     // resolve to 750 from the list above.
-    imageSizes: [256, 512],
+    imageSizes: [128, 256, 512],
   },
   async redirects() {
     return [
