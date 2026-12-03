@@ -48,9 +48,9 @@
   --type-meta-opacity: 0.72;
   --type-micro-opacity: 0.68;
   --type-micro-tracking: 0.06em;
-  /* EN title-case nav is much narrower than the kana labels. These scales
-     meet in the middle so the row and gallery controls keep nearly the same
-     measure in both languages. 1 = the designed size. */
+  /* Per-locale chrome scale. 1 = the designed size. Each language is tuned
+     so the nav row and the gallery controls land near the same measure.
+     Short labels are capped so the glyphs stay in the same size family. */
   --lang-nav-scale: 1;
   --lang-ui-scale: 1;
 }
@@ -65,6 +65,24 @@ html[lang="ja"],
 html[data-locale="ja"] {
   --lang-nav-scale: 0.78;
   --lang-ui-scale: 0.88;
+}
+
+html[lang="zh-Hant"],
+html[data-locale="zh-Hant"] {
+  --lang-nav-scale: 1.58;
+  --lang-ui-scale: 1.4;
+}
+
+html[lang="ko"],
+html[data-locale="ko"] {
+  --lang-nav-scale: 1.5;
+  --lang-ui-scale: 1.28;
+}
+
+html[lang="fr"],
+html[data-locale="fr"] {
+  --lang-nav-scale: 1.22;
+  --lang-ui-scale: 0.86;
 }
 
 @media (min-width: 768px) {
@@ -2699,6 +2717,36 @@ html[lang="en"] .mobile-nav-dock__bar-word[data-fit="close"],
 html[data-locale="en"] .mobile-nav-dock__bar-word[data-fit="close"] { font-size: calc(13px * 0.949); }
 html[lang="ja"] .mobile-nav-dock__bar-word[data-fit="close"],
 html[data-locale="ja"] .mobile-nav-dock__bar-word[data-fit="close"] { font-size: calc(13px * 1.054); }
+html[lang="zh-Hant"] .mobile-nav-dock__bar-word[data-fit="home"],
+html[data-locale="zh-Hant"] .mobile-nav-dock__bar-word[data-fit="home"] { font-size: calc(13px * 1.488); }
+html[lang="zh-Hant"] .mobile-nav-dock__bar-word[data-fit="project"],
+html[data-locale="zh-Hant"] .mobile-nav-dock__bar-word[data-fit="project"] { font-size: calc(13px * 2.05); }
+html[lang="zh-Hant"] .mobile-nav-dock__bar-word[data-fit="journal"],
+html[data-locale="zh-Hant"] .mobile-nav-dock__bar-word[data-fit="journal"] { font-size: calc(13px * 2.05); }
+html[lang="zh-Hant"] .mobile-nav-dock__bar-word[data-fit="info"],
+html[data-locale="zh-Hant"] .mobile-nav-dock__bar-word[data-fit="info"] { font-size: calc(13px * 1.535); }
+html[lang="zh-Hant"] .mobile-nav-dock__bar-word[data-fit="close"],
+html[data-locale="zh-Hant"] .mobile-nav-dock__bar-word[data-fit="close"] { font-size: calc(13px * 1.58); }
+html[lang="ko"] .mobile-nav-dock__bar-word[data-fit="home"],
+html[data-locale="ko"] .mobile-nav-dock__bar-word[data-fit="home"] { font-size: calc(13px * 2.15); }
+html[lang="ko"] .mobile-nav-dock__bar-word[data-fit="project"],
+html[data-locale="ko"] .mobile-nav-dock__bar-word[data-fit="project"] { font-size: calc(13px * 1.467); }
+html[lang="ko"] .mobile-nav-dock__bar-word[data-fit="journal"],
+html[data-locale="ko"] .mobile-nav-dock__bar-word[data-fit="journal"] { font-size: calc(13px * 1.6); }
+html[lang="ko"] .mobile-nav-dock__bar-word[data-fit="info"],
+html[data-locale="ko"] .mobile-nav-dock__bar-word[data-fit="info"] { font-size: calc(13px * 1.6); }
+html[lang="ko"] .mobile-nav-dock__bar-word[data-fit="close"],
+html[data-locale="ko"] .mobile-nav-dock__bar-word[data-fit="close"] { font-size: calc(13px * 1.6); }
+html[lang="fr"] .mobile-nav-dock__bar-word[data-fit="home"],
+html[data-locale="fr"] .mobile-nav-dock__bar-word[data-fit="home"] { font-size: calc(13px * 0.69); }
+html[lang="fr"] .mobile-nav-dock__bar-word[data-fit="project"],
+html[data-locale="fr"] .mobile-nav-dock__bar-word[data-fit="project"] { font-size: calc(13px * 1.304); }
+html[lang="fr"] .mobile-nav-dock__bar-word[data-fit="journal"],
+html[data-locale="fr"] .mobile-nav-dock__bar-word[data-fit="journal"] { font-size: calc(13px * 1.028); }
+html[lang="fr"] .mobile-nav-dock__bar-word[data-fit="info"],
+html[data-locale="fr"] .mobile-nav-dock__bar-word[data-fit="info"] { font-size: calc(13px * 1.023); }
+html[lang="fr"] .mobile-nav-dock__bar-word[data-fit="close"],
+html[data-locale="fr"] .mobile-nav-dock__bar-word[data-fit="close"] { font-size: calc(13px * 0.761); }
 
 .mobile-nav-dock__bar-word--active {
   transform: translateY(100%);
@@ -2748,6 +2796,21 @@ html[data-locale="ja"] .mobile-nav-dock__bar-word[data-fit="close"] { font-size:
 .mobile-nav-dock .mobile-nav-dock__theme .theme-toggle:focus-visible {
   outline-offset: -4px;
   border-radius: var(--mobile-dock-radius-bar);
+}
+
+html[lang="zh-Hant"] .mobile-nav-dock__theme .theme-toggle,
+html[data-locale="zh-Hant"] .mobile-nav-dock__theme .theme-toggle {
+  font-size: calc(13px * 1.52);
+}
+
+html[lang="ko"] .mobile-nav-dock__theme .theme-toggle,
+html[data-locale="ko"] .mobile-nav-dock__theme .theme-toggle {
+  font-size: calc(13px * 1.16);
+}
+
+html[lang="fr"] .mobile-nav-dock__theme .theme-toggle,
+html[data-locale="fr"] .mobile-nav-dock__theme .theme-toggle {
+  font-size: calc(13px * 0.9);
 }
 
 /* Sibling of the clipped sheet — never place backdrop-filter under clip-path. */
@@ -2997,6 +3060,26 @@ html[data-locale="ja"] .mobile-nav-dock__bar-word[data-fit="close"] { font-size:
   align-items: center;
 }
 
+.mobile-nav-dock__lang > .mobile-nav-dock__rise,
+.mobile-nav-dock .language-menu {
+  width: 100%;
+}
+
+/* The list opens over the links. A panel the full width of the sheet keeps
+   those labels from showing through. */
+.mobile-nav-dock .language-menu[data-placement="up"] .language-menu__list {
+  left: calc(var(--dock-pad-x) * -1);
+  width: calc(100% + (var(--dock-pad-x) * 2));
+  box-sizing: border-box;
+  align-items: stretch;
+  padding: 0.7rem var(--dock-pad-x) 0.85rem;
+  background: color-mix(in srgb, var(--background) 94%, var(--foreground));
+}
+
+.mobile-nav-dock .language-menu__option {
+  width: 100%;
+}
+
 .mobile-nav-dock__lang-toggle .language-toggle,
 .mobile-nav-dock__lang-toggle button,
 .mobile-nav-dock__lang-toggle .site-chrome-text,
@@ -3168,6 +3251,12 @@ html[data-locale="ja"] .mobile-nav-dock__bar-word[data-fit="close"] { font-size:
   opacity: 0;
   pointer-events: none;
   font-size: calc(1rem * var(--lang-ui-scale));
+}
+
+/* The French name is much longer than "Slider"; size only that control. */
+html[lang="fr"] .project-gallery__toggle-button[data-pg-toggle="slider"],
+html[data-locale="fr"] .project-gallery__toggle-button[data-pg-toggle="slider"] {
+  font-size: calc(1rem * 0.64);
 }
 
 .project-gallery__crosshair-label,
