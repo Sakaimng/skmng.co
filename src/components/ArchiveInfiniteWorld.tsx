@@ -12,6 +12,8 @@ import {
 } from "react";
 import { gsap } from "gsap";
 
+import { useLocale } from "@/components/LocaleProvider";
+import { formatMessage } from "@/lib/i18n/messages";
 import type { AssetImage } from "@/lib/assets";
 import {
   ARCHIVE_GRID_SIZES,
@@ -301,6 +303,7 @@ export function ArchiveInfiniteWorld({
   animateIntro?: boolean;
   onIntroComplete?: () => void;
 }) {
+  const { messages } = useLocale();
   const stageRef = useRef<HTMLDivElement>(null);
   const scalerRef = useRef<HTMLDivElement>(null);
   const worldRef = useRef<HTMLDivElement>(null);
@@ -1016,7 +1019,7 @@ export function ArchiveInfiniteWorld({
       className="sb-stage"
       data-intro={introDone ? "done" : "running"}
       role="list"
-      aria-label="Archive grid, scroll to pan in any direction"
+      aria-label={messages.a11y.archiveGrid}
       style={{ touchAction: "none" }}
       onScroll={(event) => {
         // Focus can programmatically scroll overflow:hidden stages — snap back.
@@ -1073,6 +1076,7 @@ const WorldCard = memo(function WorldCard({
   bindCardRef: (key: string, el: HTMLElement | null) => void;
   onOpen: (imageId: string) => void;
 }) {
+  const { messages } = useLocale();
   const label = lightboxDisplayName(card.image.name);
   const indexLabel = String(card.index + 1).padStart(3, "0");
   const interactive = card.primary && !card.parked;
@@ -1104,7 +1108,11 @@ const WorldCard = memo(function WorldCard({
         tabIndex={interactive ? undefined : -1}
         aria-label={
           interactive
-            ? `Open ${label}, image ${card.index + 1} of ${total}`
+            ? formatMessage(messages.a11y.openArchiveImage, {
+                label,
+                current: card.index + 1,
+                total,
+              })
             : undefined
         }
         onClick={() => onOpen(card.image.id)}

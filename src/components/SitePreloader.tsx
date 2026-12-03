@@ -5,6 +5,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { gsap } from "gsap";
 
 import { PreloaderLogoWordmark } from "@/components/PreloaderLogoWordmark";
+import { useLocale } from "@/components/LocaleProvider";
 import type { AssetImage } from "@/lib/assets";
 import {
   PRELOADER_COUNTER_DELAY_S,
@@ -49,6 +50,7 @@ export function SitePreloader({
   onComplete: () => void;
   preloadImages: AssetImage[];
 }) {
+  const { messages } = useLocale();
   const rootRef = useRef<HTMLDivElement>(null);
   const pctInnerRef = useRef<HTMLDivElement>(null);
   const pctRef = useRef<HTMLSpanElement>(null);
@@ -289,7 +291,7 @@ export function SitePreloader({
       role="status"
       aria-live="polite"
       aria-busy="true"
-      aria-label="Loading site"
+      aria-label={messages.a11y.loadingSite}
     >
       <div className="pointer-events-none absolute inset-0 h-full min-h-0 max-md:relative max-md:block md:grid md:grid-cols-[1fr_1fr_1fr] md:items-center md:gap-x-0 md:px-0 md:py-0">
         <div

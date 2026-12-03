@@ -697,7 +697,7 @@ export function SiteHeader({
         aria-hidden
       >
         <span className="scroll-hint-label site-chrome-text block w-fit font-semibold leading-none tracking-[0.14em]">
-          Swipe/scroll
+          {messages.chrome.scrollHint}
         </span>
         <div className="scroll-hint-track">
           <div className="scroll-hint-beam" />
@@ -720,7 +720,7 @@ export function SiteHeader({
             className="work-nav-loading site-chrome-text pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 uppercase leading-none tracking-[0.14em] md:hidden"
             aria-live="polite"
           >
-            LOADING
+            {messages.chrome.loading}
           </span>
         ) : null}
         <div
@@ -737,7 +737,7 @@ export function SiteHeader({
                 isNavInteractive ? "pointer-events-auto" : "pointer-events-none"
               }`}
               aria-disabled={!isNavInteractive}
-              aria-label="SKMNG, Home"
+              aria-label={messages.a11y.homeLink}
               data-nav-href="/"
             >
               <span
@@ -755,7 +755,7 @@ export function SiteHeader({
                 className="work-nav-loading site-chrome-text pointer-events-none uppercase leading-none tracking-[0.14em] max-md:hidden md:col-start-2 md:justify-self-center md:self-center"
                 aria-live="polite"
               >
-                LOADING
+                {messages.chrome.loading}
               </span>
             ) : null}
 
@@ -764,7 +764,7 @@ export function SiteHeader({
               className={`site-chrome-text flex w-max min-w-0 shrink items-center gap-3 md:col-start-3 md:justify-self-start ${
                 isNavInteractive ? "pointer-events-auto" : "pointer-events-none"
               }`}
-              aria-label="Main"
+              aria-label={messages.a11y.mainNav}
             >
               {navItems.map((item) => {
                 const isCurrent =

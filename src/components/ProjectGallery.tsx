@@ -138,7 +138,7 @@ export function ProjectGallery({
       <nav
         className="project-gallery__list"
         data-pg-list
-        aria-label="Projects"
+        aria-label={messages.a11y.projects}
       >
         <div className="project-gallery__columns">
           {columns.map((column) => (

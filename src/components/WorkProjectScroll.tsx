@@ -13,6 +13,7 @@ import {
 import { gsap } from "gsap";
 
 import { useLocale } from "@/components/LocaleProvider";
+import { formatMessage } from "@/lib/i18n/messages";
 import { TickProgress } from "@/components/TickProgress";
 
 import {
@@ -149,6 +150,9 @@ export const WorkProjectScroll = memo(function WorkProjectScroll({
   deferHeroReady = false,
 }: WorkProjectScrollProps) {
   const { messages } = useLocale();
+  const photographAlt = formatMessage(messages.a11y.photograph, {
+    title: project.title,
+  });
   const caseRootRef = useRef<HTMLDivElement>(null);
   const columnRef = useRef<HTMLElement>(null);
   const railRef = useRef<HTMLDivElement>(null);
@@ -488,7 +492,7 @@ export const WorkProjectScroll = memo(function WorkProjectScroll({
                   <div data-case-frame={block.mediaIndex} className="project-case__portrait">
                     <ProjectPhoto
                       image={block.left}
-                      alt={`${project.title} photograph`}
+                      alt={photographAlt}
                       eager={block.mediaIndex === 0}
                       early={block.mediaIndex < EARLY_FRAME_COUNT}
                       sizes="(max-width: 767px) 96vw, 25vw"
@@ -501,7 +505,7 @@ export const WorkProjectScroll = memo(function WorkProjectScroll({
                   >
                     <ProjectPhoto
                       image={block.right}
-                      alt={`${project.title} photograph`}
+                      alt={photographAlt}
                       early={block.mediaIndex + 1 < EARLY_FRAME_COUNT}
                       sizes="(max-width: 767px) 96vw, 25vw"
                       className="project-case__photo"
@@ -523,7 +527,7 @@ export const WorkProjectScroll = memo(function WorkProjectScroll({
               >
                 <ProjectPhoto
                   image={image}
-                  alt={`${project.title} photograph`}
+                  alt={photographAlt}
                   eager={block.mediaIndex === 0}
                   early={block.mediaIndex < EARLY_FRAME_COUNT}
                   sizes={
@@ -539,7 +543,7 @@ export const WorkProjectScroll = memo(function WorkProjectScroll({
         </div>
       </section>
 
-      <nav ref={railRef} className="project-case__rail" aria-label="Project images">
+      <nav ref={railRef} className="project-case__rail" aria-label={messages.a11y.projectImages}>
         <div ref={railInnerRef} className="project-case__rail-inner">
           <span ref={frameRef} className="project-case__rail-frame" aria-hidden />
           {project.images.map((image, index) => (
@@ -547,7 +551,9 @@ export const WorkProjectScroll = memo(function WorkProjectScroll({
               key={image.id}
               type="button"
               className="project-case__thumb"
-              aria-label={`View image ${index + 1}`}
+              aria-label={formatMessage(messages.a11y.viewImage, {
+                current: index + 1,
+              })}
               onClick={() => scrollToMedia(index)}
             >
               <ProjectPhoto

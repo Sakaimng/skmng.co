@@ -19,6 +19,9 @@ import type {
 import { useRouter, useSearchParams } from "next/navigation";
 import { gsap } from "gsap";
 
+import { useLocale } from "@/components/LocaleProvider";
+import { formatMessage } from "@/lib/i18n/messages";
+
 import type { AssetImage } from "@/lib/assets";
 import { hapticTick } from "@/lib/haptics";
 import {
@@ -166,6 +169,7 @@ const ArchiveStoryViewer = memo(function ArchiveStoryViewer({
   onChangeIndex: (index: number) => void;
   titleId: string;
 }) {
+  const { messages } = useLocale();
   const [activeIndex, setActiveIndex] = useState(initialIndex);
   const [navDirection, setNavDirection] = useState<1 | -1>(1);
   /** Intrinsic aspect (w/h) of the active image — letterboxed inside a stable shell. */
@@ -583,7 +587,7 @@ const ArchiveStoryViewer = memo(function ArchiveStoryViewer({
           className="sb-viewer__close"
           onClick={requestClose}
         >
-          CLOSE
+          {messages.mobileNav.close}
         </button>
       </div>
 
@@ -595,12 +599,15 @@ const ArchiveStoryViewer = memo(function ArchiveStoryViewer({
             data-scrubbing={scrubIndex != null ? "1" : undefined}
             role="slider"
             tabIndex={0}
-            aria-label="Archive position"
+            aria-label={messages.a11y.archivePosition}
             aria-orientation="horizontal"
             aria-valuemin={1}
             aria-valuemax={images.length}
             aria-valuenow={progressIndex + 1}
-            aria-valuetext={`Image ${progressIndex + 1} of ${images.length}`}
+            aria-valuetext={formatMessage(messages.a11y.archiveValue, {
+              current: progressIndex + 1,
+              total: images.length,
+            })}
             onPointerDown={handleScrubDown}
             onPointerMove={handleScrubMove}
             onPointerUp={(event) => endScrub(event, true)}

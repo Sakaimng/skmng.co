@@ -4,13 +4,19 @@ export const LOCALE_STORAGE_KEY = "skmng-locale";
 
 export const LOCALE_CHANGED_EVENT = "skmng:locale-changed";
 
-export type Locale = "en" | "ja";
+export const LOCALES = ["en", "ja", "zh-Hant", "ko", "fr"] as const;
+
+export type Locale = (typeof LOCALES)[number];
+
+export function isLocale(value: string | null | undefined): value is Locale {
+  return LOCALES.some((locale) => locale === value);
+}
 
 export function getStoredLocale(): Locale | null {
   if (typeof window === "undefined") return null;
   try {
     const value = safeLocalStorage.getItem(LOCALE_STORAGE_KEY);
-    return value === "en" || value === "ja" ? value : null;
+    return isLocale(value) ? value : null;
   } catch {
     return null;
   }
@@ -18,7 +24,8 @@ export function getStoredLocale(): Locale | null {
 
 export function readLocale(): Locale {
   if (typeof document === "undefined") return "en";
-  return document.documentElement.dataset.locale === "ja" ? "ja" : "en";
+  const value = document.documentElement.dataset.locale;
+  return isLocale(value) ? value : "en";
 }
 
 export function applyLocale(locale: Locale) {
@@ -36,4 +43,4 @@ export function setLocale(locale: Locale) {
   window.dispatchEvent(new Event(LOCALE_CHANGED_EVENT));
 }
 
-export const localeInitScript = `(function(){try{var l=localStorage.getItem("${LOCALE_STORAGE_KEY}");if(l==="ja"){document.documentElement.lang="ja";document.documentElement.dataset.locale="ja";}else{document.documentElement.lang="en";document.documentElement.dataset.locale="en";}}catch(e){document.documentElement.lang="en";document.documentElement.dataset.locale="en";}})();`;
+export const localeInitScript = `(function(){try{var a=${JSON.stringify(LOCALES)};var l=localStorage.getItem("${LOCALE_STORAGE_KEY}");if(a.indexOf(l)<0)l="en";document.documentElement.lang=l;document.documentElement.dataset.locale=l;}catch(e){document.documentElement.lang="en";document.documentElement.dataset.locale="en";}})();`;

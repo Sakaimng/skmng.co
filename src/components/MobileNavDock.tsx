@@ -408,7 +408,7 @@ export function MobileNavDock({
                   style={{ "--i": menuLinks.length + 7 } as CSSProperties}
                 >
                   <span className="mobile-nav-dock__rise">
-                    <LanguageToggle className="mobile-nav-dock__lang-toggle" />
+                    <LanguageToggle className="mobile-nav-dock__lang-toggle" placement="up" />
                   </span>
                 </div>
               </div>

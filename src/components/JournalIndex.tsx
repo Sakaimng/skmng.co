@@ -77,7 +77,7 @@ export function JournalIndex({ entries }: { entries: JournalListItem[] }) {
         style={{ animationDelay: `${index * 0.04 + 0.06}s` }}
       >
         <span
-          className={`contact-link block leading-none text-foreground ${locale === "en" ? "uppercase" : ""}`}
+          className={`contact-link block leading-none text-foreground ${locale === "en" || locale === "fr" ? "uppercase" : ""}`}
         >
           {dateLabel}
         </span>

@@ -33,7 +33,7 @@ export function JournalArticle({ entry }: { entry: JournalEntry }) {
     <div className="fixed inset-0 z-[70] overflow-hidden bg-background">
       <div className="pointer-events-none fixed inset-x-0 top-[var(--site-chrome-edge)] z-[80] flex items-start justify-between pl-[var(--site-gutter-left)] pr-[var(--site-gutter-right)]">
         <div className="pointer-events-none flex items-center gap-[0.5em] text-foreground opacity-[var(--type-meta-opacity)]">
-          <p className={`m-0 leading-none tracking-[var(--type-micro-tracking)] ${locale === "en" ? "uppercase" : ""}`}>
+          <p className={`m-0 leading-none tracking-[var(--type-micro-tracking)] ${locale === "en" || locale === "fr" ? "uppercase" : ""}`}>
             {dateLabel}
           </p>
           <p className="m-0 leading-none">{timeLabel}</p>
