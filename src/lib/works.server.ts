@@ -7,7 +7,7 @@ import sharp from "sharp";
 import type { AssetImage } from "@/lib/assets";
 import { getAssetUrl } from "@/lib/assetUrls";
 import type { WorkProject } from "@/lib/works";
-import { getProjectCategory } from "@/lib/works";
+import { WORK_CATEGORY_ORDER, getProjectCategory } from "@/lib/works";
 
 /** Read intrinsic pixel size (header only — fast, cached by ISR). */
 const readImageSize = cache(async function readImageSize(
@@ -106,9 +106,10 @@ const readWorkProjects = cache(async function readWorkProjects(): Promise<WorkPr
   return projects
     .filter((project): project is WorkProject => project !== null)
     .sort((a, b) => {
-      if (a.category !== b.category) {
-        return a.category === "PORTRAIT" ? -1 : 1;
-      }
+      const categoryDelta =
+        WORK_CATEGORY_ORDER.indexOf(a.category) -
+        WORK_CATEGORY_ORDER.indexOf(b.category);
+      if (categoryDelta !== 0) return categoryDelta;
       return a.title.localeCompare(b.title, undefined, { sensitivity: "base" });
     });
 });

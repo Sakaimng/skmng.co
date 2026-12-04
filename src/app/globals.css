@@ -771,6 +771,16 @@ header .nav-link .nav-split-target::after,
   .info-about__column {
     width: 100%;
     max-width: none;
+    /* Cap the copy above the numeral. Longer alphabet text scrolls inside. */
+    max-height: calc(
+      100dvh - var(--site-page-pad-top) - var(--mobile-dock-clearance) - 0.45rem -
+        var(--info-mark-reserve)
+    );
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+    padding-bottom: 0.35rem;
   }
 
   .info-about__aside {
@@ -3517,6 +3527,23 @@ html[data-locale="fr"] .project-gallery__toggle-button[data-pg-toggle="slider"] 
   background: color-mix(in srgb, var(--foreground) 4%, transparent);
 }
 
+.project-case__zoom {
+  display: block;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  line-height: 0;
+  cursor: pointer;
+}
+
+.project-case__zoom:focus-visible {
+  outline: 1px solid var(--foreground);
+  outline-offset: 3px;
+}
+
 .project-case__photo,
 .project-case__thumb-photo {
   display: block;
@@ -3725,13 +3752,19 @@ html[data-locale="fr"] .project-gallery__toggle-button[data-pg-toggle="slider"] 
     line-height: 1;
   }
 
-  /* Keep continue-scroll cues above the % / Next band + dock. */
+  /* Below the language toggle and ONLINE, clear of the project title. */
   .project-case__prev-cue {
-    top: max(0.75rem, env(safe-area-inset-top));
-    left: var(--pc-pad);
+    top: calc(var(--site-chrome-edge) + 1.65rem);
+    left: var(--site-gutter-left);
+    right: var(--site-gutter-right);
     width: auto;
-    max-width: calc(100% - (var(--pc-pad) * 2));
+    max-width: none;
     margin: 0;
+  }
+
+  .project-case__prev-cue .project-case__cue-label {
+    max-width: 100%;
+    white-space: nowrap;
   }
 
   .project-case__next-cue {
@@ -3750,6 +3783,7 @@ html[data-locale="fr"] .project-gallery__toggle-button[data-pg-toggle="slider"] 
   }
 
   .project-case__column {
+    padding-top: max(10vh, calc(var(--site-chrome-edge) + 3.5rem));
     padding-bottom: calc(10vh + var(--mobile-dock-clearance));
   }
 
@@ -3761,5 +3795,29 @@ html[data-locale="fr"] .project-gallery__toggle-button[data-pg-toggle="slider"] 
     background: transparent;
     line-height: 1;
     cursor: pointer;
+  }
+}
+
+/* English and French uppercase on mobile matches the dock light/dark label,
+   which renders at 1rem. CJK locales keep their own sizes. */
+@media (max-width: 767px) {
+  html:is([lang="en"], [data-locale="en"], [lang="fr"], [data-locale="fr"]) {
+    --lang-ui-scale: 1;
+    --lang-nav-scale: 1;
+  }
+
+  html:is([lang="en"], [data-locale="en"], [lang="fr"], [data-locale="fr"]) .info-about {
+    --info-label: 1rem;
+    --info-para: 1rem;
+    --info-meta: 1rem;
+  }
+
+  html:is([lang="en"], [data-locale="en"], [lang="fr"], [data-locale="fr"]) .mobile-nav-dock__bar-word[data-fit],
+  html:is([lang="en"], [data-locale="en"], [lang="fr"], [data-locale="fr"]) .project-gallery__toggle-button[data-pg-toggle],
+  html:is([lang="en"], [data-locale="en"], [lang="fr"], [data-locale="fr"]) .mobile-nav-dock__label,
+  html:is([lang="en"], [data-locale="en"], [lang="fr"], [data-locale="fr"]) .mobile-nav-dock__label *,
+  html:is([lang="en"], [data-locale="en"], [lang="fr"], [data-locale="fr"]) .mobile-nav-dock__social-label,
+  html:is([lang="en"], [data-locale="en"], [lang="fr"], [data-locale="fr"]) .mobile-nav-dock__social-label * {
+    font-size: 1rem;
   }
 }

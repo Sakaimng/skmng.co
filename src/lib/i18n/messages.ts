@@ -18,6 +18,7 @@ export const messages = {
       categories: {
         PORTRAIT: "PORTRAIT",
         INTERIOR: "INTERIOR",
+        LOCATION: "LOCATION",
       },
       openProject: "Open project",
       list: "List",
@@ -119,6 +120,7 @@ export const messages = {
       categories: {
         PORTRAIT: "ポートレート",
         INTERIOR: "インテリア",
+        LOCATION: "ロケーション",
       },
       openProject: "プロジェクトを開く",
       list: "リスト",
@@ -220,6 +222,7 @@ export const messages = {
       categories: {
         PORTRAIT: "人像",
         INTERIOR: "室內",
+        LOCATION: "地點",
       },
       openProject: "開啟作品",
       list: "列表",
@@ -321,6 +324,7 @@ export const messages = {
       categories: {
         PORTRAIT: "포트레이트",
         INTERIOR: "인테리어",
+        LOCATION: "로케이션",
       },
       openProject: "프로젝트 열기",
       list: "리스트",
@@ -422,6 +426,7 @@ export const messages = {
       categories: {
         PORTRAIT: "PORTRAIT",
         INTERIOR: "INTÉRIEUR",
+        LOCATION: "LIEU",
       },
       openProject: "Ouvrir le projet",
       list: "Liste",

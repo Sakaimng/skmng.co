@@ -2,13 +2,18 @@ import type { AssetImage } from "@/lib/assets";
 
 export type { AssetImage as WorkImage };
 
-export type WorkCategoryId = "PORTRAIT" | "INTERIOR";
+export type WorkCategoryId = "PORTRAIT" | "INTERIOR" | "LOCATION";
 
-export const WORK_CATEGORY_ORDER: WorkCategoryId[] = ["PORTRAIT", "INTERIOR"];
+export const WORK_CATEGORY_ORDER: WorkCategoryId[] = [
+  "PORTRAIT",
+  "INTERIOR",
+  "LOCATION",
+];
 
 export const WORK_CATEGORY_LABELS: Record<WorkCategoryId, string> = {
   PORTRAIT: "PORTRAIT",
   INTERIOR: "INTERIOR",
+  LOCATION: "LOCATION",
 };
 
 export type WorkProject = {
@@ -32,21 +37,28 @@ const PORTRAIT_PROJECT_SLUGS = new Set([
   "TSUKASA",
 ]);
 
+const LOCATION_PROJECT_SLUGS = new Set(["SHIZUOKA", "NIIGATA"]);
+
 /** Portrait category order (directory list). */
 const PORTRAIT_PROJECT_ORDER = ["JESSIM", "TALLA", "TAMARA", "TSUKASA"];
 
+/** Location category order (directory list). */
+const LOCATION_PROJECT_ORDER = ["SHIZUOKA", "NIIGATA"];
+
 export function getProjectCategory(slug: string): WorkCategoryId {
-  return PORTRAIT_PROJECT_SLUGS.has(slug) ? "PORTRAIT" : "INTERIOR";
+  if (PORTRAIT_PROJECT_SLUGS.has(slug)) return "PORTRAIT";
+  if (LOCATION_PROJECT_SLUGS.has(slug)) return "LOCATION";
+  return "INTERIOR";
 }
 
 function sortProjectsInCategory(
   category: WorkCategoryId,
   projects: WorkProject[],
 ): WorkProject[] {
-  if (category === "PORTRAIT") {
-    const order = new Map(
-      PORTRAIT_PROJECT_ORDER.map((slug, index) => [slug, index]),
-    );
+  if (category === "PORTRAIT" || category === "LOCATION") {
+    const source =
+      category === "PORTRAIT" ? PORTRAIT_PROJECT_ORDER : LOCATION_PROJECT_ORDER;
+    const order = new Map(source.map((slug, index) => [slug, index]));
     return [...projects].sort((a, b) => {
       const aIndex = order.get(a.slug);
       const bIndex = order.get(b.slug);

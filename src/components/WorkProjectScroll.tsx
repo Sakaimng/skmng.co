@@ -13,6 +13,7 @@ import {
 import { gsap } from "gsap";
 
 import { useLocale } from "@/components/LocaleProvider";
+import { ProjectStoryLightbox } from "@/components/ProjectStoryLightbox";
 import { formatMessage } from "@/lib/i18n/messages";
 import { TickProgress } from "@/components/TickProgress";
 
@@ -179,6 +180,10 @@ export const WorkProjectScroll = memo(function WorkProjectScroll({
   const [mobile, setMobile] = useState(false);
   const [atEnd, setAtEnd] = useState(false);
   const [atStart, setAtStart] = useState(true);
+  const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
+  const lightboxOpenRef = useRef(false);
+  const openerRef = useRef<HTMLButtonElement | null>(null);
+  lightboxOpenRef.current = lightboxIndex !== null;
 
   const blocks = useMemo(() => buildBlocks(project.images), [project.images]);
   const ordered = useMemo(() => getOrderedProjects(projects), [projects]);
@@ -373,7 +378,7 @@ export const WorkProjectScroll = memo(function WorkProjectScroll({
     };
 
     const onWheel = (event: WheelEvent) => {
-      if (!navArmedRef.current || navigatingRef.current) return;
+      if (lightboxOpenRef.current || !navArmedRef.current || navigatingRef.current) return;
       const atBottom = atBottomEdge();
       const atTop = atTopEdge();
 
@@ -396,12 +401,12 @@ export const WorkProjectScroll = memo(function WorkProjectScroll({
     let touchY = 0;
 
     const onTouchStart = (event: TouchEvent) => {
-      if (!navArmedRef.current || navigatingRef.current) return;
+      if (lightboxOpenRef.current || !navArmedRef.current || navigatingRef.current) return;
       touchY = event.touches[0]?.clientY ?? 0;
     };
 
     const onTouchMove = (event: TouchEvent) => {
-      if (!navArmedRef.current || navigatingRef.current) return;
+      if (lightboxOpenRef.current || !navArmedRef.current || navigatingRef.current) return;
       const y = event.touches[0]?.clientY;
       if (y == null) return;
       const dy = touchY - y; // finger up → positive → continue downward
@@ -464,8 +469,27 @@ export const WorkProjectScroll = memo(function WorkProjectScroll({
     [scrollRootRef],
   );
 
+  const closeLightbox = useCallback(() => {
+    setLightboxIndex(null);
+    const opener = openerRef.current;
+    requestAnimationFrame(() => opener?.focus({ preventScroll: true }));
+  }, []);
+
+  const openLightbox = useCallback(
+    (index: number, opener: HTMLButtonElement) => {
+      openerRef.current = opener;
+      setLightboxIndex(index);
+    },
+    [],
+  );
+
   return (
-    <div ref={caseRootRef} className="project-case">
+    <>
+    <div
+      ref={caseRootRef}
+      className="project-case"
+      inert={lightboxIndex !== null ? true : undefined}
+    >
       <div ref={nextVeilRef} className="project-case__veil" aria-hidden />
       <div ref={prevVeilRef} className="project-case__veil" aria-hidden />
 
@@ -490,26 +514,46 @@ export const WorkProjectScroll = memo(function WorkProjectScroll({
                   className={`project-case__pair${block.alignEnd ? " is-end" : ""}`}
                 >
                   <div data-case-frame={block.mediaIndex} className="project-case__portrait">
-                    <ProjectPhoto
-                      image={block.left}
-                      alt={photographAlt}
-                      eager={block.mediaIndex === 0}
-                      early={block.mediaIndex < EARLY_FRAME_COUNT}
-                      sizes="(max-width: 767px) 96vw, 25vw"
-                      className="project-case__photo"
-                    />
+                    <button
+                      type="button"
+                      className="project-case__zoom"
+                      aria-label={formatMessage(messages.a11y.viewImage, {
+                        current: block.mediaIndex + 1,
+                      })}
+                      onClick={(event) => openLightbox(block.mediaIndex, event.currentTarget)}
+                    >
+                      <ProjectPhoto
+                        image={block.left}
+                        alt={photographAlt}
+                        eager={block.mediaIndex === 0}
+                        early={block.mediaIndex < EARLY_FRAME_COUNT}
+                        sizes="(max-width: 767px) 96vw, 25vw"
+                        className="project-case__photo"
+                      />
+                    </button>
                   </div>
                   <div
                     data-case-frame={block.mediaIndex + 1}
                     className="project-case__portrait"
                   >
-                    <ProjectPhoto
-                      image={block.right}
-                      alt={photographAlt}
-                      early={block.mediaIndex + 1 < EARLY_FRAME_COUNT}
-                      sizes="(max-width: 767px) 96vw, 25vw"
-                      className="project-case__photo"
-                    />
+                    <button
+                      type="button"
+                      className="project-case__zoom"
+                      aria-label={formatMessage(messages.a11y.viewImage, {
+                        current: block.mediaIndex + 2,
+                      })}
+                      onClick={(event) =>
+                        openLightbox(block.mediaIndex + 1, event.currentTarget)
+                      }
+                    >
+                      <ProjectPhoto
+                        image={block.right}
+                        alt={photographAlt}
+                        early={block.mediaIndex + 1 < EARLY_FRAME_COUNT}
+                        sizes="(max-width: 767px) 96vw, 25vw"
+                        className="project-case__photo"
+                      />
+                    </button>
                   </div>
                 </div>
               );
@@ -525,18 +569,27 @@ export const WorkProjectScroll = memo(function WorkProjectScroll({
                     : "project-case__wide"
                 }
               >
-                <ProjectPhoto
-                  image={image}
-                  alt={photographAlt}
-                  eager={block.mediaIndex === 0}
-                  early={block.mediaIndex < EARLY_FRAME_COUNT}
-                  sizes={
-                    block.type === "portrait"
-                      ? "(max-width: 767px) 96vw, 25vw"
-                      : "(max-width: 767px) 96vw, 58vw"
-                  }
-                  className="project-case__photo"
-                />
+                <button
+                  type="button"
+                  className="project-case__zoom"
+                  aria-label={formatMessage(messages.a11y.viewImage, {
+                    current: block.mediaIndex + 1,
+                  })}
+                  onClick={(event) => openLightbox(block.mediaIndex, event.currentTarget)}
+                >
+                  <ProjectPhoto
+                    image={image}
+                    alt={photographAlt}
+                    eager={block.mediaIndex === 0}
+                    early={block.mediaIndex < EARLY_FRAME_COUNT}
+                    sizes={
+                      block.type === "portrait"
+                        ? "(max-width: 767px) 96vw, 25vw"
+                        : "(max-width: 767px) 96vw, 58vw"
+                    }
+                    className="project-case__photo"
+                  />
+                </button>
               </div>
             );
           })}
@@ -607,5 +660,13 @@ export const WorkProjectScroll = memo(function WorkProjectScroll({
         </div>
       ) : null}
     </div>
+    {lightboxIndex !== null ? (
+      <ProjectStoryLightbox
+        images={project.images}
+        initialIndex={lightboxIndex}
+        onClose={closeLightbox}
+      />
+    ) : null}
+    </>
   );
 });

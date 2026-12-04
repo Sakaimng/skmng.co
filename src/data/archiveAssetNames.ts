@@ -42,7 +42,6 @@ export const archiveAssetNames = [
   "L1030715.jpg",
   "L1061786.jpg",
   "L1070626.jpg",
-  "L1061159-2.jpg",
   "L1000952.jpg",
   "L1000502.jpg",
   "L1050492.jpg",

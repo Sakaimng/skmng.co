@@ -43,7 +43,6 @@ export const archiveAssetDimensions: Record<string, readonly [number, number]> =
   "L1030715.jpg": [1356, 1808],
   "L1061786.jpg": [2400, 3200],
   "L1070626.jpg": [2400, 1350],
-  "L1061159-2.jpg": [1829, 2439],
   "L1000952.jpg": [2400, 3606],
   "L1000502.jpg": [2400, 4267],
   "L1050492.jpg": [2250, 3000],
