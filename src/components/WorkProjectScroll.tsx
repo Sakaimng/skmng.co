@@ -277,9 +277,28 @@ export const WorkProjectScroll = memo(function WorkProjectScroll({
       setProgress(Math.round(ratio * 100));
       setAtEnd(root.scrollTop + root.clientHeight >= root.scrollHeight - EDGE_PX);
       setAtStart(root.scrollTop <= EDGE_PX);
-      if (rail && frame) {
+      if (rail && frame && rail.offsetHeight > 0) {
         const travel = Math.max(0, rail.offsetHeight - frame.offsetHeight);
-        frame.style.transform = `translateY(${ratio * travel}px) scale(1.1)`;
+        const frameY = ratio * travel;
+        frame.style.transform = `translateY(${frameY}px) scale(1.1)`;
+
+        // The strip is scaled from its center. When that visual is taller than
+        // the screen, slide it with the scroll so the frame stays in view.
+        const scale = Number.parseFloat(getComputedStyle(rail).scale) || 1;
+        const visualHeight = rail.offsetHeight * scale;
+        const viewportH = window.innerHeight;
+        // The frame scales from its top-left, so it hangs past the last thumb.
+        const frameOverflow = frame.offsetHeight * scale * 0.1;
+        const frameVisualCenter = (frameY + frame.offsetHeight / 2) * scale;
+        const defaultTop = (viewportH - visualHeight) / 2;
+        const desiredTop = viewportH / 2 - frameVisualCenter;
+        const minTop = viewportH - visualHeight - frameOverflow;
+        const clampedTop =
+          visualHeight + frameOverflow <= viewportH
+            ? defaultTop
+            : Math.min(0, Math.max(minTop, desiredTop));
+        const shift = clampedTop - defaultTop;
+        rail.style.translate = shift ? `0 ${shift}px` : "";
       }
     };
 
@@ -288,6 +307,7 @@ export const WorkProjectScroll = memo(function WorkProjectScroll({
     const observer = new ResizeObserver(sync);
     observer.observe(root);
     if (columnRef.current) observer.observe(columnRef.current);
+    if (rail) observer.observe(rail);
     return () => {
       root.removeEventListener("scroll", sync);
       observer.disconnect();
