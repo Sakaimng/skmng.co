@@ -8,6 +8,13 @@ const nextConfig: NextConfig = {
   turbopack: {
     root: projectRoot,
   },
+  // Project pages read a generated manifest, not the JPEGs. Keep the photo
+  // library out of those functions — Vercel rejects a function over 250 MB.
+  outputFileTracingExcludes: {
+    "/project": ["./public/assets/**/*", "./raw-assets/**/*"],
+    "/project/[project]": ["./public/assets/**/*", "./raw-assets/**/*"],
+    "/sitemap.xml": ["./public/assets/**/*", "./raw-assets/**/*"],
+  },
   images: {
     // Assets are committed with the deployment, so responsive variants can be
     // generated safely instead of sending full-resolution JPEGs to every viewport.

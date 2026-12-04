@@ -1,28 +1,8 @@
-import fs from "fs/promises";
-import path from "path";
-import { cache } from "react";
-
-import sharp from "sharp";
-
+import { workAssetManifest } from "@/data/workAssetManifest";
 import type { AssetImage } from "@/lib/assets";
 import { getAssetUrl } from "@/lib/assetUrls";
 import type { WorkProject } from "@/lib/works";
 import { WORK_CATEGORY_ORDER, getProjectCategory } from "@/lib/works";
-
-/** Read intrinsic pixel size (header only — fast, cached by ISR). */
-const readImageSize = cache(async function readImageSize(
-  filePath: string,
-): Promise<{ width?: number; height?: number }> {
-  try {
-    const { width, height } = await sharp(filePath).metadata();
-    return { width, height };
-  } catch {
-    return {};
-  }
-});
-
-const ASSETS_DIR = path.join(process.cwd(), "public", "assets");
-const IMAGE_EXT = /\.(jpe?g|png|webp|gif|avif)$/i;
 
 /** Subdirs of `public/assets/` that are not client work projects. */
 const RESERVED_ASSET_DIRS = new Set(["portrait"]);
@@ -41,41 +21,26 @@ function workAssetKey(projectSlug: string, fileName: string) {
   return `${projectSlug}/${fileName}`;
 }
 
-const readProjectDir = cache(async function readProjectDir(
-  name: string,
-): Promise<WorkProject | null> {
-  const dir = path.join(ASSETS_DIR, name);
-  let entries: string[];
-  try {
-    entries = await fs.readdir(dir);
-  } catch {
-    return null;
-  }
+function projectFromManifest(name: string): WorkProject | null {
+  const files = workAssetManifest[name];
+  if (!files?.length) return null;
 
-  const images = entries
-    .filter((file) => IMAGE_EXT.test(file))
-    .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
-
-  if (!images.length) return null;
-
+  const images = [...files].sort((a, b) =>
+    a[0].localeCompare(b[0], undefined, { numeric: true }),
+  );
   const preferred = PROJECT_THUMBNAILS[name];
   const thumbnail =
-    preferred && images.includes(preferred) ? preferred : images[0]!;
+    preferred && images.some(([file]) => file === preferred)
+      ? preferred
+      : images[0]![0];
 
-  const imageEntries = await Promise.all(
-    images.map(async (imageName): Promise<AssetImage> => {
-      const { width, height } = await readImageSize(
-        path.join(dir, imageName),
-      );
-      return {
-        id: workAssetKey(name, imageName),
-        name: imageName,
-        url: getAssetUrl(workAssetKey(name, imageName)),
-        width,
-        height,
-      };
-    }),
-  );
+  const imageEntries: AssetImage[] = images.map(([imageName, width, height]) => ({
+    id: workAssetKey(name, imageName),
+    name: imageName,
+    url: getAssetUrl(workAssetKey(name, imageName)),
+    width,
+    height,
+  }));
 
   return {
     slug: name,
@@ -84,26 +49,11 @@ const readProjectDir = cache(async function readProjectDir(
     thumbnailUrl: getAssetUrl(workAssetKey(name, thumbnail)),
     images: imageEntries,
   };
-});
+}
 
-const readWorkProjects = cache(async function readWorkProjects(): Promise<WorkProject[]> {
-  let entries;
-  try {
-    entries = await fs.readdir(ASSETS_DIR, { withFileTypes: true });
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
-    throw error;
-  }
-
-  const projects = await Promise.all(
-    entries
-      .filter(
-        (entry) => entry.isDirectory() && !RESERVED_ASSET_DIRS.has(entry.name),
-      )
-      .map((entry) => readProjectDir(entry.name)),
-  );
-
-  return projects
+export async function getWorkProjects(): Promise<WorkProject[]> {
+  return Object.keys(workAssetManifest)
+    .map((name) => projectFromManifest(name))
     .filter((project): project is WorkProject => project !== null)
     .sort((a, b) => {
       const categoryDelta =
@@ -112,15 +62,11 @@ const readWorkProjects = cache(async function readWorkProjects(): Promise<WorkPr
       if (categoryDelta !== 0) return categoryDelta;
       return a.title.localeCompare(b.title, undefined, { sensitivity: "base" });
     });
-});
-
-export async function getWorkProjects(): Promise<WorkProject[]> {
-  return readWorkProjects();
 }
 
 export async function getWorkProject(slug: string): Promise<WorkProject | null> {
   const decoded = decodeURIComponent(slug);
   if (!decoded || decoded.includes("/") || decoded.includes("..")) return null;
   if (RESERVED_ASSET_DIRS.has(decoded)) return null;
-  return readProjectDir(decoded);
+  return projectFromManifest(decoded);
 }

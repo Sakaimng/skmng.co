@@ -2481,12 +2481,15 @@ html:not(.dark)
     padding-block: 0.28rem;
   }
 
-  /* Header language list, outside the nav dock. Same plate as the dock list
-     so the names stay readable over photographs. */
+  /* Header language list, outside the nav dock. Frosted plate so the names
+     stay readable over photographs. */
   .chrome-toggles-wrap .language-menu__list {
     box-sizing: border-box;
-    padding-inline: 0.7rem;
-    background: color-mix(in srgb, var(--background) 94%, var(--foreground));
+    margin-top: 0.4rem;
+    padding: 0.55rem 0.8rem 0.45rem;
+    border-radius: 14px;
+    background: color-mix(in srgb, var(--background) 58%, transparent);
+    -webkit-backdrop-filter: blur(40px) saturate(1.35);
   }
 
   .chrome-toggles-wrap .language-menu__option {
@@ -3104,15 +3107,20 @@ html[data-locale="fr"] .mobile-nav-dock__theme .theme-toggle {
   width: 100%;
 }
 
-/* The list opens over the links. A panel the full width of the sheet keeps
-   those labels from showing through. */
+/* The list opens over the links. A frosted panel the full width of the sheet
+   keeps those labels from showing through. */
 .mobile-nav-dock .language-menu[data-placement="up"] .language-menu__list {
-  left: calc(var(--dock-pad-x) * -1);
-  width: calc(100% + (var(--dock-pad-x) * 2));
+  left: calc(var(--dock-pad-x) * -1 + 0.45rem);
+  width: calc(100% + (var(--dock-pad-x) * 2) - 0.9rem);
   box-sizing: border-box;
   align-items: stretch;
-  padding: 0.7rem var(--dock-pad-x) 0.85rem;
-  background: color-mix(in srgb, var(--background) 94%, var(--foreground));
+  margin-bottom: 0.35rem;
+  padding: 0.65rem calc(var(--dock-pad-x) - 0.45rem) 0.6rem;
+  border-radius: 16px;
+  /* The sheet is clipped, so backdrop-filter on this list does not paint.
+     Keep the plate opaque enough that the links underneath stay hidden. */
+  background: color-mix(in srgb, var(--background) 92%, var(--foreground));
+  -webkit-backdrop-filter: blur(40px) saturate(1.35);
 }
 
 .mobile-nav-dock .language-menu__option {

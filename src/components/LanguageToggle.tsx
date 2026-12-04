@@ -22,6 +22,8 @@ const LOCALE_NAME: Record<Locale, string> = {
 };
 
 const TAP_QUERY = "(max-width: 767px), (hover: none)";
+const MOBILE_QUERY = "(max-width: 767px)";
+const MENU_BLUR = "blur(40px) saturate(1.35)";
 const CLOSE_MS = 220;
 
 type MenuPhase = "closed" | "opening" | "open" | "closing";
@@ -45,6 +47,7 @@ export function LanguageToggle({
 }) {
   const { locale, messages, setLocale } = useLocale();
   const [phase, setPhase] = useState<MenuPhase>("closed");
+  const [mobile, setMobile] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const listId = useId();
@@ -60,6 +63,14 @@ export function LanguageToggle({
   const closeMenu = () => {
     setPhase((current) => (current === "closed" || current === "closing" ? current : "closing"));
   };
+
+  useEffect(() => {
+    const query = window.matchMedia(MOBILE_QUERY);
+    const update = () => setMobile(query.matches);
+    update();
+    query.addEventListener("change", update);
+    return () => query.removeEventListener("change", update);
+  }, []);
 
   useEffect(() => {
     if (phase !== "opening") return;
@@ -173,6 +184,11 @@ export function LanguageToggle({
         role="listbox"
         aria-label={messages.a11y.language}
         hidden={!shown}
+        style={
+          mobile
+            ? { backdropFilter: MENU_BLUR, WebkitBackdropFilter: MENU_BLUR }
+            : undefined
+        }
       >
         {LOCALES.map((code, index) => (
           <li key={code} className="language-menu__mask">
