@@ -92,10 +92,52 @@ export function MobileNavDock({
   const isVisible = phase !== "closed";
   const activeItem = getActiveNavItem(currentPath);
   const pageFit = activeItem ? activeItem.key : "home";
-  const pageLabel = activeItem ? messages.nav[activeItem.key] : messages.mobileNav.home;
+  // Home has no page to indicate, so the button reads "Menu" there.
+  const pageLabel = activeItem ? messages.nav[activeItem.key] : messages.mobileNav.menu;
+  const [indicator, setIndicator] = useState({ label: pageLabel, fit: pageFit });
+  const [indicatorLeaving, setIndicatorLeaving] = useState<{
+    label: string;
+    fit: string;
+  } | null>(null);
+  const [indicatorEntered, setIndicatorEntered] = useState(true);
+  const indicatorRef = useRef(indicator);
+  indicatorRef.current = indicator;
   const reduceMotion =
     typeof window !== "undefined" &&
     window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  // Route changes slide the old page name up out of the pill and the new one
+  // up into it, the same motion as the Close swap.
+  useEffect(() => {
+    const current = indicatorRef.current;
+    if (current.label === pageLabel && current.fit === pageFit) return;
+    const next = { label: pageLabel, fit: pageFit };
+    if (reduceMotion) {
+      setIndicator(next);
+      return;
+    }
+    setIndicatorLeaving(current);
+    setIndicator(next);
+    setIndicatorEntered(false);
+  }, [pageLabel, pageFit, reduceMotion]);
+
+  useEffect(() => {
+    if (indicatorEntered) return;
+    let second = 0;
+    const first = requestAnimationFrame(() => {
+      second = requestAnimationFrame(() => setIndicatorEntered(true));
+    });
+    return () => {
+      cancelAnimationFrame(first);
+      cancelAnimationFrame(second);
+    };
+  }, [indicatorEntered, indicator.label]);
+
+  useEffect(() => {
+    if (!indicatorLeaving) return;
+    const timeout = window.setTimeout(() => setIndicatorLeaving(null), 520);
+    return () => window.clearTimeout(timeout);
+  }, [indicatorLeaving]);
 
   const finishClose = useCallback(() => {
     setPhase("closed");
@@ -402,15 +444,6 @@ export function MobileNavDock({
                     </span>
                   </li>
                 </ul>
-
-                <div
-                  className="mobile-nav-dock__lang"
-                  style={{ "--i": menuLinks.length + 7 } as CSSProperties}
-                >
-                  <span className="mobile-nav-dock__rise">
-                    <LanguageToggle className="mobile-nav-dock__lang-toggle" placement="up" />
-                  </span>
-                </div>
               </div>
             </div>
           </>
@@ -430,22 +463,32 @@ export function MobileNavDock({
           disabled={!interactive}
           onClick={toggleMenu}
         >
-          <span className="mobile-nav-dock__bar-lines" aria-hidden>
-            <i />
-            <i />
-            <i />
-          </span>
           <span
             className="mobile-nav-dock__bar-pill"
             aria-hidden
             style={{ color: "var(--background)" }}
           >
+            {indicatorLeaving ? (
+              <span
+                key={`${indicatorLeaving.fit}:${indicatorLeaving.label}`}
+                className="mobile-nav-dock__bar-word mobile-nav-dock__bar-word--leave"
+                data-fit={indicatorLeaving.fit}
+                style={{ color: "var(--background)", WebkitTextFillColor: "var(--background)" }}
+              >
+                {indicatorLeaving.label}
+              </span>
+            ) : null}
             <span
-              className="mobile-nav-dock__bar-word mobile-nav-dock__bar-word--rest"
-              data-fit={pageFit}
+              key={`${indicator.fit}:${indicator.label}`}
+              className={`mobile-nav-dock__bar-word mobile-nav-dock__bar-word--rest${
+                indicatorLeaving && !indicatorEntered
+                  ? " mobile-nav-dock__bar-word--from-below"
+                  : ""
+              }`}
+              data-fit={indicator.fit}
               style={{ color: "var(--background)", WebkitTextFillColor: "var(--background)" }}
             >
-              {pageLabel}
+              {indicator.label}
             </span>
             <span
               className="mobile-nav-dock__bar-word mobile-nav-dock__bar-word--active"
@@ -456,7 +499,11 @@ export function MobileNavDock({
             </span>
           </span>
         </button>
-        {/* Sibling of the bar button (buttons can't nest); sits over its right end. */}
+        {/* Siblings of the bar button (buttons can't nest): language at its left
+            end, light / dark at its right end, the menu button between them. */}
+        <div className="mobile-nav-dock__langbar">
+          <LanguageToggle className="mobile-nav-dock__lang-toggle" placement="up" />
+        </div>
         <div ref={themeRef} className="mobile-nav-dock__theme">
           <ThemeToggle />
         </div>

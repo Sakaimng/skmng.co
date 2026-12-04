@@ -658,7 +658,7 @@ export function SiteHeader({
       {/* Language — fixed top-left (all viewports) */}
       <div
         ref={chromeTogglesWrapRef}
-        className={`chrome-toggles-wrap fixed top-[var(--site-chrome-edge)] left-0 z-40 pointer-events-auto select-none transition-opacity duration-300 pl-[var(--site-gutter-left)] md:pl-0 ${
+        className={`chrome-toggles-wrap fixed top-[var(--site-chrome-edge)] left-0 z-40 pointer-events-auto select-none transition-opacity duration-300 pl-[var(--site-gutter-left)] max-md:hidden md:pl-0 ${
           workChromeDifference ? "work-chrome-difference" : ""
         } ${isPreloading ? "pointer-events-none opacity-0" : "opacity-100"}`}
       >
@@ -667,15 +667,13 @@ export function SiteHeader({
 
       {/* LIVE — top right */}
       <div
-        className={`live-indicator-wrap fixed right-[var(--site-gutter-right)] top-[var(--site-chrome-edge)] z-40 flex items-center pointer-events-none select-none transition-opacity duration-300 ${isPreloading ? "opacity-0" : "opacity-100"}`}
+        className={`live-indicator-wrap fixed right-[var(--site-gutter-right)] top-[var(--site-chrome-edge)] z-40 flex items-center pointer-events-none select-none transition-opacity duration-300 ${
+          workChromeDifference ? "work-chrome-difference " : ""
+        }${isPreloading ? "opacity-0" : "opacity-100"}`}
       >
         <span className="live-indicator flex items-center gap-2" aria-label={messages.a11y.live}>
           <span className="live-indicator-dot" aria-hidden />
-          <span
-            className={`site-chrome-text font-semibold uppercase leading-none tracking-[0.14em]${
-              workChromeDifference ? " work-chrome-difference" : ""
-            }`}
-          >
+          <span className="site-chrome-text font-semibold uppercase leading-none tracking-[0.14em]">
             {messages.chrome.online}
           </span>
         </span>

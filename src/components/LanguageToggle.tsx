@@ -49,6 +49,7 @@ export function LanguageToggle({
   const [phase, setPhase] = useState<MenuPhase>("closed");
   const [mobile, setMobile] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLUListElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const listId = useId();
   const shown = phase !== "closed";
@@ -122,10 +123,47 @@ export function LanguageToggle({
   };
 
   const focusOption = (index: number) => {
-    const buttons = rootRef.current?.querySelectorAll<HTMLButtonElement>(".language-menu__option");
+    const buttons = listRef.current?.querySelectorAll<HTMLButtonElement>(".language-menu__option");
     if (!buttons?.length) return;
     buttons[(index + buttons.length) % buttons.length]?.focus();
   };
+
+  const list = (
+    <ul
+      ref={listRef}
+      id={listId}
+      className="language-menu__list"
+      role="listbox"
+      aria-label={messages.a11y.language}
+      hidden={!shown}
+      style={
+        mobile
+          ? { backdropFilter: MENU_BLUR, WebkitBackdropFilter: MENU_BLUR }
+          : undefined
+      }
+    >
+      {LOCALES.map((code, index) => (
+        <li key={code} className="language-menu__mask">
+          <span className="language-menu__rise" style={{ "--i": index } as CSSProperties}>
+            <button
+              type="button"
+              className="language-menu__option"
+              role="option"
+              aria-selected={code === locale}
+              onClick={() => choose(code)}
+              onKeyDown={(event) => {
+                if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+                event.preventDefault();
+                focusOption(index + (event.key === "ArrowDown" ? 1 : -1));
+              }}
+            >
+              {LOCALE_NAME[code]}
+            </button>
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
 
   return (
     <div
@@ -143,6 +181,11 @@ export function LanguageToggle({
         if (usesTapMenu()) return;
         const next = event.relatedTarget;
         if (next instanceof Node && rootRef.current?.contains(next)) return;
+        // Safari does not focus a button on mouse down, so the focused toggle
+        // blurs with no related element while the pointer is still pressing an
+        // option. That is a click, not focus leaving by keyboard. Closing here
+        // slid the options away before mouse up and the click missed.
+        if (next === null && rootRef.current?.matches(":hover")) return;
         closeMenu();
       }}
     >
@@ -178,39 +221,7 @@ export function LanguageToggle({
           ))}
         </span>
       </button>
-      <ul
-        id={listId}
-        className="language-menu__list"
-        role="listbox"
-        aria-label={messages.a11y.language}
-        hidden={!shown}
-        style={
-          mobile
-            ? { backdropFilter: MENU_BLUR, WebkitBackdropFilter: MENU_BLUR }
-            : undefined
-        }
-      >
-        {LOCALES.map((code, index) => (
-          <li key={code} className="language-menu__mask">
-            <span className="language-menu__rise" style={{ "--i": index } as CSSProperties}>
-              <button
-                type="button"
-                className="language-menu__option"
-                role="option"
-                aria-selected={code === locale}
-                onClick={() => choose(code)}
-                onKeyDown={(event) => {
-                  if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
-                  event.preventDefault();
-                  focusOption(index + (event.key === "ArrowDown" ? 1 : -1));
-                }}
-              >
-                {LOCALE_NAME[code]}
-              </button>
-            </span>
-          </li>
-        ))}
-      </ul>
+      {list}
     </div>
   );
 }

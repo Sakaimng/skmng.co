@@ -67,9 +67,10 @@ html[data-locale="ja"] {
   --lang-ui-scale: 0.88;
 }
 
+/* Nav links match the language toggle (1rem) in Traditional Chinese. */
 html[lang="zh-Hant"],
 html[data-locale="zh-Hant"] {
-  --lang-nav-scale: 1.58;
+  --lang-nav-scale: 1;
   --lang-ui-scale: 1.4;
 }
 
@@ -2449,11 +2450,6 @@ html:not(.dark)
   }
 }
 
-.mobile-nav-dock__lang {
-  position: relative;
-  z-index: 2;
-}
-
 .language-menu__option {
   appearance: none;
   background: transparent;
@@ -2481,35 +2477,55 @@ html:not(.dark)
     padding-block: 0.28rem;
   }
 
-  /* Header language list, outside the nav dock. Frosted plate so the names
-     stay readable over photographs. */
-  .chrome-toggles-wrap .language-menu__list {
-    box-sizing: border-box;
-    margin-top: 0.4rem;
-    padding: 0.55rem 0.8rem 0.45rem;
-    border-radius: 14px;
-    background: color-mix(in srgb, var(--background) 58%, transparent);
-    -webkit-backdrop-filter: blur(40px) saturate(1.35);
+  /* Plate transition on phones (the list lives in the nav dock). The plate
+     fades while a mask uncovers it from the trigger side; the rows keep their
+     own rise inside. LanguageToggle mounts the list in "opening" and moves it
+     to "open" two frames later, which drives the transition. */
+  .language-menu[data-placement="down"] .language-menu__list {
+    --lang-plate-hidden: inset(0 0 100% 0);
   }
 
-  .chrome-toggles-wrap .language-menu__option {
-    color: var(--foreground);
+  .language-menu[data-placement="up"] .language-menu__list {
+    --lang-plate-hidden: inset(100% 0 0 0);
   }
 
-  /* Keep difference-blend on the EN trigger only. Blending the whole wrap
-     would invert this plate along with the label. The class is repeated so
-     this beats the gallery blend rule, whose :is() specificity counts the
-     header selector. */
-  html:not(.dark) body[data-home-gallery-over-imagery="1"] div.chrome-toggles-wrap.chrome-toggles-wrap,
-  html:not(.dark) body[data-archive-chrome-bright="1"] div.chrome-toggles-wrap.chrome-toggles-wrap,
-  html:not(.dark) :is(html, body)[data-work-chrome="1"] .chrome-toggles-wrap.work-chrome-difference {
-    mix-blend-mode: normal;
+  .language-menu__list {
+    opacity: 1;
+    clip-path: inset(0);
+    transition:
+      opacity 0.28s cubic-bezier(0.33, 1, 0.68, 1),
+      clip-path 0.55s cubic-bezier(0.16, 1, 0.3, 1);
   }
 
-  html:not(.dark) body[data-home-gallery-over-imagery="1"] .chrome-toggles-wrap .language-menu__trigger,
-  html:not(.dark) body[data-archive-chrome-bright="1"] .chrome-toggles-wrap .language-menu__trigger,
-  html:not(.dark) :is(html, body)[data-work-chrome="1"] .chrome-toggles-wrap.work-chrome-difference .language-menu__trigger {
-    mix-blend-mode: difference;
+  .language-menu[data-phase="opening"] .language-menu__list {
+    opacity: 0;
+    clip-path: var(--lang-plate-hidden);
+  }
+
+  .language-menu[data-phase="closing"] .language-menu__list {
+    opacity: 0;
+    clip-path: var(--lang-plate-hidden);
+    transition:
+      opacity 0.2s cubic-bezier(0.33, 1, 0.68, 1),
+      clip-path 0.22s cubic-bezier(0.65, 0, 0.35, 1);
+  }
+}
+
+@media (max-width: 767px) and (prefers-reduced-motion: reduce) {
+  .language-menu__list,
+  .language-menu[data-phase="closing"] .language-menu__list {
+    transition: none;
+  }
+}
+
+/* Desktop, light mode. Over the gallery and project pages the header wrapper
+   is difference-blended with the page. Black option text inverts to white on
+   the white page and the list disappears, so the names use the same white as
+   the EN label and invert the same way. Mobile has its own plate above. */
+@media (min-width: 768px) {
+  html:not(.dark) body[data-home-gallery-over-imagery="1"] .chrome-toggles-wrap .language-menu__option,
+  html:not(.dark) body[data-archive-chrome-bright="1"] .chrome-toggles-wrap .language-menu__option,
+  html:not(.dark) :is(html, body)[data-work-chrome="1"] .chrome-toggles-wrap.work-chrome-difference .language-menu__option {
     color: var(--color-white);
   }
 }
@@ -2616,6 +2632,8 @@ html:not(.dark)
 
 .mobile-nav-dock__bar {
   --bar-pill-width: var(--mobile-dock-pill-width);
+  /* The pill is the menu button; it sits centred in the bar. */
+  --bar-pill-left: calc(50% - var(--bar-pill-width) / 2);
   position: relative;
   z-index: 2;
   display: block;
@@ -2641,62 +2659,10 @@ html:not(.dark)
   outline-offset: 3px;
 }
 
-.mobile-nav-dock__bar-lines {
-  position: absolute;
-  top: 50%;
-  left: calc(7px + var(--bar-pill-width) + 0.95rem);
-  width: 1.375rem;
-  height: calc(1.2px + 0.625rem);
-  margin-top: calc(-0.6px - 0.3125rem);
-  pointer-events: none;
-  transition: transform 0.6s var(--mobile-dock-ease);
-}
-
-.mobile-nav-dock__bar-lines i {
-  position: absolute;
-  left: 0;
-  display: block;
-  width: 100%;
-  height: 1.2px;
-  background: var(--foreground);
-  transition:
-    transform 0.5s var(--mobile-dock-ease),
-    opacity 0.2s ease;
-}
-
-.mobile-nav-dock__bar-lines i:first-child {
-  top: 0;
-}
-
-.mobile-nav-dock__bar-lines i:nth-child(2) {
-  top: 0.3125rem;
-}
-
-.mobile-nav-dock__bar-lines i:nth-child(3) {
-  top: 0.625rem;
-}
-
-.mobile-nav-dock__bar.is-active .mobile-nav-dock__bar-lines {
-  transform: rotate(90deg);
-}
-
-.mobile-nav-dock__bar.is-active .mobile-nav-dock__bar-lines i:first-child {
-  transform: translateY(0.3125rem) rotate(45deg) scaleX(0.8);
-}
-
-.mobile-nav-dock__bar.is-active .mobile-nav-dock__bar-lines i:nth-child(2) {
-  opacity: 0;
-  transform: scaleX(0);
-}
-
-.mobile-nav-dock__bar.is-active .mobile-nav-dock__bar-lines i:nth-child(3) {
-  transform: translateY(-0.3125rem) rotate(-45deg) scaleX(0.8);
-}
-
 .mobile-nav-dock__bar-pill {
   position: absolute;
   top: 7px;
-  left: 7px;
+  left: var(--bar-pill-left);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -2794,7 +2760,18 @@ html[data-locale="fr"] .mobile-nav-dock__bar-word[data-fit="close"] { font-size:
   transform: translateY(100%);
 }
 
-.mobile-nav-dock__bar.is-active .mobile-nav-dock__bar-word--rest {
+/* Route change: the new name rises into the pill, the old one leaves upward. */
+.mobile-nav-dock__bar-word--from-below {
+  transform: translateY(100%);
+}
+
+.mobile-nav-dock__bar-word--leave {
+  transform: translateY(-100%);
+}
+
+.mobile-nav-dock__bar.is-active .mobile-nav-dock__bar-word--rest,
+.mobile-nav-dock__bar.is-active .mobile-nav-dock__bar-word--leave,
+.mobile-nav-dock__bar.is-active .mobile-nav-dock__bar-word--from-below {
   transform: translateY(-100%);
 }
 
@@ -3095,31 +3072,59 @@ html[data-locale="fr"] .mobile-nav-dock__theme .theme-toggle {
   padding: 0.05rem 0;
 }
 
-.mobile-nav-dock__lang {
-  margin-top: var(--dock-lang-mt);
-  min-height: var(--dock-lang-min-h);
+/* Language — left end of the bar, mirroring the light / dark switch. The cell
+   spans the bar so the list can open upward at the full width of the nav
+   menu; only the trigger takes pointer events. */
+.mobile-nav-dock__langbar {
+  position: absolute;
+  z-index: 3;
+  top: 0;
+  right: 0;
+  left: 0;
+  height: var(--mobile-dock-bar);
+  padding-left: 0.45rem;
   display: flex;
   align-items: center;
+  pointer-events: none;
 }
 
-.mobile-nav-dock__lang > .mobile-nav-dock__rise,
-.mobile-nav-dock .language-menu {
-  width: 100%;
+.mobile-nav-dock .mobile-nav-dock__langbar .language-menu {
+  position: static;
+  width: max-content;
 }
 
-/* The list opens over the links. A frosted panel the full width of the sheet
-   keeps those labels from showing through. */
+.mobile-nav-dock .mobile-nav-dock__langbar .language-menu__trigger {
+  height: var(--mobile-dock-bar);
+  min-width: 44px;
+  padding: 0 0.7rem;
+  justify-content: center;
+  font-size: 1rem;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  text-transform: none;
+  cursor: pointer;
+  pointer-events: auto;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.mobile-nav-dock .mobile-nav-dock__langbar .language-menu__trigger::after {
+  display: none;
+}
+
+/* The list opens over the page and the nav menu, as wide as the nav menu.
+   A frosted plate keeps whatever is underneath from showing through. */
 .mobile-nav-dock .language-menu[data-placement="up"] .language-menu__list {
-  left: calc(var(--dock-pad-x) * -1 + 0.45rem);
-  width: calc(100% + (var(--dock-pad-x) * 2) - 0.9rem);
+  right: -3px;
+  bottom: 100%;
+  left: -3px;
+  width: auto;
   box-sizing: border-box;
   align-items: stretch;
   margin-bottom: 0.35rem;
-  padding: 0.65rem calc(var(--dock-pad-x) - 0.45rem) 0.6rem;
+  padding: 0.65rem calc(var(--dock-pad-x) + 3px) 0.6rem;
   border-radius: 16px;
-  /* The sheet is clipped, so backdrop-filter on this list does not paint.
-     Keep the plate opaque enough that the links underneath stay hidden. */
-  background: color-mix(in srgb, var(--background) 92%, var(--foreground));
+  pointer-events: auto;
+  background: color-mix(in srgb, var(--background) 96%, var(--foreground));
   -webkit-backdrop-filter: blur(40px) saturate(1.35);
 }
 
@@ -3141,8 +3146,6 @@ html[data-locale="fr"] .mobile-nav-dock__theme .theme-toggle {
   .mobile-nav-dock__content,
   .mobile-nav-dock__rise,
   .mobile-nav-dock__rule,
-  .mobile-nav-dock__bar-lines,
-  .mobile-nav-dock__bar-lines i,
   .mobile-nav-dock__bar-word {
     transition-duration: 0.01ms !important;
     transition-delay: 0ms !important;
@@ -3306,10 +3309,22 @@ html[data-locale="fr"] .project-gallery__toggle-button[data-pg-toggle="slider"] 
   font-size: calc(1rem * 0.64);
 }
 
+/* List / Slider match the nav links (1rem) in Traditional Chinese. */
+html[lang="zh-Hant"] .project-gallery__toggle-button,
+html[data-locale="zh-Hant"] .project-gallery__toggle-button {
+  font-size: 1rem;
+}
+
 .project-gallery__crosshair-label,
-.project-gallery__crosshair-label > span,
+  .project-gallery__crosshair-label > span,
 .live-indicator > .site-chrome-text {
   font-size: calc(1rem * var(--lang-ui-scale));
+}
+
+/* ONLINE matches the language toggle (1rem) in Traditional Chinese. */
+html[lang="zh-Hant"] .live-indicator > .site-chrome-text,
+html[data-locale="zh-Hant"] .live-indicator > .site-chrome-text {
+  font-size: 1rem;
 }
 
 .project-gallery__list {
@@ -3832,6 +3847,14 @@ html[data-locale="fr"] .project-gallery__toggle-button[data-pg-toggle="slider"] 
     background: transparent;
     line-height: 1;
     cursor: pointer;
+  }
+}
+
+/* The dock light/dark label renders at 1rem in every language, so the page
+   label in the pill (and its Close twin) uses the same size everywhere. */
+@media (max-width: 767px) {
+  html:is([lang], [data-locale]) .mobile-nav-dock__bar-word[data-fit] {
+    font-size: 1rem;
   }
 }
 
