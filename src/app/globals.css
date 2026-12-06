@@ -1512,12 +1512,12 @@ body[data-archive-lightbox-open="1"] .sb-archive {
   pointer-events: none;
 }
 
-/* Promote camera layers for the whole intro — not only after it finishes —
-   so zoom/pan paints stay on compositor-friendly surfaces. */
+/* Promote camera layers only while moving — permanent will-change on every
+   idle frame kept hundreds of compositor surfaces alive. */
 .sb-stage[data-intro="running"] .sb-scaler,
 .sb-stage[data-intro="running"] .sb-world,
-.sb-stage[data-intro="done"] .sb-scaler,
-.sb-stage[data-intro="done"] .sb-world {
+.sb-stage[data-moving="1"] .sb-scaler,
+.sb-stage[data-moving="1"] .sb-world {
   will-change: transform;
 }
 
@@ -1587,7 +1587,8 @@ body[data-archive-lightbox-open="1"] .sb-archive {
   border-radius: var(--sb-world-radius);
 }
 
-.sb-stage[data-intro="done"] .sb-world-card__visual {
+.sb-stage[data-moving="1"] .sb-world-card__visual,
+.sb-stage[data-intro="running"] .sb-world-card__visual {
   will-change: transform;
 }
 
@@ -1643,7 +1644,6 @@ body[data-archive-lightbox-open="1"] .sb-archive {
   pointer-events: none;
   transform: scale(var(--sb-world-k));
   transform-origin: 0 0;
-  will-change: transform;
 }
 
 .sb-world-card__name {
@@ -1668,7 +1668,6 @@ body[data-archive-lightbox-open="1"] .sb-archive {
   font-size: 0.62rem;
   line-height: 1;
   transform: translate(-50%, -50%) scale(var(--sb-world-k));
-  will-change: transform;
   font-weight: 400;
   user-select: none;
   pointer-events: none;

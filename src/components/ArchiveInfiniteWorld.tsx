@@ -15,6 +15,7 @@ import { gsap } from "gsap";
 import { useLocale } from "@/components/LocaleProvider";
 import { formatMessage } from "@/lib/i18n/messages";
 import type { AssetImage } from "@/lib/assets";
+import { getArchiveGridUrl } from "@/lib/assetUrls";
 import {
   ARCHIVE_GRID_SIZES,
   GRID_IMAGE_QUALITY,
@@ -50,13 +51,15 @@ const INTRO_SCALE_START = 0.22;
 /** Any scroll above this counts as active (not speed-gated). */
 const SCROLL_ACTIVE_EPS = 0.01;
 /** Catch up toward zoom-out while scrolling — keep soft on desktop. */
-const SCALE_ZOOM_OUT_EASE = 0.035;
-/** Drift back to idle — keep long on desktop so the grid doesn’t bounce. */
-const SCALE_RESET_EASE = 0.016;
+const SCALE_ZOOM_OUT_EASE = 0.045;
+/** Drift back to idle — shorter RAF tail than before (was 0.016). */
+const SCALE_RESET_EASE = 0.028;
+/** Snap the rest of the way once this close to idle — ends RAF sooner. */
+const SCALE_SNAP_EPS = 0.008;
 /** How fast scroll-activity rises once scrolling starts. */
-const ACTIVITY_ATTACK = 0.12;
+const ACTIVITY_ATTACK = 0.14;
 /** How fast scroll-activity fades after input stops. */
-const ACTIVITY_RELEASE = 0.02;
+const ACTIVITY_RELEASE = 0.035;
 /** Mobile/touch: snappier zoom-out + reset (desktop stays soft). */
 const MOBILE_SCALE_ZOOM_OUT_EASE = 0.16;
 const MOBILE_SCALE_RESET_EASE = 0.09;
@@ -80,8 +83,10 @@ const MOBILE_FEEL_MQ = "(max-width: 767px), ((hover: none) and (pointer: coarse)
 const PERSPECTIVE = 1800;
 /** Extra cells mounted beyond the true visible frustum. */
 const VIS_MARGIN_CELLS = 1;
+/** Intro mounts without the extra ring — rim still reads, far fewer decode hits. */
+const INTRO_VIS_MARGIN_CELLS = 0;
 /** Coalesce world remounts — larger bucket = fewer React commits while panning. */
-const SYNC_BUCKET_CELLS = 1;
+const SYNC_BUCKET_CELLS = 2;
 /**
  * Cinematic intro: start at INTRO_SCALE_START (past scroll zoom-out),
  * radial-reveal the field, then ease the camera into SCALE_IDLE after the
@@ -99,8 +104,9 @@ const INTRO_ZOOM_PAUSE_S = 0.12;
 /** Even-paced approach — avoids early-frame thrash from aggressive ease-out. */
 const INTRO_ZOOM_S = 1.5;
 const INTRO_SAFETY_PAD_S = 0.85;
-/** During intro zoom, recompute per-card globe every Nth paint (camera every frame). */
-const INTRO_CARD_PAINT_EVERY = 2;
+/** During intro zoom / scale settle, recompute per-card globe every Nth paint. */
+const INTRO_CARD_PAINT_EVERY = 4;
+const SCALE_CARD_PAINT_EVERY = 3;
 /**
  * One shared inner globe for the whole field. Sized from the viewport
  * diagonal so every card rides the same shell (not a tiny local wrap).
@@ -218,6 +224,7 @@ function collectVisibleCards(
   viewW: number,
   viewH: number,
   scale: number,
+  margin = VIS_MARGIN_CELLS,
 ): VisibleCard[] {
   if (!images.length) return [];
 
@@ -227,6 +234,7 @@ function collectVisibleCards(
     viewW,
     viewH,
     scale,
+    margin,
   );
   const focus = focusFromCam(camX, camY, viewW, viewH, scale);
   const bestByIndex = new Map<number, { key: string; dist: number }>();
@@ -272,14 +280,18 @@ type Slotted<T> = T & { slot: number; parked: boolean };
  * recycles DOM nodes instead of mounting new ones. Every fresh card made
  * WebKit allocate new layer backing stores — ~100 MB/s of graphics memory in
  * Safari while panning, often never reclaimed — whereas a recycled node
- * repaints into surfaces it already owns. Slots that fall out of view stay
- * mounted but parked (hidden) so the pool never shrinks and regrows, and the
- * output stays sorted by slot so React never moves nodes.
+ * repaints into surfaces it already owns.
+ *
+ * By default out-of-view slots stay parked (hidden). Pass `shrink: true` after
+ * the intro (or when the parked pool balloons) so we drop surplus nodes and
+ * reclaim decode / compositor memory from the wide intro frustum.
  */
 function assignSlots<T extends { key: string }>(
   prev: Slotted<T>[],
   next: T[],
+  options?: { shrink?: boolean },
 ): Slotted<T>[] {
+  const shrink = options?.shrink === true;
   const nextKeys = new Set(next.map((item) => item.key));
   // Parked slots still own their key, so a returning item reclaims its node.
   const prevSlot = new Map(prev.map((item) => [item.key, item.slot]));
@@ -299,9 +311,11 @@ function assignSlots<T extends { key: string }>(
     const slot = free.length ? free.shift()! : fresh++;
     bySlot.set(slot, { ...item, slot, parked: false });
   }
-  for (const item of prev) {
-    if (!bySlot.has(item.slot)) {
-      bySlot.set(item.slot, item.parked ? item : { ...item, parked: true });
+  if (!shrink) {
+    for (const item of prev) {
+      if (!bySlot.has(item.slot)) {
+        bySlot.set(item.slot, item.parked ? item : { ...item, parked: true });
+      }
     }
   }
   return [...bySlot.values()].sort((a, b) => a.slot - b.slot);
@@ -373,6 +387,7 @@ export function ArchiveInfiniteWorld({
   /** True while the intro zoom tween is driving scrollScaleRef. */
   const introZoomingRef = useRef(false);
   const introCardPaintTickRef = useRef(0);
+  const scaleCardPaintTickRef = useRef(0);
   const introPaintRafRef = useRef(0);
   const onIntroCompleteRef = useRef(onIntroComplete);
   const rafRef = useRef(0);
@@ -383,6 +398,8 @@ export function ArchiveInfiniteWorld({
   const enabledRef = useRef(enabled);
   const visibleKeyRef = useRef("");
   const syncBucketRef = useRef("");
+  /** Drop surplus parked slots once after intro (wide frustum → idle). */
+  const shrinkPoolOnceRef = useRef(false);
   /** First frustum loads eagerly for LCP; later pan-in tiles stay lazy. */
   const initialEagerDoneRef = useRef(false);
   const cardElsRef = useRef(
@@ -391,6 +408,8 @@ export function ArchiveInfiniteWorld({
       {
         root: HTMLElement;
         visual: HTMLElement | null;
+        worldX: number;
+        worldY: number;
         lastTransform: string;
       }
     >(),
@@ -415,11 +434,22 @@ export function ArchiveInfiniteWorld({
       cardElsRef.current.delete(key);
       return;
     }
+    const wx = Number(el.dataset.worldX);
+    const wy = Number(el.dataset.worldY);
     cardElsRef.current.set(key, {
       root: el,
       visual: el.querySelector<HTMLElement>(".sb-world-card__visual"),
+      worldX: Number.isFinite(wx) ? wx : 0,
+      worldY: Number.isFinite(wy) ? wy : 0,
       lastTransform: "",
     });
+  }, []);
+
+  const setMoving = useCallback((moving: boolean) => {
+    const stage = stageRef.current;
+    if (!stage) return;
+    if (moving) stage.setAttribute("data-moving", "1");
+    else stage.removeAttribute("data-moving");
   }, []);
 
   const syncVisible = useCallback(
@@ -437,6 +467,10 @@ export function ArchiveInfiniteWorld({
       const scale =
         introCollectScaleRef.current ??
         Math.min(Math.max(scrollScaleRef.current, SCALE_MIN), SCALE_IDLE);
+      const margin =
+        introCollectScaleRef.current != null
+          ? INTRO_VIS_MARGIN_CELLS
+          : VIS_MARGIN_CELLS;
       const next = collectVisibleCards(
         images,
         cols,
@@ -446,15 +480,13 @@ export function ArchiveInfiniteWorld({
         viewW,
         viewH,
         scale,
+        margin,
       );
       if (!initialEagerDoneRef.current) {
         initialEagerDoneRef.current = true;
         for (const card of next) {
-          // Warm the apex ring for the radial intro — not the whole frustum.
-          const ring =
-            Math.abs(card.worldX / CELL_W) <= 1.5 &&
-            Math.abs(card.worldY / CELL_H) <= 1.5;
-          if (card.primary || ring) card.eager = true;
+          // Apex only until the intro settles — ring eager was decode thrash.
+          if (card.worldX === 0 && card.worldY === 0) card.eager = true;
         }
       }
       const key = next.map((c) => `${c.key}:${c.eager ? 1 : 0}`).join("|");
@@ -462,8 +494,12 @@ export function ArchiveInfiniteWorld({
       if (key === visibleKeyRef.current) return;
       visibleKeyRef.current = key;
       const nextPluses = collectPluses(cam.x, cam.y, viewW, viewH, scale);
-      setVisibleCards((prev) => assignSlots(prev, next));
-      setPluses((prev) => assignSlots(prev, nextPluses));
+      const shrink =
+        shrinkPoolOnceRef.current ||
+        (introDoneRef.current && force);
+      if (shrink) shrinkPoolOnceRef.current = false;
+      setVisibleCards((prev) => assignSlots(prev, next, { shrink }));
+      setPluses((prev) => assignSlots(prev, nextPluses, { shrink }));
     },
     [cols, images, rows],
   );
@@ -513,9 +549,11 @@ export function ArchiveInfiniteWorld({
     );
 
     for (const entry of cardElsRef.current.values()) {
-      const wx = Number(entry.root.dataset.worldX);
-      const wy = Number(entry.root.dataset.worldY);
-      if (!Number.isFinite(wx) || !Number.isFinite(wy)) continue;
+      // Parked nodes stay in the slot pool — skip their globe writes.
+      if (entry.root.style.visibility === "hidden") continue;
+
+      const wx = entry.worldX;
+      const wy = entry.worldY;
 
       // Pure math — never read layout (getBoundingClientRect) on the hot path.
       const cx = (wx - cam.x + CARD_W / 2 - worldMidX) * scale;
@@ -548,12 +586,14 @@ export function ArchiveInfiniteWorld({
     }
   }, []);
 
-  const paintSettled = useCallback(() => {
+  const paintSettled = useCallback((opts?: { cardsEvery?: number }) => {
     paintCamera();
-    // Intro zoom keeps the wide frustum mounted — rewriting every card's
-    // preserve-3d transform each GSAP tick is what made the intro hitch.
-    // Camera updates every paint; card globe follows every Nth paint.
-    if (introZoomingRef.current) {
+    // Camera every frame; card globe on a cadence while zoom/scale is busy.
+    const every = opts?.cardsEvery;
+    if (every && every > 1) {
+      scaleCardPaintTickRef.current += 1;
+      if (scaleCardPaintTickRef.current % every !== 0) return;
+    } else if (introZoomingRef.current) {
       introCardPaintTickRef.current += 1;
       if (introCardPaintTickRef.current % INTRO_CARD_PAINT_EVERY !== 0) {
         return;
@@ -570,10 +610,11 @@ export function ArchiveInfiniteWorld({
     touchPanningRef.current = false;
     velRef.current.x = 0;
     velRef.current.y = 0;
+    setMoving(false);
     // Hold the current zoom frame — animating scale under the lightbox blur
     // makes backdrop-filter shimmer.
     paintSettled();
-  }, [paintSettled]);
+  }, [paintSettled, setMoving]);
 
   const scheduleRef = useRef<() => void>(() => {});
   const schedule = useCallback(() => {
@@ -639,8 +680,11 @@ export function ArchiveInfiniteWorld({
             ? MOBILE_SCALE_RESET_EASE
             : SCALE_RESET_EASE;
         const prevScale = scrollScaleRef.current;
-        const nextScale =
-          prevScale + (targetScale - prevScale) * scaleEase;
+        let nextScale = prevScale + (targetScale - prevScale) * scaleEase;
+        if (Math.abs(nextScale - SCALE_IDLE) < SCALE_SNAP_EPS) {
+          nextScale = SCALE_IDLE;
+          scrollActivityRef.current = 0;
+        }
         // Keep the same world point under the crosshair while zoom changes.
         if (viewW > 0 && viewH > 0 && Math.abs(nextScale - prevScale) > 1e-6) {
           const focus = focusFromCam(
@@ -692,10 +736,12 @@ export function ArchiveInfiniteWorld({
       // Keep RAF while coasting, zoom settling, or mid trackpad burst.
       const inputHeld =
         performance.now() - lastInputAtRef.current < INPUT_HOLD_MS;
+      const scaleSettling =
+        Math.abs(scrollScaleRef.current - SCALE_IDLE) > SCALE_SNAP_EPS;
       if (
         userScrolledRef.current &&
         (inputHeld ||
-          Math.abs(scrollScaleRef.current - SCALE_IDLE) > 0.001 ||
+          scaleSettling ||
           scrollActivityRef.current > 0.001 ||
           Math.abs(v.x) > 0.05 ||
           Math.abs(v.y) > 0.05)
@@ -703,12 +749,19 @@ export function ArchiveInfiniteWorld({
         keepGoing = true;
       }
 
-      paintSettled();
+      setMoving(keepGoing || touchPanningRef.current);
+      paintSettled({
+        cardsEvery:
+          scaleSettling && !touchPanningRef.current
+            ? SCALE_CARD_PAINT_EVERY
+            : undefined,
+      });
       // Remount tiles after paint so this frame stays light.
       syncVisible();
       if (keepGoing && enabledRef.current) scheduleRef.current();
+      else setMoving(false);
     });
-  }, [paintSettled, syncVisible]);
+  }, [paintSettled, setMoving, syncVisible]);
 
   useEffect(() => {
     scheduleRef.current = schedule;
@@ -802,8 +855,13 @@ export function ArchiveInfiniteWorld({
       seatApexAtScale(SCALE_IDLE);
       // Flip the attribute before clearing inline opacity so the CSS
       // [data-intro=running] hide rule cannot flash the frames off again.
-      if (stage) stage.setAttribute("data-intro", "done");
+      if (stage) {
+        stage.setAttribute("data-intro", "done");
+        stage.removeAttribute("data-moving");
+      }
       revealAllInline();
+      // Drop the wide intro slot pool down to the idle frustum.
+      shrinkPoolOnceRef.current = true;
       syncVisibleRef.current(true);
       // introZooming cleared above — full camera + card globe paint.
       paintSettledRef.current();
@@ -1011,6 +1069,7 @@ export function ArchiveInfiniteWorld({
           onStart: () => {
             introZoomingRef.current = true;
             introCardPaintTickRef.current = 0;
+            stageRef.current?.setAttribute("data-moving", "1");
           },
           onUpdate: () => {
             if (cancelled) return;
@@ -1025,6 +1084,7 @@ export function ArchiveInfiniteWorld({
           },
           onComplete: () => {
             introZoomingRef.current = false;
+            stageRef.current?.removeAttribute("data-moving");
             if (introPaintRafRef.current) {
               cancelAnimationFrame(introPaintRafRef.current);
               introPaintRafRef.current = 0;
@@ -1377,10 +1437,16 @@ const WorldCard = memo(function WorldCard({
   const label = lightboxDisplayName(card.image.name);
   const indexLabel = String(card.index + 1).padStart(3, "0");
   const interactive = card.primary && !card.parked;
+  const gridSrc = getArchiveGridUrl(card.image.name);
+  const [src, setSrc] = useState(gridSrc);
   const setRef = useCallback(
     (el: HTMLElement | null) => bindCardRef(card.key, el),
     [bindCardRef, card.key],
   );
+
+  useEffect(() => {
+    setSrc(gridSrc);
+  }, [gridSrc]);
 
   return (
     <article
@@ -1416,35 +1482,44 @@ const WorldCard = memo(function WorldCard({
       >
         <span className="sb-world-card__visual">
           <span className="sb-world-card__frame">
-            <Image
-              src={card.image.url}
-              alt=""
-              fill
-              quality={GRID_IMAGE_QUALITY}
-              sizes={ARCHIVE_GRID_SIZES}
-              {...(card.eager
-                ? {
-                    loading: "eager" as const,
-                    fetchPriority:
-                      card.worldX === 0 && card.worldY === 0
-                        ? ("high" as const)
-                        : ("auto" as const),
-                  }
-                : { loading: "lazy" as const })}
-              decoding="async"
-              className="sb-world-card__img object-cover"
-              draggable={false}
-            />
+            {/* Parked slots keep layout but drop <Image> so decode memory frees. */}
+            {!card.parked ? (
+              <Image
+                src={src}
+                alt=""
+                fill
+                quality={GRID_IMAGE_QUALITY}
+                sizes={ARCHIVE_GRID_SIZES}
+                {...(card.eager
+                  ? {
+                      loading: "eager" as const,
+                      fetchPriority:
+                        card.worldX === 0 && card.worldY === 0
+                          ? ("high" as const)
+                          : ("auto" as const),
+                    }
+                  : { loading: "lazy" as const })}
+                decoding="async"
+                className="sb-world-card__img object-cover"
+                draggable={false}
+                onError={() => {
+                  if (src === card.image.url) return;
+                  setSrc(card.image.url);
+                }}
+              />
+            ) : null}
           </span>
         </span>
       </button>
-      <div className="sb-world-card__meta" aria-hidden>
-        <span className="sb-world-card__name">{label}</span>
-        <span className="sb-world-card__year">
-          <span className="sb-tile__mark" aria-hidden />
-          {indexLabel}
-        </span>
-      </div>
+      {!card.parked ? (
+        <div className="sb-world-card__meta" aria-hidden>
+          <span className="sb-world-card__name">{label}</span>
+          <span className="sb-world-card__year">
+            <span className="sb-tile__mark" aria-hidden />
+            {indexLabel}
+          </span>
+        </div>
+      ) : null}
     </article>
   );
 });

@@ -17,3 +17,9 @@ export function getAssetUrl(name: string) {
     .join("/")}`;
   return `${path}?v=${ASSET_URL_VERSION}`;
 }
+
+/** Pre-baked ~512px archive tiles for the home grid (`scripts/generate-archive-grid.mjs`). */
+export function getArchiveGridUrl(name: string) {
+  const base = name.split("/").pop() || name;
+  return getAssetUrl(`grid/${base}`);
+}
