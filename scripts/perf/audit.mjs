@@ -5,11 +5,13 @@
  *   node scripts/perf/audit.mjs load        Web-vitals / bytes per route (cold + warm, throttled mobile)
  *   node scripts/perf/audit.mjs responsive  Viewport sweep: overflow, overlap, tap targets, image sizing
  *   node scripts/perf/audit.mjs flows       Interaction flows: nav, lightbox, keyboard, menu, back/forward
+ *   node scripts/perf/audit.mjs intro       Home radial intro + pan/zoom frame timing, image readiness
  *
  * Env: BASE (default http://127.0.0.1:3020), ENGINES (chromium,firefox,webkit), RUNS (3),
  *      RUNS_OTHER (1, Firefox/WebKit), OUT (results dir, default $TMPDIR/skmng-perf), ROUTES (comma list to limit).
  * Firefox / WebKit need `npx playwright-core install firefox webkit` once; Chromium uses
  * the installed Google Chrome. These are lab / emulated numbers, not field data.
+ * Emulated viewports ≠ real iOS Safari / Android Chrome.
  */
 import { chromium, firefox, webkit } from "playwright-core";
 import fs from "node:fs";
@@ -199,7 +201,8 @@ async function modeLoad() {
   for (const [engine, profileId] of plan) {
     const profile = PROFILES[profileId];
     const browser = await launch(engine);
-    const journalHref = await resolveJournalEntry(browser);
+    const needsJournal = ROUTES.some((r) => r.path === "__first-journal__");
+    const journalHref = needsJournal ? await resolveJournalEntry(browser) : null;
     for (const route of ROUTES) {
       const routePath = route.path === "__first-journal__" ? journalHref : route.path;
       if (!routePath) continue;
@@ -213,8 +216,14 @@ async function modeLoad() {
           let page = await context.newPage();
           if (cache === "warm") {
             // Prime the HTTP cache with one visit, then measure a fresh page in the same context.
-            await page.goto(BASE + routePath, { waitUntil: "load", timeout: 90_000 });
-            await sleep(settle);
+            try {
+              await page.goto(BASE + routePath, { waitUntil: "load", timeout: 90_000 });
+              await sleep(settle);
+            } catch (e) {
+              runs.push({ error: `warm-prime: ${e.message.slice(0, 140)}`, errors: [] });
+              await context.close();
+              continue;
+            }
             await page.close();
             page = await context.newPage();
           }
@@ -234,13 +243,14 @@ async function modeLoad() {
         }
         const ok = runs.filter((r) => !r.error);
         const pick = (k) => median(ok.map((r) => r[k]));
+        const byteKeys = Object.keys(ok[0]?.net?.bytes ?? { document: 0, script: 0, stylesheet: 0, image: 0, font: 0, other: 0 });
         const row = {
           engine, profile: profileId, route: route.id, path: routePath, cache, runs: runs.length,
           ttfb: pick("ttfb"), fcp: pick("fcp"), lcp: pick("lcp"), cls: pick("cls"), tbt: pick("tbt"), load: pick("load"),
           lcpEl: ok.at(-1)?.lcpEl ?? null,
           shiftSources: ok.at(-1)?.shiftSources ?? [],
-          requests: median(ok.map((r) => r.net.requests)),
-          kb: Object.fromEntries(Object.keys(ok[0]?.net.bytes ?? {}).map((k) => [k, Math.round(median(ok.map((r) => r.net.bytes[k])) / 1024)])),
+          requests: median(ok.map((r) => r.net?.requests)),
+          kb: Object.fromEntries(byteKeys.map((k) => [k, Math.round(median(ok.map((r) => r.net?.bytes?.[k] ?? 0)) / 1024)])),
           transferKB: Math.round(median(ok.map((r) => r.resourceTransfer ?? 0)) / 1024),
           failed: [...new Set(runs.flatMap((r) => r.net?.failed ?? []))].slice(0, 5),
           errors: [...new Set(runs.flatMap((r) => r.errors ?? []))].slice(0, 5),
@@ -339,7 +349,8 @@ async function modeResponsive() {
   const rows = [];
   for (const engine of ENGINES) {
     const browser = await launch(engine);
-    const journalHref = await resolveJournalEntry(browser);
+    const needsJournal = ROUTES.some((r) => r.path === "__first-journal__");
+    const journalHref = needsJournal ? await resolveJournalEntry(browser) : null;
     for (const vp of VIEWPORTS) {
       const { id, ...profile } = vp;
       for (const route of ROUTES) {
@@ -654,13 +665,329 @@ async function modeFlows() {
   write("flows", rows);
 }
 
+/* ───────────────────────────── intro ───────────────────────────── */
+
+/** Percentile of a sorted numeric array (p in 0..1). */
+function pct(sorted, p) {
+  if (!sorted.length) return null;
+  const i = Math.min(sorted.length - 1, Math.max(0, Math.ceil(sorted.length * p) - 1));
+  return Math.round(sorted[i] * 100) / 100;
+}
+
+function frameStats(gaps) {
+  const sorted = [...gaps].filter((g) => g > 0 && g < 5000).sort((a, b) => a - b);
+  if (!sorted.length) return null;
+  const dropped = sorted.filter((g) => g > 33.4).length;
+  const over50 = sorted.filter((g) => g > 50).length;
+  const over100 = sorted.filter((g) => g > 100).length;
+  const mid = Math.floor(sorted.length / 2);
+  return {
+    frames: sorted.length,
+    median: sorted.length % 2 ? Math.round(sorted[mid] * 100) / 100 : Math.round(((sorted[mid - 1] + sorted[mid]) / 2) * 100) / 100,
+    p95: pct(sorted, 0.95),
+    p99: pct(sorted, 0.99),
+    max: Math.round(sorted[sorted.length - 1] * 100) / 100,
+    dropped33: dropped,
+    over50,
+    over100,
+  };
+}
+
+const FRAME_PROBE_BOOT = `(() => {
+  const s = (window.__frames = { gaps: [], phases: {}, last: 0, running: false, started: 0 });
+  const tick = (t) => {
+    if (!s.running) return;
+    if (s.last) s.gaps.push(t - s.last);
+    s.last = t;
+    requestAnimationFrame(tick);
+  };
+  window.__framesStart = (phase) => {
+    s.running = true;
+    s.last = 0;
+    s.started = performance.now();
+    s.phases[phase] = s.gaps.length;
+    requestAnimationFrame(tick);
+  };
+  window.__framesStop = (phase) => {
+    s.phases[phase + ":end"] = s.gaps.length;
+    s.running = false;
+  };
+  window.__framesSlice = (from, to) => s.gaps.slice(s.phases[from] ?? 0, s.phases[to] ?? s.gaps.length);
+})();`;
+
+const IMAGE_PROBE = `(() => {
+  const cards = [...document.querySelectorAll(".sb-world-card")];
+  const visible = [];
+  const blank = [];
+  const broken = [];
+  for (const card of cards) {
+    if (getComputedStyle(card).visibility === "hidden") continue;
+    const r = card.getBoundingClientRect();
+    if (r.width < 8 || r.bottom < -40 || r.top > innerHeight + 40 || r.right < -40 || r.left > innerWidth + 40) continue;
+    const img = card.querySelector("img");
+    const op = img ? +getComputedStyle(img).opacity : 0;
+    const entry = {
+      key: card.getAttribute("data-key") || card.style.left + "," + card.style.top,
+      nw: img?.naturalWidth ?? 0,
+      nh: img?.naturalHeight ?? 0,
+      complete: !!img?.complete,
+      opacity: op,
+      src: (img?.currentSrc || img?.src || "").slice(-48),
+    };
+    visible.push(entry);
+    if (!img || entry.nw === 0) blank.push(entry);
+    if (img && img.complete && entry.nw === 0) broken.push(entry);
+  }
+  const stage = document.querySelector(".sb-stage");
+  return {
+    intro: stage?.getAttribute("data-intro") ?? null,
+    visible: visible.length,
+    blank: blank.length,
+    broken: broken.length,
+    blankSample: blank.slice(0, 4),
+    apexReady: (() => {
+      const apex = document.querySelector('.sb-world-card__hit[data-image-id]');
+      const img = apex?.closest(".sb-world-card")?.querySelector("img");
+      return !!(img && img.complete && img.naturalWidth > 0);
+    })(),
+  };
+})()`;
+
+async function introOnce(browser, engine, profileId, opts = {}) {
+  const profile = PROFILES[profileId] ?? VIEWPORTS.find((v) => v.id === profileId);
+  if (!profile) throw new Error(`unknown profile ${profileId}`);
+  const { throttle, ...vp } = profile;
+  const context = await browser.newContext(contextOptions(engine, { ...vp, ...(opts.reducedMotion ? { reducedMotion: "reduce" } : {}) }));
+  await context.addInitScript(OBSERVERS);
+  await context.addInitScript(FRAME_PROBE_BOOT);
+  const page = await context.newPage();
+  if (throttle && engine === "chromium") await applyThrottle(page, context, engine, profile);
+  const errors = trackErrors(page);
+  const net = trackNetwork(page);
+
+  // Default home runs the branded preloader (LCP is intentionally gated).
+  // opts.skipPreloader measures content-ready LCP after `?no-preloader`.
+  const homePath = opts.skipPreloader ? "/?no-preloader=1" : "/";
+  await page.goto(BASE + homePath, { waitUntil: "domcontentloaded", timeout: 90_000 });
+  await page.evaluate(() => window.__framesStart("intro"));
+  await page.waitForSelector(".sb-stage", { timeout: 20_000 });
+
+  // Wait for intro to finish (data-intro=done) or reduced-motion shortcut.
+  const introDone = await page.waitForFunction(
+    () => {
+      const stage = document.querySelector(".sb-stage");
+      const state = stage?.getAttribute("data-intro");
+      return state === "done" || state === "skipped" || document.documentElement.dataset.preloading === "0" && state !== "running";
+    },
+    { timeout: 20_000 },
+  ).then(() => true).catch(() => false);
+
+  await page.evaluate(() => window.__framesStop("intro"));
+  const midIntroImages = await page.evaluate(IMAGE_PROBE);
+  const introGaps = await page.evaluate(() => window.__framesSlice("intro", "intro:end"));
+  const perf = summarisePerf(await collectPerf(page));
+
+  // Pan frame sample
+  const { width: vw, height: vh } = profile.viewport;
+  await page.evaluate(() => window.__framesStart("pan"));
+  await page.mouse.move(vw / 2, vh / 2);
+  let panHow = "wheel";
+  for (let i = 0; i < 36; i++) {
+    panHow = await wheel(page, 40, 55);
+    if (panHow === "unsupported") break;
+    await sleep(16);
+  }
+  await sleep(400);
+  await page.evaluate(() => window.__framesStop("pan"));
+  const panGaps = await page.evaluate(() => window.__framesSlice("pan", "pan:end"));
+  const afterPanImages = await page.evaluate(IMAGE_PROBE);
+
+  // Scroll zoom sample (desktop / engines with wheel)
+  let zoomGaps = [];
+  if (panHow !== "unsupported") {
+    await page.evaluate(() => window.__framesStart("zoom"));
+    for (let i = 0; i < 20; i++) {
+      await page.mouse.wheel(0, i < 10 ? 120 : -120);
+      await sleep(20);
+    }
+    await sleep(500);
+    await page.evaluate(() => window.__framesStop("zoom"));
+    zoomGaps = await page.evaluate(() => window.__framesSlice("zoom", "zoom:end"));
+  }
+
+  // Lightbox open/close image check
+  let lightbox = { ok: false };
+  try {
+    const hit = await page.evaluate(() => {
+      let best = null, bd = 1e9;
+      for (const el of document.querySelectorAll(".sb-world-card__hit")) {
+        const r = el.getBoundingClientRect();
+        if (r.width < 20 || getComputedStyle(el.closest(".sb-world-card")).visibility === "hidden") continue;
+        const d = Math.hypot(r.x + r.width / 2 - innerWidth / 2, r.y + r.height / 2 - innerHeight / 2);
+        if (d < bd) { bd = d; best = { x: r.x + r.width / 2, y: r.y + r.height / 2 }; }
+      }
+      return best;
+    });
+    if (hit) {
+      await tapOrClick(page, Boolean(profile.hasTouch), hit.x, hit.y);
+      await page.waitForSelector(".sb-viewer", { timeout: 8000 });
+      await sleep(1200);
+      const viewerImg = await page.evaluate(() => {
+        const img = document.querySelector(".sb-viewer img");
+        return img ? { nw: img.naturalWidth, nh: img.naturalHeight, complete: img.complete, src: (img.currentSrc || "").slice(-48) } : null;
+      });
+      await page.keyboard.press("Escape");
+      await page.waitForSelector(".sb-viewer", { state: "detached", timeout: 6000 });
+      lightbox = { ok: true, viewerImg };
+    }
+  } catch (e) {
+    lightbox = { ok: false, error: e.message.slice(0, 120) };
+  }
+
+  const centering = await page.evaluate(() => {
+    const stage = document.querySelector(".sb-stage");
+    const scaler = document.querySelector(".sb-scaler");
+    if (!stage || !scaler) return null;
+    const sr = stage.getBoundingClientRect();
+    const tr = getComputedStyle(scaler).transform;
+    return {
+      stageW: Math.round(sr.width),
+      stageH: Math.round(sr.height),
+      overflowX: Math.max(0, document.documentElement.scrollWidth - document.documentElement.clientWidth),
+      transform: tr.slice(0, 80),
+    };
+  });
+
+  await context.close();
+  return {
+    engine,
+    profile: profileId,
+    reducedMotion: !!opts.reducedMotion,
+    throttled: !!(throttle && engine === "chromium"),
+    introDone,
+    intro: frameStats(introGaps),
+    pan: frameStats(panGaps),
+    zoom: frameStats(zoomGaps),
+    imagesMid: midIntroImages,
+    imagesAfterPan: afterPanImages,
+    lightbox,
+    centering,
+    vitals: { lcp: perf.lcp, cls: perf.cls, fcp: perf.fcp, tbt: perf.tbt, longTasks: perf.longTasks, maxInteraction: perf.maxInteraction },
+    net: {
+      requests: net.requests,
+      images: net.images,
+      imageKB: Math.round(net.bytes.image / 1024),
+      transferKB: Math.round(Object.values(net.bytes).reduce((a, b) => a + b, 0) / 1024),
+      failed: net.failed.slice(0, 6),
+    },
+    errors: [...new Set(errors)].slice(0, 6),
+  };
+}
+
+async function modeIntro() {
+  const rows = [];
+  // INTRO_VPS=all (default) or comma ids / "core" for a faster after-fix set.
+  const vpFilter = process.env.INTRO_VPS ?? "all";
+  const coreIds = ["390x844@3", "768x1024@2", "1440x900@2", "1920x1080@1"];
+  const homeViewports =
+    vpFilter === "all"
+      ? VIEWPORTS.map((v) => v.id)
+      : vpFilter === "core"
+        ? coreIds
+        : vpFilter.split(",").map((s) => s.trim()).filter(Boolean);
+  // Full viewport sweep on Chromium home; smoke on Firefox/WebKit at phone/tablet/desktop.
+  const plan = [];
+  for (const engine of ENGINES) {
+    if (engine === "chromium") {
+      for (const id of homeViewports) plan.push([engine, id, false, false]);
+      if (vpFilter === "all" || vpFilter === "core") {
+        plan.push([engine, "mobile-390-throttled", false, false]);
+        plan.push([engine, "desktop-1440", true, false]); // reduced-motion
+        plan.push([engine, "desktop-1440", false, true]); // content LCP (no preloader)
+        plan.push([engine, "mobile-390", false, true]);
+      }
+    } else {
+      for (const id of ["390x844@3", "768x1024@2", "1440x900@2"]) {
+        if (homeViewports.includes(id) || vpFilter === "all" || vpFilter === "core") {
+          plan.push([engine, id, false, false]);
+        }
+      }
+    }
+  }
+
+  const runCount = Math.max(1, Number(process.env.RUNS ?? 2));
+  for (const [engine, profileId, reduced, skipPreloader] of plan) {
+    const browser = await launch(engine);
+    const samples = [];
+    const n = engine === "chromium" && !reduced && !skipPreloader && (profileId === "1440x900@2" || profileId === "mobile-390-throttled" || profileId === "desktop-1440")
+      ? runCount
+      : 1;
+    for (let i = 0; i < n; i++) {
+      try {
+        samples.push(await introOnce(browser, engine, profileId, { reducedMotion: reduced, skipPreloader }));
+      } catch (e) {
+        samples.push({ engine, profile: profileId, error: e.message.slice(0, 160) });
+      }
+    }
+    await browser.close();
+    // Median frame stats across repeats when available
+    const ok = samples.filter((s) => !s.error && s.intro);
+    const pickFrame = (key) => {
+      if (!ok.length) return samples[0]?.[key] ?? null;
+      const med = (field) => median(ok.map((s) => s[key]?.[field]));
+      return {
+        frames: med("frames"),
+        median: med("median"),
+        p95: med("p95"),
+        p99: med("p99"),
+        max: med("max"),
+        dropped33: med("dropped33"),
+        over50: med("over50"),
+        over100: med("over100"),
+      };
+    };
+    const row = {
+      ...samples.at(-1),
+      skipPreloader: !!skipPreloader,
+      runs: samples.length,
+      intro: pickFrame("intro"),
+      pan: pickFrame("pan"),
+      zoom: pickFrame("zoom"),
+      sampleErrors: samples.filter((s) => s.error).map((s) => s.error),
+    };
+    rows.push(row);
+    const i = row.intro;
+    const flags = [
+      row.error && `ERROR ${row.error}`,
+      !row.introDone && "intro-timeout",
+      i?.over100 > 0 && `intro-stall>${i.max}ms`,
+      i?.over50 > 2 && `intro-over50×${i.over50}`,
+      row.imagesMid?.blank > 0 && `blank-imgs ${row.imagesMid.blank}`,
+      row.imagesMid && !row.imagesMid.apexReady && "apex-not-ready",
+      row.centering?.overflowX > 1 && `overflowX ${row.centering.overflowX}`,
+      !row.lightbox?.ok && `lightbox ${row.lightbox?.error || "fail"}`,
+      row.errors?.length && `errors ${row.errors.join(" ; ").slice(0, 120)}`,
+      row.net?.failed?.length && `netfail ${row.net.failed[0]}`,
+    ].filter(Boolean);
+    const tag = `${reduced ? "RM" : ""}${skipPreloader ? "NP" : ""}`.padEnd(2) || "  ";
+    console.log(
+      `${engine.padEnd(8)} ${profileId.padEnd(22)}${tag} ` +
+      `intro med ${i?.median ?? "-"} p95 ${i?.p95 ?? "-"} max ${i?.max ?? "-"} drop33 ${i?.dropped33 ?? "-"} | ` +
+      `pan p95 ${row.pan?.p95 ?? "-"} | img ${row.net?.imageKB ?? "-"}KB blank ${row.imagesMid?.blank ?? "-"} ` +
+      `lcp ${row.vitals?.lcp ?? "-"} cls ${row.vitals?.cls ?? "-"}` +
+      (flags.length ? ` | ${flags.join(" | ")}` : " | ok"),
+    );
+  }
+  write("intro", rows);
+}
+
 function write(name, rows) {
   const file = path.join(OUT, `${name}-${process.env.TAG ?? "run"}.json`);
   fs.writeFileSync(file, JSON.stringify(rows, null, 1));
   console.log(`\nwrote ${file}`);
 }
 
-const modes = { load: modeLoad, responsive: modeResponsive, flows: modeFlows };
+const modes = { load: modeLoad, responsive: modeResponsive, flows: modeFlows, intro: modeIntro };
 if (!modes[MODE]) {
   console.error(`usage: node scripts/perf/audit.mjs <${Object.keys(modes).join("|")}>`);
   process.exit(1);

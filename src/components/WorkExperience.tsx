@@ -55,7 +55,8 @@ const WORK_CLIP_REVEAL_HIDDEN = "inset(100% 0% 0% 0%)";
 const WORK_TITLE_REVEAL_IN_S = 0.58;
 const WORK_OVERLAY_IN_S = 0.32;
 const WORK_OVERLAY_OUT_S = 0.32;
-const WORK_PROJECT_LOAD_HOLD_S = 1.5;
+/** Brief cover hold — hero decode already gates the lift separately. */
+const WORK_PROJECT_LOAD_HOLD_S = 0.2;
 const WORK_LEAVE_OUTRO_S = 0.4;
 const WORK_LEAVE_BLUR_PX = 14;
 const WORK_RETURN_PAGE_FADE_S = 0.34;

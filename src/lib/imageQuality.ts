@@ -23,3 +23,6 @@ export const ARCHIVE_GRID_SIZES = "238px";
  * `96px` made every browser pick the 256px file — about 4× the pixels drawn at 1x.
  */
 export const PROJECT_THUMB_SIZES = "4.7vw";
+/** Case-study columns / directory planes — paired with `mid` derivatives (~1440px). */
+export const PROJECT_FRAME_SIZES =
+  "(max-width: 767px) 96vw, (max-width: 1200px) 58vw, 58vw";

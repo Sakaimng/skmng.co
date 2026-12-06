@@ -1,3 +1,4 @@
+import { getAssetDerivativeUrl } from "@/lib/assetUrls";
 import type { WorkProject } from "@/lib/works";
 import { getOrderedProjects } from "@/lib/works";
 
@@ -36,12 +37,16 @@ export function getProjectGalleryEntries(
     const thumbnail = project.images.find(
       (image) => image.url === project.thumbnailUrl,
     );
+    // Mid derivative (~1440) — planes paint ~24–50vw; full masters were multi-MB.
+    const imageUrl = thumbnail
+      ? getAssetDerivativeUrl(thumbnail.id, "mid")
+      : getAssetDerivativeUrl(project.thumbnailUrl, "mid");
 
     return {
       slug: project.slug,
       title: project.title,
       format,
-      imageUrl: thumbnail?.url ?? project.thumbnailUrl,
+      imageUrl,
       imageWidth: thumbnail?.width ?? FALLBACK_WIDTH,
       imageHeight: thumbnail?.height ?? FALLBACK_HEIGHT,
     };

@@ -883,7 +883,7 @@ header .nav-link .nav-split-target::after,
   font-family: var(--site-font-family);
   font-size: var(--info-label);
   font-weight: var(--site-font-weight);
-  letter-spacing: 0.08em;
+  letter-spacing: 0.01em;
   line-height: 1.2;
   text-transform: uppercase;
   color: color-mix(in srgb, var(--foreground) 42%, transparent);
@@ -1587,9 +1587,52 @@ body[data-archive-lightbox-open="1"] .sb-archive {
   border-radius: var(--sb-world-radius);
 }
 
-.sb-stage[data-moving="1"] .sb-world-card__visual,
-.sb-stage[data-intro="running"] .sb-world-card__visual {
+/* Promote card globe layers only while the camera moves. Keeping will-change
+   on every card for the full intro opacity wave created dozens of empty
+   compositor surfaces before any transform ran. */
+.sb-stage[data-moving="1"] .sb-world-card__visual {
   will-change: transform;
+}
+
+/*
+ * Hover / keyboard dim — same idea as the pre-revamp archive grid
+ * (`data-archive-dim` + bright cell at full opacity, peers at 0.16).
+ * Dim-in stays quick; restore to full light eases slightly so leaving a
+ * card doesn’t pop. Off while the camera moves so pan/coast doesn’t flicker.
+ */
+@media (hover: hover) and (pointer: fine) {
+  .sb-stage[data-intro="done"]:not([data-moving="1"]) .sb-world-card__visual,
+  .sb-stage[data-intro="done"]:not([data-moving="1"]) .sb-world-card__meta,
+  .sb-stage[data-intro="done"]:not([data-moving="1"]) .sb-world-plus {
+    transition: opacity 0.28s var(--ease-fluid, ease);
+  }
+
+  .sb-stage[data-intro="done"]:not([data-moving="1"]):has(.sb-world-card__hit:hover) .sb-world-card__visual,
+  .sb-stage[data-intro="done"]:not([data-moving="1"]):has(.sb-world-card__hit:hover) .sb-world-card__meta,
+  .sb-stage[data-intro="done"]:not([data-moving="1"]):has(.sb-world-card__hit:hover) .sb-world-plus {
+    opacity: 0.16;
+    transition-duration: 0.12s;
+  }
+
+  .sb-stage[data-intro="done"]:not([data-moving="1"]) .sb-world-card:has(> .sb-world-card__hit:hover) .sb-world-card__visual,
+  .sb-stage[data-intro="done"]:not([data-moving="1"]) .sb-world-card:has(> .sb-world-card__hit:hover) .sb-world-card__meta {
+    opacity: 1;
+    transition-duration: 0.12s;
+  }
+}
+
+/* Keyboard: dim peers while a card hit is focus-visible (no pointer hover). */
+.sb-stage[data-intro="done"]:not([data-moving="1"]):focus-within:not(:has(.sb-world-card__hit:hover)) .sb-world-card__visual,
+.sb-stage[data-intro="done"]:not([data-moving="1"]):focus-within:not(:has(.sb-world-card__hit:hover)) .sb-world-card__meta,
+.sb-stage[data-intro="done"]:not([data-moving="1"]):focus-within:not(:has(.sb-world-card__hit:hover)) .sb-world-plus {
+  opacity: 0.16;
+  transition: opacity 0.12s var(--ease-fluid, ease);
+}
+
+.sb-stage[data-intro="done"]:not([data-moving="1"]):focus-within:not(:has(.sb-world-card__hit:hover)) .sb-world-card:has(> .sb-world-card__hit:focus-visible) .sb-world-card__visual,
+.sb-stage[data-intro="done"]:not([data-moving="1"]):focus-within:not(:has(.sb-world-card__hit:hover)) .sb-world-card:has(> .sb-world-card__hit:focus-visible) .sb-world-card__meta {
+  opacity: 1;
+  transition: opacity 0.12s var(--ease-fluid, ease);
 }
 
 .sb-world-card__hit:focus-visible {
@@ -3548,7 +3591,6 @@ html[data-locale="fr"] .mobile-nav-dock__theme .theme-toggle {
   top: 0;
   left: 0;
   overflow: hidden;
-  will-change: transform;
   backface-visibility: hidden;
 }
 
@@ -3557,9 +3599,14 @@ html[data-locale="fr"] .mobile-nav-dock__theme .theme-toggle {
   display: block;
   max-width: none;
   object-fit: cover;
-  will-change: transform;
   backface-visibility: hidden;
   -webkit-user-drag: none;
+}
+
+/* Promote planes only while the strip is moving. */
+.project-gallery[data-moving="1"] .project-gallery__plane,
+.project-gallery[data-moving="1"] .project-gallery__media {
+  will-change: transform;
 }
 
 .project-gallery__tint {
@@ -4062,9 +4109,12 @@ html[data-locale="zh-Hant"] .live-indicator > .site-chrome-text {
   height: 18vh;
   margin-inline: 0;
   box-sizing: border-box;
+  /* Sit the label/track clearly above the fixed % pill. */
+  align-items: flex-end;
   padding-left: calc(var(--pc-ml-2) + (100% - min(98.89vw, 100%)) / 2);
   /* Track ends flush with the right edge of the ONLINE label. */
   padding-right: var(--site-gutter-right);
+  padding-bottom: calc(var(--pc-pad) + 5.35rem);
 }
 
 .project-case__cue-label {
@@ -4174,12 +4224,14 @@ html[data-locale="zh-Hant"] .live-indicator > .site-chrome-text {
 
   .project-case__next-cue {
     right: var(--site-gutter-right);
-    bottom: calc(var(--mobile-dock-clearance) + 3.35rem);
+    /* Clear the % pill (min 44px) + breathing room above it. */
+    bottom: calc(var(--mobile-dock-clearance) + 0.35rem + 44px + 1.6rem);
     left: var(--pc-pad);
     width: auto;
     height: auto;
     margin: 0;
     padding: 0;
+    align-items: center;
   }
 
   .project-case__cue-label {

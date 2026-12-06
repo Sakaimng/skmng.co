@@ -1,13 +1,17 @@
 #!/usr/bin/env node
 /**
- * Build lightweight archive grid derivatives under public/assets/grid/.
+ * Build lightweight JPEG derivatives under public/assets/{grid,mid}/.
  *
- * Homepage cards paint at ~238 CSS px (idle). With unoptimized next/image
- * (Vercel Image Optimization 402 bypass), every card would otherwise decode
- * full ~2k source JPEGs. These ~512px-wide variants keep the grid sharp at
- * 2x DPR while cutting decode / GPU upload cost dramatically.
+ * With `images.unoptimized: true` (Vercel Image Optimization 402 bypass),
+ * next/image quality/sizes cannot shrink bytes. These pre-baked tiers keep
+ * homepage cards, project directory planes, rail thumbs, and case frames from
+ * decoding full ~2k masters.
  *
- * Idempotent: skips outputs that are newer than their source.
+ *   grid — max edge 512  (archive cards, rail thumbs)
+ *   mid  — max edge 1440 (project planes, case-study columns)
+ *
+ * Walks root archive JPGs and project subdirs. Skips grid/ mid/ themselves.
+ * Idempotent: skips outputs newer than their source.
  */
 import { promises as fs } from "node:fs";
 import path from "node:path";
@@ -17,74 +21,111 @@ import sharp from "sharp";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "..");
 const PUBLIC_ASSETS = path.join(ROOT, "public", "assets");
-const GRID_DIR = path.join(PUBLIC_ASSETS, "grid");
-const MAX_EDGE = 512;
-const QUALITY = 62;
+
+const SKIP_DIRS = new Set(["grid", "mid"]);
+
+const TIERS = [
+  { name: "grid", maxEdge: 512, quality: 62 },
+  { name: "mid", maxEdge: 1440, quality: 68 },
+];
 
 function isJpg(name) {
   const ext = path.extname(name).toLowerCase();
   return ext === ".jpg" || ext === ".jpeg";
 }
 
-async function main() {
-  if (process.env.SKIP_PREDEV === "1") {
-    console.log("SKIP_PREDEV=1 — skipping archive grid generation.");
-    return;
-  }
-
+async function* walkJpgs(dir, relBase = "") {
   let entries;
   try {
-    entries = await fs.readdir(PUBLIC_ASSETS, { withFileTypes: true });
+    entries = await fs.readdir(dir, { withFileTypes: true });
   } catch {
-    console.log("No public/assets — skipping archive grid generation.");
+    return;
+  }
+  for (const entry of entries) {
+    if (entry.name.startsWith(".")) continue;
+    const rel = relBase ? `${relBase}/${entry.name}` : entry.name;
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      if (!relBase && SKIP_DIRS.has(entry.name)) continue;
+      yield* walkJpgs(full, rel);
+      continue;
+    }
+    if (entry.isFile() && isJpg(entry.name)) yield { full, rel };
+  }
+}
+
+async function writeDerivative(srcPath, outPath, maxEdge, quality) {
+  await fs.mkdir(path.dirname(outPath), { recursive: true });
+  try {
+    const [srcStat, outStat] = await Promise.all([
+      fs.stat(srcPath),
+      fs.stat(outPath).catch(() => null),
+    ]);
+    if (outStat && outStat.mtimeMs >= srcStat.mtimeMs) return "skip";
+  } catch {
+    // fall through
+  }
+
+  const buf = await sharp(srcPath, { failOn: "none" })
+    .rotate()
+    .resize({
+      width: maxEdge,
+      height: maxEdge,
+      fit: "inside",
+      withoutEnlargement: true,
+    })
+    .jpeg({ quality, mozjpeg: true, progressive: true })
+    .toBuffer();
+
+  await fs.writeFile(outPath, buf);
+  return buf.length;
+}
+
+async function main() {
+  if (process.env.SKIP_PREDEV === "1") {
+    console.log("SKIP_PREDEV=1 — skipping asset derivative generation.");
     return;
   }
 
-  await fs.mkdir(GRID_DIR, { recursive: true });
-
-  let written = 0;
-  let skipped = 0;
-
-  for (const entry of entries) {
-    if (!entry.isFile() || !isJpg(entry.name)) continue;
-
-    const srcPath = path.join(PUBLIC_ASSETS, entry.name);
-    const outPath = path.join(GRID_DIR, entry.name);
-
-    try {
-      const [srcStat, outStat] = await Promise.all([
-        fs.stat(srcPath),
-        fs.stat(outPath).catch(() => null),
-      ]);
-      if (outStat && outStat.mtimeMs >= srcStat.mtimeMs) {
-        skipped += 1;
-        continue;
-      }
-    } catch {
-      // fall through and write
-    }
-
-    const buf = await sharp(srcPath, { failOn: "none" })
-      .rotate()
-      .resize({
-        width: MAX_EDGE,
-        height: MAX_EDGE,
-        fit: "inside",
-        withoutEnlargement: true,
-      })
-      .jpeg({ quality: QUALITY, mozjpeg: true, progressive: true })
-      .toBuffer();
-
-    await fs.writeFile(outPath, buf);
-    written += 1;
-    console.log(
-      `grid ${entry.name}: ${(buf.length / 1024).toFixed(0)}KB`,
-    );
+  try {
+    await fs.access(PUBLIC_ASSETS);
+  } catch {
+    console.log("No public/assets — skipping asset derivative generation.");
+    return;
   }
 
-  console.log(
-    `\nArchive grid: ${written} written, ${skipped} up-to-date → ${GRID_DIR}`,
+  const counts = Object.fromEntries(
+    TIERS.map((t) => [t.name, { written: 0, skipped: 0, bytes: 0 }]),
   );
+
+  for await (const { full, rel } of walkJpgs(PUBLIC_ASSETS)) {
+    for (const tier of TIERS) {
+      const outPath = path.join(PUBLIC_ASSETS, tier.name, rel);
+      const result = await writeDerivative(
+        full,
+        outPath,
+        tier.maxEdge,
+        tier.quality,
+      );
+      const bucket = counts[tier.name];
+      if (result === "skip") {
+        bucket.skipped += 1;
+      } else {
+        bucket.written += 1;
+        bucket.bytes += result;
+        console.log(
+          `${tier.name} ${rel}: ${(result / 1024).toFixed(0)}KB`,
+        );
+      }
+    }
+  }
+
+  for (const tier of TIERS) {
+    const { written, skipped, bytes } = counts[tier.name];
+    console.log(
+      `\n${tier.name}: ${written} written (${(bytes / 1024 / 1024).toFixed(1)}MB), ${skipped} up-to-date → public/assets/${tier.name}/`,
+    );
+  }
 }
 
 main().catch((err) => {

@@ -16,6 +16,7 @@ import { LanguageToggle } from "@/components/LanguageToggle";
 import { useLocale } from "@/components/LocaleProvider";
 import { usePageTransition } from "@/components/PageTransitionProvider";
 import { ThemeToggle } from "@/components/ThemeToggle";
+import { closeLanguageMenus } from "@/lib/languageMenu";
 import { NAV_ITEMS, getActiveNavItem } from "@/lib/nav";
 import { profile } from "@/lib/site";
 
@@ -174,6 +175,7 @@ export function MobileNavDock({
   const closeMenu = useCallback(() => {
     if (phase === "closed" || phase === "closing") return;
     if (closeTimerRef.current) clearTimeout(closeTimerRef.current);
+    closeLanguageMenus({ immediate: true });
 
     if (reduceMotion) {
       finishClose();
@@ -190,6 +192,9 @@ export function MobileNavDock({
       clearTimeout(closeTimerRef.current);
       closeTimerRef.current = null;
     }
+    // Drop the lang sheet instantly so its blur/rise outro cannot fight the
+    // dock open (outside-click used to start that outro on pointerdown).
+    closeLanguageMenus({ immediate: true });
     lockBodyScroll();
     setPhase(reduceMotion ? "open" : "opening");
   }, [interactive, phase, reduceMotion]);

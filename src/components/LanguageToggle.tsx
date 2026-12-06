@@ -3,6 +3,10 @@
 import { useEffect, useId, useRef, useState, type CSSProperties } from "react";
 
 import { useLocale } from "@/components/LocaleProvider";
+import {
+  LANGUAGE_MENU_CLOSE_EVENT,
+  type LanguageMenuCloseDetail,
+} from "@/lib/languageMenu";
 import { LOCALES, type Locale } from "@/lib/locale";
 
 const LOCALE_LABEL: Record<Locale, string> = {
@@ -66,6 +70,10 @@ export function LanguageToggle({
     setPhase((current) => (current === "closed" || current === "closing" ? current : "closing"));
   };
 
+  const dismissMenu = () => {
+    setPhase("closed");
+  };
+
   useEffect(() => {
     const query = window.matchMedia(MOBILE_QUERY);
     const update = () => setMobile(query.matches);
@@ -96,10 +104,31 @@ export function LanguageToggle({
   }, [phase]);
 
   useEffect(() => {
+    const onCloseRequest = (event: Event) => {
+      const detail = (event as CustomEvent<LanguageMenuCloseDetail>).detail;
+      if (detail?.immediate) dismissMenu();
+      else closeMenu();
+    };
+    window.addEventListener(LANGUAGE_MENU_CLOSE_EVENT, onCloseRequest);
+    return () => window.removeEventListener(LANGUAGE_MENU_CLOSE_EVENT, onCloseRequest);
+  }, []);
+
+  useEffect(() => {
     if (!shown) return;
 
     const onPointerDown = (event: PointerEvent) => {
-      if (!rootRef.current?.contains(event.target as Node)) closeMenu();
+      const target = event.target;
+      if (!(target instanceof Node)) return;
+      if (rootRef.current?.contains(target)) return;
+      // Dock bar owns the handoff — openMenu dismisses lang immediately so
+      // the rise/blur outro cannot fight the sheet open animation.
+      if (
+        target instanceof Element &&
+        target.closest(".mobile-nav-dock__bar, .mobile-nav-dock__veil")
+      ) {
+        return;
+      }
+      closeMenu();
     };
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;

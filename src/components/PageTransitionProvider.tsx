@@ -32,6 +32,10 @@ import { safeSessionStorage } from "@/lib/safeStorage";
 
 const SITE_BOOT_STORAGE_KEY = "skmng-site-booted";
 
+/** Soft-nav return to `/` — match archive leave blur for a mirrored enter. */
+const HOME_ENTER_BLUR_PX = 14;
+const HOME_ENTER_DURATION_S = 0.42;
+
 /** `ArchiveExperience` fades the grid, then calls `detail.onComplete`. */
 export const ARCHIVE_LEAVE_OUTRO_EVENT = "skmng:archive-leave-outro";
 
@@ -93,11 +97,10 @@ export function PageTransitionProvider({
       return;
     }
 
-    // Home (archive grid) runs its own GSAP intro on the stage. Avoid killing
-    // those tweens when landing on `/`.
-    if (pathname !== "/") {
-      gsap.killTweensOf(targets);
-    }
+    // Soft-nav into `/` owns the page-content enter (blur fade). Do not kill
+    // stage-local intro tweens on a cold first paint — that path never sets
+    // navigatingRef, so this block does not run then.
+    gsap.killTweensOf(targets);
 
     if (pathname === "/") {
       const hasLightboxQuery =
@@ -105,9 +108,49 @@ export function PageTransitionProvider({
         new URL(window.location.href).searchParams.has(ARCHIVE_LIGHTBOX_IMAGE_QUERY);
       if (shouldSkipArchiveEnterAnimations() || hasLightboxQuery) {
         hideSiteChrome();
+        gsap.set(targets, { autoAlpha: 1, clearProps: "filter,willChange" });
+        navigatingRef.current = false;
+        return;
       }
-      gsap.set(targets, { autoAlpha: 1 });
-      navigatingRef.current = false;
+
+      const reduceMotion = window.matchMedia(
+        "(prefers-reduced-motion: reduce)",
+      ).matches;
+      if (reduceMotion) {
+        gsap.fromTo(
+          targets,
+          { autoAlpha: 0 },
+          {
+            autoAlpha: 1,
+            duration: 0.2,
+            ease: "power2.out",
+            clearProps: "opacity,visibility,filter,willChange",
+            onComplete: () => {
+              navigatingRef.current = false;
+            },
+          },
+        );
+        return;
+      }
+
+      gsap.fromTo(
+        targets,
+        {
+          autoAlpha: 0,
+          filter: `blur(${HOME_ENTER_BLUR_PX}px)`,
+          willChange: "filter, opacity",
+        },
+        {
+          autoAlpha: 1,
+          filter: "blur(0px)",
+          duration: HOME_ENTER_DURATION_S,
+          ease: "power2.out",
+          clearProps: "opacity,visibility,filter,willChange",
+          onComplete: () => {
+            navigatingRef.current = false;
+          },
+        },
+      );
       return;
     }
 

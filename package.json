@@ -19,7 +19,8 @@
     "perf:install": "playwright-core install firefox webkit",
     "perf:load": "node scripts/perf/audit.mjs load",
     "perf:responsive": "node scripts/perf/audit.mjs responsive",
-    "perf:flows": "node scripts/perf/audit.mjs flows"
+    "perf:flows": "node scripts/perf/audit.mjs flows",
+    "perf:intro": "node scripts/perf/audit.mjs intro"
   },
   "dependencies": {
     "@vercel/analytics": "^2.0.1",

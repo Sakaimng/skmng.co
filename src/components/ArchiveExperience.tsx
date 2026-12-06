@@ -48,15 +48,45 @@ const ARCHIVE_LEAVE_OUTRO_S = 0.4;
 const ARCHIVE_LEAVE_BLUR_PX = 14;
 const ARCHIVE_BODY_ATTR = "data-archive-page";
 const HOME_PRELOADER_BYPASS_QUERY = "no-preloader";
-const PRELOADER_WARMUP_COUNT = 3;
-
-
-
 /**
  * "playing" survives a Strict/dev remount so the overlay is not skipped mid-run.
  * "done" skips it on later soft visits in the same page load.
  */
 let homeBootPhase: "playing" | "done" | null = null;
+
+/**
+ * Preloader network budget: apex + 4 orthogonal neighbours (~5 × grid tile).
+ * A full Chebyshev ring (9) delayed Slow-4G FCP in lab; WorldCard still eagers
+ * the full first ring once the archive mounts.
+ */
+function archiveWarmupImages(images: AssetImage[]) {
+  if (!images.length) return [] as AssetImage[];
+  const count = images.length;
+  const cols =
+    count <= 6 ? Math.max(2, count) : count <= 24 ? 4 : count <= 60 ? 6 : 8;
+  const rows = Math.max(1, Math.ceil(count / cols));
+  const seen = new Set<string>();
+  const out: AssetImage[] = [];
+  // Apex first (fetchPriority=high), then cardinals for the wave start.
+  const cells: Array<[number, number]> = [
+    [0, 0],
+    [1, 0],
+    [-1, 0],
+    [0, 1],
+    [0, -1],
+  ];
+  for (const [gx, gy] of cells) {
+    const localCol = ((gx % cols) + cols) % cols;
+    const localRow = ((gy % rows) + rows) % rows;
+    const index = localRow * cols + localCol;
+    if (index >= images.length) continue;
+    const image = images[index]!;
+    if (seen.has(image.id)) continue;
+    seen.add(image.id);
+    out.push(image);
+  }
+  return out;
+}
 /** Soft-nav back to home must not replay the radial gallery intro. */
 let worldIntroPlayed = false;
 
@@ -557,7 +587,7 @@ export function ArchiveExperience({
       {shouldPlayPreloader ? (
         <SitePreloader
           onComplete={handlePreloaderComplete}
-          preloadImages={images.slice(0, PRELOADER_WARMUP_COUNT)}
+          preloadImages={archiveWarmupImages(images)}
         />
       ) : null}
       {showContent ? (

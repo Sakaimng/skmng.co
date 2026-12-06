@@ -82,7 +82,8 @@ const MAX_COPIES = 8;
 const REST_ZOOM = 0.8;
 const LOADER_SQUARE_PX = 8;
 const LOADER_SPREAD_PX = 32;
-const FIRST_LOAD_DELAY_MS = 1200;
+/** Short beat so the stage can paint before the first-visit loader bar. */
+const FIRST_LOAD_DELAY_MS = 180;
 const LOAD_SAFETY_MS = 8000;
 
 const WHEEL_MULTIPLIER = 0.03;
@@ -733,7 +734,16 @@ export class ProjectGalleryEngine {
 
     const start = () => {
       this.loadTimeout = null;
-      const total = this.planes.length;
+      // Unique project thumbs only — copies share the same file and would
+      // inflate the loader gate without attaching a real src first.
+      const unique: Plane[] = [];
+      const seen = new Set<string>();
+      for (const plane of this.planes) {
+        if (seen.has(plane.slug)) continue;
+        seen.add(plane.slug);
+        unique.push(plane);
+      }
+      const total = unique.length;
       let loaded = 0;
       let finished = false;
 
@@ -752,7 +762,8 @@ export class ProjectGalleryEngine {
         return;
       }
 
-      for (const plane of this.planes) {
+      for (const plane of unique) {
+        this.attachSource(plane);
         void whenImageReady(plane.media).then(() => {
           if (finished || this.destroyed) return;
           this.readImageAspect(plane);
@@ -846,16 +857,12 @@ export class ProjectGalleryEngine {
     this.listItems.forEach((item, index) => {
       timeline.fromTo(
         item,
-        { y: 5, opacity: 0, filter: "blur(5px)" },
+        { y: 5, opacity: 0 },
         {
           y: 0,
-          filter: "blur(0px)",
           opacity: index === 0 ? 1 : LIST_REST_OPACITY,
-          duration: 2,
-          ease: "power2.inOut",
-          onComplete: () => {
-            gsap.set(item, { clearProps: "filter" });
-          },
+          duration: 1.35,
+          ease: "power2.out",
         },
         at + (index % perColumn) * 0.04,
       );
@@ -863,11 +870,10 @@ export class ProjectGalleryEngine {
   }
 
   private animateHeaderIntro(timeline: gsap.core.Timeline, at: number) {
-    const start = at + 2.35;
+    const start = at + 1.55;
     const from = {
       y: 5,
       opacity: 0,
-      filter: "blur(5px)",
       pointerEvents: "none",
     };
     timeline.fromTo(
@@ -875,10 +881,9 @@ export class ProjectGalleryEngine {
       from,
       {
         y: 0,
-        filter: "blur(0px)",
         opacity: 1,
-        duration: 2,
-        ease: "power2.inOut",
+        duration: 1.1,
+        ease: "power2.out",
         pointerEvents: "auto",
       },
       start,
@@ -888,10 +893,9 @@ export class ProjectGalleryEngine {
       from,
       {
         y: 0,
-        filter: "blur(0px)",
         opacity: LIST_REST_OPACITY,
-        duration: 2,
-        ease: "power2.inOut",
+        duration: 1.1,
+        ease: "power2.out",
         pointerEvents: "auto",
       },
       start,
@@ -1055,11 +1059,26 @@ export class ProjectGalleryEngine {
       if (!this.isTransition) this.applyLayout(this.scroll.offset);
     }
 
+    const wasMoving = this.root.hasAttribute("data-moving");
+    const settling =
+      !this.controllersReady ||
+      this.isTransition ||
+      this.snapTween != null ||
+      this.drag.active ||
+      Math.abs(this.scroll.delta) >= STOP_THRESHOLD;
+
+    this.root.toggleAttribute("data-moving", settling);
+
     const nearest = this.nearestPlane();
     if (this.controllersReady) this.updateTileOpacities(nearest);
-    this.updateParallax();
+    // Skip parallax/render when the strip is at rest — permanent ticker work
+    // was the main idle CPU cost on /project. One extra frame when stopping
+    // settles transforms / near-viewport attaches.
+    if (settling || wasMoving) {
+      this.updateParallax();
+      this.render();
+    }
     if (this.controllersReady) this.updateHover();
-    this.render();
   };
 
   private updateParallax() {

@@ -17,8 +17,8 @@ import { ProjectStoryLightbox } from "@/components/ProjectStoryLightbox";
 import { formatMessage } from "@/lib/i18n/messages";
 import { TickProgress } from "@/components/TickProgress";
 
+import { getAssetDerivativeUrl } from "@/lib/assetUrls";
 import {
-  COVER_IMAGE_QUALITY,
   GRID_IMAGE_QUALITY,
   PROJECT_THUMB_SIZES,
 } from "@/lib/imageQuality";
@@ -114,7 +114,9 @@ function ProjectPhoto({
   className,
   alt,
   sizes,
-  quality = COVER_IMAGE_QUALITY,
+  quality = GRID_IMAGE_QUALITY,
+  /** `mid` for case frames, `grid` for rail thumbs. Lightbox keeps full masters. */
+  derivative = "mid",
 }: {
   image: AssetImage;
   /** Above-the-fold frame. Eager + preload so it is decoded before the cover lifts. */
@@ -125,10 +127,12 @@ function ProjectPhoto({
   alt: string;
   sizes: string;
   quality?: number;
+  derivative?: "grid" | "mid";
 }) {
+  const src = getAssetDerivativeUrl(image.id, derivative);
   return (
     <Image
-      src={image.url}
+      src={src}
       alt={alt}
       width={image.width ?? 1920}
       height={image.height ?? 1080}
@@ -174,7 +178,7 @@ export const WorkProjectScroll = memo(function WorkProjectScroll({
   const nextShownRef = useRef(false);
   const prevShownRef = useRef(false);
 
-  const [progress, setProgress] = useState(0);
+  const progressLabelRef = useRef<HTMLParagraphElement>(null);
   const [nextProgress, setNextProgress] = useState(0);
   const [prevProgress, setPrevProgress] = useState(0);
   const [mobile, setMobile] = useState(false);
@@ -274,9 +278,15 @@ export const WorkProjectScroll = memo(function WorkProjectScroll({
     const sync = () => {
       const max = root.scrollHeight - root.clientHeight;
       const ratio = max <= 0 ? 0 : root.scrollTop / max;
-      setProgress(Math.round(ratio * 100));
-      setAtEnd(root.scrollTop + root.clientHeight >= root.scrollHeight - EDGE_PX);
-      setAtStart(root.scrollTop <= EDGE_PX);
+      // Avoid React re-renders of the image tree on every scroll tick.
+      if (progressLabelRef.current) {
+        progressLabelRef.current.textContent = `${Math.round(ratio * 100)} %`;
+      }
+      const nextAtEnd =
+        root.scrollTop + root.clientHeight >= root.scrollHeight - EDGE_PX;
+      const nextAtStart = root.scrollTop <= EDGE_PX;
+      setAtEnd((prev) => (prev === nextAtEnd ? prev : nextAtEnd));
+      setAtStart((prev) => (prev === nextAtStart ? prev : nextAtStart));
       if (rail && frame && rail.offsetHeight > 0) {
         const travel = Math.max(0, rail.offsetHeight - frame.offsetHeight);
         const frameY = ratio * travel;
@@ -634,6 +644,7 @@ export const WorkProjectScroll = memo(function WorkProjectScroll({
                 alt=""
                 sizes={PROJECT_THUMB_SIZES}
                 quality={GRID_IMAGE_QUALITY}
+                derivative="grid"
                 className="project-case__thumb-photo"
               />
             </button>
@@ -641,8 +652,8 @@ export const WorkProjectScroll = memo(function WorkProjectScroll({
         </div>
       </nav>
 
-      <p className="project-case__progress" aria-hidden>
-        {progress} %
+      <p ref={progressLabelRef} className="project-case__progress" aria-hidden>
+        0 %
       </p>
 
       <div ref={prevCueRef} className="project-case__prev-cue">

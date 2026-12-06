@@ -52,14 +52,17 @@ const INTRO_SCALE_START = 0.22;
 const SCROLL_ACTIVE_EPS = 0.01;
 /** Catch up toward zoom-out while scrolling — keep soft on desktop. */
 const SCALE_ZOOM_OUT_EASE = 0.045;
-/** Drift back to idle — shorter RAF tail than before (was 0.016). */
-const SCALE_RESET_EASE = 0.028;
-/** Snap the rest of the way once this close to idle — ends RAF sooner. */
-const SCALE_SNAP_EPS = 0.008;
+/** Drift back to idle — soft enough that the finish doesn’t hitch. */
+const SCALE_RESET_EASE = 0.022;
+/**
+ * Finish at idle once this close. Must stay tiny — a larger epsilon read as a
+ * visible snap at the end of zoom-in (0.008 was about 4% of the zoom range).
+ */
+const SCALE_SNAP_EPS = 0.0008;
 /** How fast scroll-activity rises once scrolling starts. */
 const ACTIVITY_ATTACK = 0.14;
 /** How fast scroll-activity fades after input stops. */
-const ACTIVITY_RELEASE = 0.035;
+const ACTIVITY_RELEASE = 0.03;
 /** Mobile/touch: snappier zoom-out + reset (desktop stays soft). */
 const MOBILE_SCALE_ZOOM_OUT_EASE = 0.16;
 const MOBILE_SCALE_RESET_EASE = 0.09;
@@ -67,6 +70,13 @@ const MOBILE_ACTIVITY_ATTACK = 0.35;
 const MOBILE_ACTIVITY_RELEASE = 0.12;
 const MOBILE_VEL_DECAY = 0.9;
 const DESKTOP_VEL_DECAY = 0.9;
+/** Below this coast speed, treat pan as idle and snap to the nearest card. */
+const IDLE_SNAP_VEL_EPS = 0.05;
+/** Finish the idle snap once this close to the card centre (world units). */
+const IDLE_SNAP_POS_EPS = 0.4;
+/** Soft pull toward the nearest card once panning has stopped. */
+const IDLE_SNAP_EASE = 0.16;
+const MOBILE_IDLE_SNAP_EASE = 0.24;
 /** Wheel/trackpad dampening (1 = 1:1 with device delta after scale fix). */
 const WHEEL_PAN_GAIN = 0.55;
 /** Finger travel → camera travel multiplier on touch pans. */
@@ -105,8 +115,10 @@ const INTRO_ZOOM_PAUSE_S = 0.12;
 const INTRO_ZOOM_S = 1.5;
 const INTRO_SAFETY_PAD_S = 0.85;
 /** During intro zoom / scale settle, recompute per-card globe every Nth paint. */
-const INTRO_CARD_PAINT_EVERY = 4;
+const INTRO_CARD_PAINT_EVERY = 6;
 const SCALE_CARD_PAINT_EVERY = 3;
+/** Chebyshev cell radius marked eager before the radial wave (apex + first ring). */
+const INTRO_EAGER_RING = 1;
 /**
  * One shared inner globe for the whole field. Sized from the viewport
  * diagonal so every card rides the same shell (not a tiny local wrap).
@@ -188,6 +200,44 @@ function focusFromCam(
     x: camX + viewW / (2 * s),
     y: camY + viewH / (2 * s),
   };
+}
+
+/**
+ * Nearest occupied grid card centre to a world-space focus point. Empty cells
+ * (past `imageCount`) are skipped so idle snap never lands on a hole.
+ */
+function nearestOccupiedCardCenter(
+  focusX: number,
+  focusY: number,
+  cols: number,
+  rows: number,
+  imageCount: number,
+) {
+  if (imageCount <= 0 || cols <= 0 || rows <= 0) return null;
+  const gx0 = Math.round((focusX - CARD_W / 2) / CELL_W);
+  const gy0 = Math.round((focusY - CARD_H / 2) / CELL_H);
+  let bestX = gx0 * CELL_W + CARD_W / 2;
+  let bestY = gy0 * CELL_H + CARD_H / 2;
+  let bestDist = Infinity;
+  let found = false;
+  for (let dy = -2; dy <= 2; dy += 1) {
+    for (let dx = -2; dx <= 2; dx += 1) {
+      const gx = gx0 + dx;
+      const gy = gy0 + dy;
+      const index = wrapMod(gy, rows) * cols + wrapMod(gx, cols);
+      if (index >= imageCount) continue;
+      const cx = gx * CELL_W + CARD_W / 2;
+      const cy = gy * CELL_H + CARD_H / 2;
+      const dist = (cx - focusX) ** 2 + (cy - focusY) ** 2;
+      if (dist < bestDist) {
+        bestDist = dist;
+        bestX = cx;
+        bestY = cy;
+        found = true;
+      }
+    }
+  }
+  return found ? { x: bestX, y: bestY } : null;
 }
 
 function computeCols(count: number) {
@@ -425,6 +475,12 @@ export function ArchiveInfiniteWorld({
     () => Math.max(1, Math.ceil(images.length / cols)),
     [images.length, cols],
   );
+  const layoutRef = useRef({
+    cols,
+    rows,
+    imageCount: images.length,
+  });
+  layoutRef.current = { cols, rows, imageCount: images.length };
 
   const interactionEnabled = enabled && introDone;
   enabledRef.current = enabled;
@@ -485,8 +541,13 @@ export function ArchiveInfiniteWorld({
       if (!initialEagerDoneRef.current) {
         initialEagerDoneRef.current = true;
         for (const card of next) {
-          // Apex only until the intro settles — ring eager was decode thrash.
-          if (card.worldX === 0 && card.worldY === 0) card.eager = true;
+          // Apex + first ring decode during the preloader/center fade so the
+          // radial wave does not paint blank tiles. Outer rings stay lazy.
+          const gx = Math.round(card.worldX / CELL_W);
+          const gy = Math.round(card.worldY / CELL_H);
+          if (Math.max(Math.abs(gx), Math.abs(gy)) <= INTRO_EAGER_RING) {
+            card.eager = true;
+          }
         }
       }
       const key = next.map((c) => `${c.key}:${c.eager ? 1 : 0}`).join("|");
@@ -637,7 +698,7 @@ export function ArchiveInfiniteWorld({
       if (
         !touchPanningRef.current &&
         !reduceMotionRef.current &&
-        (Math.abs(v.x) > 0.05 || Math.abs(v.y) > 0.05)
+        (Math.abs(v.x) > IDLE_SNAP_VEL_EPS || Math.abs(v.y) > IDLE_SNAP_VEL_EPS)
       ) {
         camRef.current.x += v.x;
         camRef.current.y += v.y;
@@ -681,7 +742,14 @@ export function ArchiveInfiniteWorld({
             : SCALE_RESET_EASE;
         const prevScale = scrollScaleRef.current;
         let nextScale = prevScale + (targetScale - prevScale) * scaleEase;
-        if (Math.abs(nextScale - SCALE_IDLE) < SCALE_SNAP_EPS) {
+        // Lock idle only after activity has drained and scale is imperceptibly
+        // close — never while zooming out, and never with a large jump.
+        if (
+          !zoomingOut &&
+          activityTarget === 0 &&
+          scrollActivityRef.current < 0.002 &&
+          Math.abs(nextScale - SCALE_IDLE) < SCALE_SNAP_EPS
+        ) {
           nextScale = SCALE_IDLE;
           scrollActivityRef.current = 0;
         }
@@ -738,13 +806,73 @@ export function ArchiveInfiniteWorld({
         performance.now() - lastInputAtRef.current < INPUT_HOLD_MS;
       const scaleSettling =
         Math.abs(scrollScaleRef.current - SCALE_IDLE) > SCALE_SNAP_EPS;
+
+      // Once panning is idle, ease the optical centre onto the nearest card.
+      let snappingToCard = false;
+      if (
+        introDoneRef.current &&
+        !touchPanningRef.current &&
+        !inputHeld &&
+        speed <= IDLE_SNAP_VEL_EPS &&
+        viewW > 0 &&
+        viewH > 0
+      ) {
+        const scale = Math.max(scrollScaleRef.current, 0.2);
+        const focus = focusFromCam(
+          camRef.current.x,
+          camRef.current.y,
+          viewW,
+          viewH,
+          scale,
+        );
+        const { cols: layoutCols, rows: layoutRows, imageCount } =
+          layoutRef.current;
+        const nearest = nearestOccupiedCardCenter(
+          focus.x,
+          focus.y,
+          layoutCols,
+          layoutRows,
+          imageCount,
+        );
+        if (nearest) {
+          const targetCam = camToCenterFocus(
+            nearest.x,
+            nearest.y,
+            viewW,
+            viewH,
+            scale,
+          );
+          const dx = targetCam.x - camRef.current.x;
+          const dy = targetCam.y - camRef.current.y;
+          const dist = Math.hypot(dx, dy);
+          if (dist > IDLE_SNAP_POS_EPS) {
+            if (reduceMotionRef.current) {
+              camRef.current.x = targetCam.x;
+              camRef.current.y = targetCam.y;
+            } else {
+              const ease = mobileFeel
+                ? MOBILE_IDLE_SNAP_EASE
+                : IDLE_SNAP_EASE;
+              camRef.current.x += dx * ease;
+              camRef.current.y += dy * ease;
+              snappingToCard = true;
+              keepGoing = true;
+            }
+          } else if (dist > 1e-3) {
+            camRef.current.x = targetCam.x;
+            camRef.current.y = targetCam.y;
+          }
+        }
+      }
+
       if (
         userScrolledRef.current &&
         (inputHeld ||
           scaleSettling ||
+          snappingToCard ||
           scrollActivityRef.current > 0.001 ||
-          Math.abs(v.x) > 0.05 ||
-          Math.abs(v.y) > 0.05)
+          Math.abs(v.x) > IDLE_SNAP_VEL_EPS ||
+          Math.abs(v.y) > IDLE_SNAP_VEL_EPS)
       ) {
         keepGoing = true;
       }
@@ -999,6 +1127,12 @@ export function ArchiveInfiniteWorld({
       const center = targets.find((t) => t.isCenter) ?? targets[0]!;
       await whenImageReady(center.img);
       if (cancelled) return;
+      // Kick ring/outer decodes during the center fade — do not await, so the
+      // timeline stays on the designed beat while bits land ahead of the wave.
+      for (const target of targets) {
+        if (target.isCenter || !target.img) continue;
+        void whenImageReady(target.img);
+      }
 
       introStartedRef.current = true;
       const allNodes = targets.flatMap((t) => t.nodes);
@@ -1496,10 +1630,12 @@ const WorldCard = memo(function WorldCard({
                       fetchPriority:
                         card.worldX === 0 && card.worldY === 0
                           ? ("high" as const)
-                          : ("auto" as const),
+                          : ("low" as const),
                     }
                   : { loading: "lazy" as const })}
-                decoding="async"
+                decoding={
+                  card.worldX === 0 && card.worldY === 0 ? "sync" : "async"
+                }
                 className="sb-world-card__img object-cover"
                 draggable={false}
                 onError={() => {

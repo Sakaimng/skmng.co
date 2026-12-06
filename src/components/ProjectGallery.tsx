@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef } from "react";
 import { getImageProps } from "next/image";
 
 import { useLocale } from "@/components/LocaleProvider";
-import { COVER_IMAGE_QUALITY } from "@/lib/imageQuality";
+import { GRID_IMAGE_QUALITY } from "@/lib/imageQuality";
 import { getProjectGalleryEntries } from "@/lib/projectGallery";
 import {
   ProjectGalleryEngine,
@@ -15,11 +15,11 @@ import type { WorkProject } from "@/lib/works";
 /**
  * List-mode planes are ~24vw wide (landscape) and ~16vw (portrait); slider mode
  * doubles them to ~49vw / ~32vw, and the image is shown 1.25x zoomed inside.
- * 50vw covers the slider's largest plane at 1x and is within ~10% at 2x, without
- * requesting the full-viewport candidate for every plane in the default list view.
+ * Sources are pre-baked `mid` (~1440) derivatives — with unoptimized next/image,
+ * requesting a 1920 layout width only inflated decode cost.
  */
 const PLANE_IMAGE_SIZES = "(max-width: 768px) 100vw, 50vw";
-const PLANE_IMAGE_WIDTH = 1920;
+const PLANE_IMAGE_WIDTH = 1440;
 
 type ProjectGalleryProps = {
   projects: WorkProject[];
@@ -60,7 +60,7 @@ export function ProjectGallery({
             (PLANE_IMAGE_WIDTH * entry.imageHeight) / entry.imageWidth,
           ),
           sizes: PLANE_IMAGE_SIZES,
-          quality: COVER_IMAGE_QUALITY,
+          quality: GRID_IMAGE_QUALITY,
         });
         return {
           slug: entry.slug,
