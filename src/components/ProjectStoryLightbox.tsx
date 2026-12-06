@@ -12,7 +12,7 @@ import {
 } from "@/lib/siteChrome";
 
 const FADE_S = 0.28;
-const BACKDROP_BLUR = "blur(22px)";
+const BACKDROP_BLUR = "blur(var(--glass-blur-regular, 28px))";
 
 function backdropRgb() {
   return document.documentElement.classList.contains("dark")

@@ -127,12 +127,13 @@ export function PageTransitionProvider({
 
     gsap.fromTo(
       targets,
-      { autoAlpha: 0 },
+      { autoAlpha: 0, y: 10 },
       {
         autoAlpha: 1,
-        duration: 0.35,
+        y: 0,
+        duration: 0.28,
         ease: "power2.out",
-        clearProps: "opacity,visibility",
+        clearProps: "opacity,visibility,transform",
         onComplete: () => {
           navigatingRef.current = false;
         },

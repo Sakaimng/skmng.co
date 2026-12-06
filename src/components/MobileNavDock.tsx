@@ -139,6 +139,32 @@ export function MobileNavDock({
     return () => window.clearTimeout(timeout);
   }, [indicatorLeaving]);
 
+  // Desktop specular highlight on the dock bar — CSS vars only, no React state.
+  useEffect(() => {
+    const bar = openerRef.current;
+    if (!bar) return;
+    const fine = window.matchMedia("(hover: hover) and (pointer: fine)");
+    if (!fine.matches || reduceMotion) return;
+
+    let frame = 0;
+    const onMove = (event: PointerEvent) => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        const rect = bar.getBoundingClientRect();
+        const x = ((event.clientX - rect.left) / Math.max(rect.width, 1)) * 100;
+        const y = ((event.clientY - rect.top) / Math.max(rect.height, 1)) * 100;
+        bar.style.setProperty("--glass-specular-x", `${x}%`);
+        bar.style.setProperty("--glass-specular-y", `${y}%`);
+      });
+    };
+
+    bar.addEventListener("pointermove", onMove);
+    return () => {
+      cancelAnimationFrame(frame);
+      bar.removeEventListener("pointermove", onMove);
+    };
+  }, [reduceMotion, hidden]);
+
   const finishClose = useCallback(() => {
     setPhase("closed");
     unlockBodyScroll();
@@ -315,14 +341,15 @@ export function MobileNavDock({
         {isVisible ? (
           <>
             {/* Must stay outside any clip-path ancestor or backdrop-filter is dropped.
-                Inline filter: Lightning/Tailwind CSS build currently strips backdrop-filter from globals.css. */}
+                Inline filter uses the shared Liquid Glass tokens (build may strip CSS backdrop-filter). */}
             <div
-              className="mobile-nav-dock__glass backdrop-blur-[40px] backdrop-saturate-125"
+              className="mobile-nav-dock__glass"
               data-phase={phase}
               aria-hidden
               style={{
-                backdropFilter: "blur(48px) saturate(1.35)",
-                WebkitBackdropFilter: "blur(48px) saturate(1.35)",
+                backdropFilter: "blur(var(--mobile-dock-glass-blur)) saturate(var(--mobile-dock-glass-saturate))",
+                WebkitBackdropFilter:
+                  "blur(var(--mobile-dock-glass-blur)) saturate(var(--mobile-dock-glass-saturate))",
               }}
             />
             <div
@@ -452,7 +479,7 @@ export function MobileNavDock({
         <button
           ref={openerRef}
           type="button"
-          className={`mobile-nav-dock__bar${isExpanded ? " is-active" : ""}`}
+          className={`mobile-nav-dock__bar glass-specular${isExpanded ? " is-active" : ""}`}
           aria-expanded={isExpanded}
           aria-controls={menuId}
           aria-label={

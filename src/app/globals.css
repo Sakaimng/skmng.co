@@ -1,5 +1,11 @@
 @import "tailwindcss";
 
+/* Irreparable <img> failure — hide Safari/WebKit broken-image "?" glyph. */
+img.skmng-img-failed {
+  visibility: hidden;
+  pointer-events: none;
+}
+
 :root {
   --color-white: #ffffff;
   --color-black: #000000;
@@ -41,6 +47,46 @@
   --site-ease: cubic-bezier(0.22, 1, 0.36, 1);
   --site-motion-fast: 0.45s;
   --site-motion: 0.7s;
+
+  /* Liquid Glass — Layer B only. Never frost Layer A photography.
+     Do not put mix-blend-mode: difference on the same node as backdrop-filter. */
+  --duration-press: 140ms;
+  --duration-hover: 200ms;
+  --duration-glass: 240ms;
+  --duration-nav: 320ms;
+  --duration-panel: 420ms;
+  --duration-page: 600ms;
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --ease-fluid: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-enter: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-exit: cubic-bezier(0.4, 0, 1, 1);
+  --ease-spring: cubic-bezier(0.34, 1.35, 0.64, 1);
+
+  --glass-blur-thin: 16px;
+  --glass-blur-regular: 28px;
+  --glass-blur-thick: 40px;
+  --glass-saturate: 1.45;
+  --glass-tint: color-mix(in srgb, var(--background) 55%, transparent);
+  --glass-tint-clear: color-mix(in srgb, var(--background) 28%, transparent);
+  --glass-tint-thick: color-mix(in srgb, var(--background) 72%, transparent);
+  --glass-opaque: color-mix(in srgb, var(--background) 94%, var(--foreground));
+  --glass-border: color-mix(in srgb, var(--foreground) 14%, transparent);
+  --glass-highlight: color-mix(in srgb, var(--color-white) 28%, transparent);
+  --glass-shadow:
+    0 10px 36px color-mix(in srgb, var(--color-black) 12%, transparent),
+    inset 0 1px 0 var(--glass-highlight);
+  --glass-radius-control: 14px;
+  --glass-radius-panel: 22px;
+  --glass-radius-capsule: 999px;
+
+  --z-chrome: 40;
+  --z-header: 50;
+  --z-scroll-hint: 60;
+  --z-dock-veil: 65;
+  --z-dock: 70;
+  --z-preloader: 120;
+  --z-lightbox: 120;
+
   /* Optical type roles — same rem size; weight / track / opacity carry hierarchy */
   --type-display-tracking: -0.035em;
   --type-lead-weight: 600;
@@ -103,6 +149,15 @@ html.dark {
   --selection-bg: color-mix(in srgb, #ffffff 22%, transparent);
   /* Home/archive chrome stays white over imagery. */
   --home-gallery-chrome: #ffffff;
+  --glass-tint: color-mix(in srgb, var(--background) 48%, transparent);
+  --glass-tint-clear: color-mix(in srgb, var(--background) 22%, transparent);
+  --glass-tint-thick: color-mix(in srgb, var(--background) 64%, transparent);
+  --glass-opaque: color-mix(in srgb, var(--background) 92%, var(--foreground));
+  --glass-border: color-mix(in srgb, var(--color-white) 16%, transparent);
+  --glass-highlight: color-mix(in srgb, var(--color-white) 18%, transparent);
+  --glass-shadow:
+    0 12px 40px color-mix(in srgb, var(--color-black) 42%, transparent),
+    inset 0 1px 0 var(--glass-highlight);
   color-scheme: dark;
 }
 
@@ -156,13 +211,108 @@ html:not(.dark) body[data-home-gallery-over-imagery="1"] {
   --site-chrome-scroll-track: rgba(246, 246, 246, 0.3);
 }
 
-/* Light mode over the gallery: white chrome inverts against the white page, so
-   it reads black on blank areas and stays white over photographs. Not while the
-   preloader is up — the SKMNG label sits on the plain preloader field there and
-   would invert to white on white. */
-html:not(.dark) body[data-home-gallery-over-imagery="1"] :is(header.fixed:not([data-preloading]), .chrome-toggles-wrap, .live-indicator-wrap, .theme-toggle-wrap, .scroll-hint-wrap),
-html:not(.dark) body[data-archive-chrome-bright="1"] :is(header.fixed:not([data-preloading]), .chrome-toggles-wrap, .live-indicator-wrap, .theme-toggle-wrap, .scroll-hint-wrap) {
+/* Archive mounts (and flips chrome to gallery-white) before boot clears
+   data-preloading. Keep the header on foreground until blend engages so
+   SKMNG does not paint white-on-white for a frame and blink. */
+html:not(.dark) body[data-archive-chrome-bright="1"] header[data-preloading],
+html:not(.dark) body[data-home-gallery-over-imagery="1"] header[data-preloading] {
+  --site-chrome-text: var(--foreground);
+}
+
+/* Light mode over the gallery: wrap-level difference for open chrome that has
+   no glass plate. The language cluster stays normal-blend so its clear-glass
+   plate does not invert; its label glyphs use difference instead. */
+html:not(.dark) body[data-home-gallery-over-imagery="1"] :is(header.fixed:not([data-preloading]), .live-indicator-wrap, .theme-toggle-wrap, .scroll-hint-wrap),
+html:not(.dark) body[data-archive-chrome-bright="1"] :is(header.fixed:not([data-preloading]), .live-indicator-wrap, .theme-toggle-wrap, .scroll-hint-wrap) {
   mix-blend-mode: difference;
+}
+
+/* Dense desktop language cluster — frosted plate behind trigger + open list.
+   Labels sit on that plate as solid foreground (no difference): white +
+   difference against frosted light glass washed EN / locale names out.
+   --lang-plate-pad-* keeps EN and the open names on one left edge. */
+@media (min-width: 768px) {
+  html:not(.dark) body[data-home-gallery-over-imagery="1"] .chrome-toggles-wrap .language-menu,
+  html:not(.dark) body[data-archive-chrome-bright="1"] .chrome-toggles-wrap .language-menu,
+  html:not(.dark) :is(html, body)[data-work-chrome="1"] .chrome-toggles-wrap.work-chrome-difference .language-menu {
+    --lang-plate-pad-x: 0.55rem;
+    --lang-plate-pad-y: 0.35rem;
+    --lang-plate-gap: 0.28rem;
+  }
+
+  html:not(.dark) body[data-home-gallery-over-imagery="1"] .chrome-toggles-wrap .language-menu__trigger,
+  html:not(.dark) body[data-archive-chrome-bright="1"] .chrome-toggles-wrap .language-menu__trigger,
+  html:not(.dark) :is(html, body)[data-work-chrome="1"] .chrome-toggles-wrap.work-chrome-difference .language-menu__trigger {
+    padding: var(--lang-plate-pad-y) var(--lang-plate-pad-x);
+    margin: calc(var(--lang-plate-pad-y) * -1) calc(var(--lang-plate-pad-x) * -1);
+    border-radius: var(--glass-radius-control);
+    background: var(--glass-opaque);
+    border: 1px solid var(--glass-border);
+    box-shadow: var(--glass-shadow);
+    -webkit-backdrop-filter: blur(var(--glass-blur-regular)) saturate(var(--glass-saturate));
+    backdrop-filter: blur(var(--glass-blur-regular)) saturate(var(--glass-saturate));
+  }
+
+  /* Open list: same left plate edge + same text inset as EN; clear the pill. */
+  html:not(.dark) body[data-home-gallery-over-imagery="1"] .chrome-toggles-wrap .language-menu:is([data-phase="opening"], [data-phase="open"]) .language-menu__list,
+  html:not(.dark) body[data-archive-chrome-bright="1"] .chrome-toggles-wrap .language-menu:is([data-phase="opening"], [data-phase="open"]) .language-menu__list,
+  html:not(.dark) :is(html, body)[data-work-chrome="1"] .chrome-toggles-wrap.work-chrome-difference .language-menu:is([data-phase="opening"], [data-phase="open"]) .language-menu__list {
+    left: calc(var(--lang-plate-pad-x) * -1);
+    top: calc(100% + var(--lang-plate-pad-y) + var(--lang-plate-gap));
+    padding: 0.45rem var(--lang-plate-pad-x);
+    gap: 0.4rem;
+    border-radius: var(--glass-radius-control);
+    background: var(--glass-opaque);
+    border: 1px solid var(--glass-border);
+    box-shadow: var(--glass-shadow);
+    -webkit-backdrop-filter: blur(var(--glass-blur-regular)) saturate(var(--glass-saturate));
+    backdrop-filter: blur(var(--glass-blur-regular)) saturate(var(--glass-saturate));
+  }
+
+  /* Invisible hit bridge across the visual gap so pointerleave does not fire. */
+  html:not(.dark) body[data-home-gallery-over-imagery="1"] .chrome-toggles-wrap .language-menu:is([data-phase="opening"], [data-phase="open"]) .language-menu__list::before,
+  html:not(.dark) body[data-archive-chrome-bright="1"] .chrome-toggles-wrap .language-menu:is([data-phase="opening"], [data-phase="open"]) .language-menu__list::before,
+  html:not(.dark) :is(html, body)[data-work-chrome="1"] .chrome-toggles-wrap.work-chrome-difference .language-menu:is([data-phase="opening"], [data-phase="open"]) .language-menu__list::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 100%;
+    height: calc(var(--lang-plate-pad-y) + var(--lang-plate-gap) + 4px);
+  }
+
+  html:not(.dark) body[data-home-gallery-over-imagery="1"] .chrome-toggles-wrap :is(.language-menu__trigger, .language-menu__trigger .inline-grid, .language-menu__trigger .inline-grid *, .language-menu__option),
+  html:not(.dark) body[data-archive-chrome-bright="1"] .chrome-toggles-wrap :is(.language-menu__trigger, .language-menu__trigger .inline-grid, .language-menu__trigger .inline-grid *, .language-menu__option),
+  html:not(.dark) :is(html, body)[data-work-chrome="1"] .chrome-toggles-wrap.work-chrome-difference :is(.language-menu__trigger, .language-menu__trigger .inline-grid, .language-menu__trigger .inline-grid *, .language-menu__option) {
+    mix-blend-mode: normal;
+    color: var(--foreground);
+  }
+
+  html:not(.dark) body[data-home-gallery-over-imagery="1"] .chrome-toggles-wrap .language-menu__option,
+  html:not(.dark) body[data-archive-chrome-bright="1"] .chrome-toggles-wrap .language-menu__option,
+  html:not(.dark) :is(html, body)[data-work-chrome="1"] .chrome-toggles-wrap.work-chrome-difference .language-menu__option {
+    opacity: 0.88;
+  }
+
+  html:not(.dark) body[data-home-gallery-over-imagery="1"] .chrome-toggles-wrap .language-menu__option[aria-selected="true"],
+  html:not(.dark) body[data-home-gallery-over-imagery="1"] .chrome-toggles-wrap .language-menu__option:hover,
+  html:not(.dark) body[data-home-gallery-over-imagery="1"] .chrome-toggles-wrap .language-menu__option:focus-visible,
+  html:not(.dark) body[data-archive-chrome-bright="1"] .chrome-toggles-wrap .language-menu__option[aria-selected="true"],
+  html:not(.dark) body[data-archive-chrome-bright="1"] .chrome-toggles-wrap .language-menu__option:hover,
+  html:not(.dark) body[data-archive-chrome-bright="1"] .chrome-toggles-wrap .language-menu__option:focus-visible,
+  html:not(.dark) :is(html, body)[data-work-chrome="1"] .chrome-toggles-wrap.work-chrome-difference .language-menu__option[aria-selected="true"],
+  html:not(.dark) :is(html, body)[data-work-chrome="1"] .chrome-toggles-wrap.work-chrome-difference .language-menu__option:hover,
+  html:not(.dark) :is(html, body)[data-work-chrome="1"] .chrome-toggles-wrap.work-chrome-difference .language-menu__option:focus-visible {
+    opacity: 1;
+  }
+}
+
+/* Mobile / no glass plate: keep glyph-only difference so labels invert over photos. */
+@media (max-width: 767px) {
+  html:not(.dark) body[data-home-gallery-over-imagery="1"] .chrome-toggles-wrap :is(.language-menu__trigger .inline-grid, .language-menu__trigger .inline-grid *, .language-menu__option),
+  html:not(.dark) body[data-archive-chrome-bright="1"] .chrome-toggles-wrap :is(.language-menu__trigger .inline-grid, .language-menu__trigger .inline-grid *, .language-menu__option) {
+    mix-blend-mode: difference;
+  }
 }
 
 /* Light mode: keep nav foreground until gallery track landing finishes */
@@ -216,6 +366,104 @@ body {
   letter-spacing: 0;
   text-transform: uppercase;
   overflow-x: hidden;
+}
+
+/* Liquid Glass material utilities — Layer B chrome only.
+   Prefer these over one-off blur values. Keep blur radius static;
+   animate opacity / tint / transform for feedback. */
+.glass-regular,
+.glass-clear,
+.glass-thick,
+.glass-opaque {
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-shadow);
+  color: var(--foreground);
+}
+
+.glass-regular {
+  background: var(--glass-tint);
+  -webkit-backdrop-filter: blur(var(--glass-blur-regular)) saturate(var(--glass-saturate));
+  backdrop-filter: blur(var(--glass-blur-regular)) saturate(var(--glass-saturate));
+}
+
+.glass-clear {
+  background: var(--glass-tint-clear);
+  -webkit-backdrop-filter: blur(var(--glass-blur-thin)) saturate(var(--glass-saturate));
+  backdrop-filter: blur(var(--glass-blur-thin)) saturate(var(--glass-saturate));
+}
+
+.glass-thick {
+  background: var(--glass-tint-thick);
+  -webkit-backdrop-filter: blur(var(--glass-blur-thick)) saturate(var(--glass-saturate));
+  backdrop-filter: blur(var(--glass-blur-thick)) saturate(var(--glass-saturate));
+}
+
+.glass-opaque {
+  background: var(--glass-opaque);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .glass-regular,
+  .glass-clear,
+  .glass-thick,
+  .mobile-nav-dock__bar,
+  .mobile-nav-dock__glass,
+  .mobile-nav-dock .language-menu[data-placement="up"] .language-menu__list,
+  .sb-viewer__close,
+  .sb-viewer__chrome-bottom,
+  .project-gallery__toggle-button,
+  .project-case__progress,
+  .project-case__cue-label {
+    background: var(--glass-opaque);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .glass-regular,
+  .glass-clear,
+  .glass-thick {
+    background: var(--glass-opaque);
+  }
+}
+
+/* Desktop-only specular sheen. Pointer updates --glass-specular-x/y via rAF. */
+.glass-specular {
+  --glass-specular-x: 50%;
+  --glass-specular-y: 20%;
+  position: relative;
+  isolation: isolate;
+}
+
+.glass-specular::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: radial-gradient(
+    140px circle at var(--glass-specular-x) var(--glass-specular-y),
+    color-mix(in srgb, var(--color-white) 22%, transparent),
+    transparent 68%
+  );
+  opacity: 0;
+  transition: opacity var(--duration-glass) var(--ease-fluid);
+  mix-blend-mode: soft-light;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .glass-specular:hover::after {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce), (pointer: coarse) {
+  .glass-specular::after {
+    display: none;
+  }
 }
 
 body::before {
@@ -376,6 +624,12 @@ button {
   transition: color 0.45s ease;
 }
 
+/* Brand SKMNG keeps a hard color cut — a 0.45s chrome-token transition
+   after preloader read as a fade-out / blink on desktop. */
+header .nav-link[data-nav-href="/"] .nav-split-target {
+  transition: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .site-chrome-text,
   .site-chrome-text *,
@@ -404,6 +658,12 @@ header .nav-link {
 
 header .nav-link .nav-split-target {
   position: relative;
+}
+
+/* Hide only the route labels until the landing reveal. Never hide SKMNG here —
+   fighting GSAP inline opacity on the brand caused a post-preloader blink. */
+header[data-preloading] .nav-link .nav-item-label {
+  opacity: 0;
 }
 
 header .nav-link .nav-item-label,
@@ -1224,7 +1484,13 @@ body[data-archive-lightbox-open="1"] .sb-archive {
 
 .sb-stage[data-intro="running"] {
   pointer-events: none;
-  will-change: opacity, filter;
+}
+
+/* Radial intro — hide frames until GSAP opacity takes over (inline wins). */
+.sb-stage[data-intro="running"] .sb-world-card__visual,
+.sb-stage[data-intro="running"] .sb-world-card__meta,
+.sb-stage[data-intro="running"] .sb-world-plus {
+  opacity: 0;
 }
 
 .sb-stage[data-intro="done"] {
@@ -1232,10 +1498,9 @@ body[data-archive-lightbox-open="1"] .sb-archive {
 }
 
 .sb-scaler {
-  /* Expand layout by 1/scale, then scale back — keeps zoomed-out tiles
-     inside the hit-test box (plain scale() alone drops edge clicks).
-     Width/height/transform are driven inline from JS to avoid inherited
-     custom-property style recalc across every card while zoom eases. */
+  /* Keep a fixed viewport-sized layout while the camera scales. JS offsets
+     the centered transform so the world origin remains at the top-left;
+     changing these dimensions during zoom would trigger repeated layout. */
   position: absolute;
   left: 50%;
   top: 50%;
@@ -1247,6 +1512,10 @@ body[data-archive-lightbox-open="1"] .sb-archive {
   pointer-events: none;
 }
 
+/* Promote camera layers for the whole intro — not only after it finishes —
+   so zoom/pan paints stay on compositor-friendly surfaces. */
+.sb-stage[data-intro="running"] .sb-scaler,
+.sb-stage[data-intro="running"] .sb-world,
 .sb-stage[data-intro="done"] .sb-scaler,
 .sb-stage[data-intro="done"] .sb-world {
   will-change: transform;
@@ -1710,9 +1979,9 @@ body[data-archive-lightbox-open="1"] .sb-archive {
   inset: 0;
   /* Opacity must stay 1 — any opacity < 1 disables backdrop-filter. */
   opacity: 1;
-  background: color-mix(in srgb, var(--background) 58%, transparent);
-  backdrop-filter: blur(22px);
-  -webkit-backdrop-filter: blur(22px);
+  background: var(--glass-tint-thick);
+  backdrop-filter: blur(var(--glass-blur-regular));
+  -webkit-backdrop-filter: blur(var(--glass-blur-regular));
   cursor: default;
   /* Dim layer only — close via CLOSE / Escape, not backdrop click. */
   pointer-events: none;
@@ -1757,6 +2026,13 @@ body[data-archive-lightbox-open="1"] .sb-archive {
   align-items: center;
   pointer-events: none;
   color: var(--foreground);
+  padding: 0.45rem 0.7rem;
+  border-radius: var(--glass-radius-control);
+  background: var(--glass-tint-clear);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-shadow);
+  -webkit-backdrop-filter: blur(var(--glass-blur-thin)) saturate(var(--glass-saturate));
+  backdrop-filter: blur(var(--glass-blur-thin)) saturate(var(--glass-saturate));
 }
 
 .sb-viewer__frame {
@@ -1844,7 +2120,7 @@ body[data-archive-lightbox-open="1"] .sb-archive {
 .sb-viewer__close {
   flex: 0 0 auto;
   min-height: 28px;
-  padding: 0;
+  padding: 0.45rem 0.85rem;
   pointer-events: auto;
   color: var(--foreground);
   font-size: 1rem;
@@ -1853,6 +2129,19 @@ body[data-archive-lightbox-open="1"] .sb-archive {
   line-height: 1;
   text-transform: uppercase;
   cursor: pointer;
+  border-radius: var(--glass-radius-capsule);
+  background: var(--glass-tint-clear);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-shadow);
+  -webkit-backdrop-filter: blur(var(--glass-blur-thin)) saturate(var(--glass-saturate));
+  backdrop-filter: blur(var(--glass-blur-thin)) saturate(var(--glass-saturate));
+  transition:
+    transform var(--duration-press) var(--ease-standard),
+    background-color var(--duration-glass) var(--ease-fluid);
+}
+
+.sb-viewer__close:active {
+  transform: scale(0.97);
 }
 
 .sb-viewer__stage {
@@ -2204,6 +2493,14 @@ html:not(.dark)
   color: var(--color-white);
 }
 
+/* Language wrap keeps a normal-blend glass plate; desktop labels are solid
+   foreground on that plate (see glass cluster rules above). */
+html:not(.dark)
+  :is(html, body)[data-work-chrome="1"]
+  .chrome-toggles-wrap.work-chrome-difference {
+  mix-blend-mode: normal;
+}
+
 ::selection {
   background: var(--selection-bg);
   color: var(--foreground);
@@ -2389,12 +2686,20 @@ html:not(.dark)
   top: 100%;
   left: 0;
   margin: 0;
-  padding: 0.75rem 0.15rem 0.15rem;
+  /* Top pad is the hover bridge; no side inset so names share EN's left edge. */
+  padding: 0.55rem 0 0.15rem;
   list-style: none;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 0.45rem;
+  gap: 0.4rem;
+}
+
+@media (min-width: 768px) {
+  .chrome-toggles-wrap .language-menu__list {
+    padding: 0.55rem 0 0.1rem;
+    gap: 0.4rem;
+  }
 }
 
 .language-menu__list[hidden] {
@@ -2466,6 +2771,13 @@ html:not(.dark)
   opacity: 0.55;
 }
 
+/* Desktop light mode: idle names were too pale on white / frost. */
+@media (min-width: 768px) {
+  html:not(.dark) .language-menu__option {
+    opacity: 0.88;
+  }
+}
+
 .language-menu__option[aria-selected="true"],
 .language-menu__option:hover,
 .language-menu__option:focus-visible {
@@ -2518,17 +2830,6 @@ html:not(.dark)
   }
 }
 
-/* Desktop, light mode. Over the gallery and project pages the header wrapper
-   is difference-blended with the page. Black option text inverts to white on
-   the white page and the list disappears, so the names use the same white as
-   the EN label and invert the same way. Mobile has its own plate above. */
-@media (min-width: 768px) {
-  html:not(.dark) body[data-home-gallery-over-imagery="1"] .chrome-toggles-wrap .language-menu__option,
-  html:not(.dark) body[data-archive-chrome-bright="1"] .chrome-toggles-wrap .language-menu__option,
-  html:not(.dark) :is(html, body)[data-work-chrome="1"] .chrome-toggles-wrap.work-chrome-difference .language-menu__option {
-    color: var(--color-white);
-  }
-}
 
 @media (pointer: coarse) {
   .language-menu[data-phase="closed"] .language-menu__trigger::after {
@@ -2550,17 +2851,19 @@ html:not(.dark)
   will-change: transform;
 }
 
-/* ─── Mobile navigation dock (Unanim.studio pattern) ─────────────────────── */
+/* ─── Mobile navigation dock (Liquid Glass flagship) ─────────────────────── */
 .mobile-nav-dock {
-  --mobile-dock-bar-bg: color-mix(in srgb, var(--foreground) 10%, var(--background));
-  --mobile-dock-glass: color-mix(in srgb, var(--background) 72%, transparent);
+  --mobile-dock-bar-bg: var(--glass-tint);
+  --mobile-dock-glass: var(--glass-tint-thick);
   --mobile-dock-pill: var(--foreground);
   --mobile-dock-pill-fg: var(--background);
   --mobile-dock-radius-bar: 26px;
-  --mobile-dock-radius-panel: 22px 22px 29px 29px;
+  --mobile-dock-radius-panel: var(--glass-radius-panel) var(--glass-radius-panel) 29px 29px;
   --mobile-dock-pill-width: 6.75rem;
-  --mobile-dock-ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --mobile-dock-ease: var(--ease-enter);
   --mobile-dock-panel-ease: cubic-bezier(0.32, 0.72, 0, 1);
+  --mobile-dock-glass-blur: var(--glass-blur-thick);
+  --mobile-dock-glass-saturate: var(--glass-saturate);
   /* Fluid sheet metrics — keep full menu on-screen with no internal scroll. */
   --dock-sheet-max: min(
     calc(100dvh - var(--mobile-dock-bottom) - 0.35rem),
@@ -2644,14 +2947,24 @@ html:not(.dark)
   border: 0;
   border-radius: var(--mobile-dock-radius-bar);
   background: var(--mobile-dock-bar-bg);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-shadow);
   color: var(--foreground);
   text-align: left;
   cursor: pointer;
-  transition: transform 0.12s cubic-bezier(0.23, 1, 0.32, 1);
+  -webkit-backdrop-filter: blur(var(--mobile-dock-glass-blur)) saturate(var(--mobile-dock-glass-saturate));
+  backdrop-filter: blur(var(--mobile-dock-glass-blur)) saturate(var(--mobile-dock-glass-saturate));
+  transition:
+    transform var(--duration-press) var(--ease-standard),
+    box-shadow var(--duration-glass) var(--ease-fluid),
+    background-color var(--duration-glass) var(--ease-fluid);
 }
 
 .mobile-nav-dock__bar:active {
   transform: scale(0.985);
+  box-shadow:
+    0 4px 18px color-mix(in srgb, var(--color-black) 10%, transparent),
+    inset 0 1px 0 var(--glass-highlight);
 }
 
 .mobile-nav-dock__bar:focus-visible {
@@ -2842,8 +3155,10 @@ html[data-locale="fr"] .mobile-nav-dock__theme .theme-toggle {
   height: calc(var(--mobile-dock-bar) + 6px);
   border-radius: var(--mobile-dock-radius-panel);
   background: var(--mobile-dock-glass);
-  backdrop-filter: blur(22px) saturate(1.25);
-  -webkit-backdrop-filter: blur(22px) saturate(1.25);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-shadow);
+  -webkit-backdrop-filter: blur(var(--mobile-dock-glass-blur)) saturate(var(--mobile-dock-glass-saturate));
+  backdrop-filter: blur(var(--mobile-dock-glass-blur)) saturate(var(--mobile-dock-glass-saturate));
   overflow: hidden;
   pointer-events: none;
   transition: height 0.64s var(--mobile-dock-panel-ease);
@@ -3112,7 +3427,7 @@ html[data-locale="fr"] .mobile-nav-dock__theme .theme-toggle {
 }
 
 /* The list opens over the page and the nav menu, as wide as the nav menu.
-   A frosted plate keeps whatever is underneath from showing through. */
+   Same material family as the dock glass. */
 .mobile-nav-dock .language-menu[data-placement="up"] .language-menu__list {
   right: -3px;
   bottom: 100%;
@@ -3122,10 +3437,13 @@ html[data-locale="fr"] .mobile-nav-dock__theme .theme-toggle {
   align-items: stretch;
   margin-bottom: 0.35rem;
   padding: 0.65rem calc(var(--dock-pad-x) + 3px) 0.6rem;
-  border-radius: 16px;
+  border-radius: var(--glass-radius-control);
   pointer-events: auto;
-  background: color-mix(in srgb, var(--background) 96%, var(--foreground));
-  -webkit-backdrop-filter: blur(40px) saturate(1.35);
+  background: var(--glass-opaque);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-shadow);
+  -webkit-backdrop-filter: blur(var(--glass-blur-thick)) saturate(var(--glass-saturate));
+  backdrop-filter: blur(var(--glass-blur-thick)) saturate(var(--glass-saturate));
 }
 
 .mobile-nav-dock .language-menu__option {
@@ -3279,7 +3597,7 @@ html[data-locale="fr"] .mobile-nav-dock__theme .theme-toggle {
   left: calc(var(--pg-toggle-left) + var(--pg-gutter));
   z-index: 3;
   display: flex;
-  gap: 16px;
+  gap: 10px;
   line-height: 1;
 }
 
@@ -3301,6 +3619,21 @@ html[data-locale="fr"] .mobile-nav-dock__theme .theme-toggle {
   opacity: 0;
   pointer-events: none;
   font-size: calc(1rem * var(--lang-ui-scale));
+  padding: 0.4rem 0.7rem;
+  border-radius: var(--glass-radius-control);
+  background: var(--glass-tint-clear);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-shadow);
+  -webkit-backdrop-filter: blur(var(--glass-blur-thin)) saturate(var(--glass-saturate));
+  backdrop-filter: blur(var(--glass-blur-thin)) saturate(var(--glass-saturate));
+  transition:
+    transform var(--duration-press) var(--ease-standard),
+    background-color var(--duration-glass) var(--ease-fluid),
+    opacity var(--duration-glass) var(--ease-fluid);
+}
+
+.project-gallery__toggle-button:active {
+  transform: scale(0.97);
 }
 
 /* The French name is much longer than "Slider"; size only that control. */
@@ -3685,6 +4018,13 @@ html[data-locale="zh-Hant"] .live-indicator > .site-chrome-text {
   left: var(--pc-pad);
   z-index: 40;
   line-height: 1.2;
+  padding: 0.4rem 0.65rem;
+  border-radius: var(--glass-radius-control);
+  background: var(--glass-tint-clear);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-shadow);
+  -webkit-backdrop-filter: blur(var(--glass-blur-thin)) saturate(var(--glass-saturate));
+  backdrop-filter: blur(var(--glass-blur-thin)) saturate(var(--glass-saturate));
 }
 
 .project-case__veil {
@@ -3733,9 +4073,23 @@ html[data-locale="zh-Hant"] .live-indicator > .site-chrome-text {
   max-width: 70vw;
   flex: none;
   white-space: nowrap;
+  padding: 0.35rem 0.6rem;
+  border-radius: var(--glass-radius-control);
+  background: var(--glass-tint-clear);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-shadow);
+  -webkit-backdrop-filter: blur(var(--glass-blur-thin)) saturate(var(--glass-saturate));
+  backdrop-filter: blur(var(--glass-blur-thin)) saturate(var(--glass-saturate));
 }
 
 .project-case__prev-cue .project-case__cue-label {
+  /* Keep the gradient-fill text treatment; no glass plate here. */
+  padding: 0;
+  border: 0;
+  box-shadow: none;
+  background: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
   background-clip: text;
   -webkit-background-clip: text;
   color: transparent;
@@ -3842,11 +4196,20 @@ html[data-locale="zh-Hant"] .live-indicator > .site-chrome-text {
   .project-case__mobile-nav button {
     margin: 0;
     min-height: 44px;
-    padding: 0;
-    border: 0;
-    background: transparent;
+    padding: 0.45rem 0.75rem;
+    border: 1px solid var(--glass-border);
+    border-radius: var(--glass-radius-capsule);
+    background: var(--glass-tint-clear);
+    box-shadow: var(--glass-shadow);
+    -webkit-backdrop-filter: blur(var(--glass-blur-thin)) saturate(var(--glass-saturate));
+    backdrop-filter: blur(var(--glass-blur-thin)) saturate(var(--glass-saturate));
     line-height: 1;
     cursor: pointer;
+    transition: transform var(--duration-press) var(--ease-standard);
+  }
+
+  .project-case__mobile-nav button:active {
+    transform: scale(0.97);
   }
 }
 

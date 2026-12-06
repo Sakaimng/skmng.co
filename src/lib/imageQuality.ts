@@ -1,7 +1,13 @@
 /**
  * Shared Next/Image quality tiers. Every value used anywhere must be listed in
- * `next.config.ts` `images.qualities` (currently `[60, 70]`) — each extra value
- * multiplies the transformations Vercel can bill for the same source image.
+ * `next.config.ts` `images.qualities` (currently `[60, 70]`).
+ *
+ * Note: `images.unoptimized` is currently `true` in `next.config.ts` to avoid
+ * Vercel `OPTIMIZED_IMAGE_REQUEST_PAYMENT_REQUIRED` (HTTP 402) failures. Quality
+ * / sizes still flow through next/image for API compatibility; they do not
+ * generate billed transformations while unoptimized. Re-enable optimization
+ * only after Image Optimization quota is healthy — each extra quality then
+ * multiplies transformations Vercel can bill for the same source image.
  */
 /** Archive grid cards and the 96px project thumbnail rail (small, ~10–30 KB). */
 export const GRID_IMAGE_QUALITY = 60;

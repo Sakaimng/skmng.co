@@ -45,6 +45,8 @@ const SCALE_IDLE = 0.56;
 const LAYOUT_K = SCALE_IDLE;
 /** Deepest zoom-out while actively panning. */
 const SCALE_MIN = 0.34;
+/** Intro opens further out than scroll zoom-out, then eases into SCALE_IDLE. */
+const INTRO_SCALE_START = 0.22;
 /** Any scroll above this counts as active (not speed-gated). */
 const SCROLL_ACTIVE_EPS = 0.01;
 /** Catch up toward zoom-out while scrolling — keep soft on desktop. */
@@ -80,9 +82,25 @@ const PERSPECTIVE = 1800;
 const VIS_MARGIN_CELLS = 1;
 /** Coalesce world remounts — larger bucket = fewer React commits while panning. */
 const SYNC_BUCKET_CELLS = 1;
-/** Simple landing fade. */
-const INTRO_FADE_S = 0.9;
-const INTRO_FADE_DELAY_S = 0.05;
+/**
+ * Cinematic intro: start at INTRO_SCALE_START (past scroll zoom-out),
+ * radial-reveal the field, then ease the camera into SCALE_IDLE after the
+ * wave finishes. One transform owner — scrollScaleRef + paintSettled — so
+ * the handoff into normal pan/zoom is seamless.
+ */
+const INTRO_CENTER_DELAY_S = 0.16;
+const INTRO_CENTER_FADE_S = 0.55;
+const INTRO_WAVE_PAUSE_S = 0.1;
+const INTRO_WAVE_DURATION_S = 1.4;
+const INTRO_ITEM_FADE_S = 0.55;
+const INTRO_RING_JITTER_S = 0.02;
+/** Brief beat after the last ring starts fading before the camera moves in. */
+const INTRO_ZOOM_PAUSE_S = 0.12;
+/** Even-paced approach — avoids early-frame thrash from aggressive ease-out. */
+const INTRO_ZOOM_S = 1.5;
+const INTRO_SAFETY_PAD_S = 0.85;
+/** During intro zoom, recompute per-card globe every Nth paint (camera every frame). */
+const INTRO_CARD_PAINT_EVERY = 2;
 /**
  * One shared inner globe for the whole field. Sized from the viewport
  * diagonal so every card rides the same shell (not a tiny local wrap).
@@ -109,6 +127,32 @@ type VisibleCard = {
 
 function wrapMod(n: number, m: number) {
   return ((n % m) + m) % m;
+}
+
+async function whenImageReady(img: HTMLImageElement | null) {
+  if (!img) return;
+  if (!img.complete || img.naturalWidth === 0) {
+    await new Promise<void>((resolve) => {
+      const done = () => resolve();
+      img.addEventListener("load", done, { once: true });
+      img.addEventListener("error", done, { once: true });
+    });
+  }
+  try {
+    if (typeof img.decode === "function") await img.decode();
+  } catch {
+    /* decode can reject for broken images — still proceed */
+  }
+}
+
+/** Stable hash → [0, 1) for tiny within-ring stagger without DOM-order bias. */
+function introJitter01(key: string) {
+  let h = 2166136261;
+  for (let i = 0; i < key.length; i += 1) {
+    h ^= key.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return (h >>> 0) / 4294967296;
 }
 
 /** World-space cam so a focus point sits at the optical center after scaler zoom. */
@@ -155,7 +199,8 @@ function visibleCellRange(
   scale: number,
   margin = VIS_MARGIN_CELLS,
 ) {
-  const s = Math.max(scale, SCALE_MIN);
+  // Allow intro start below SCALE_MIN so the opening frustum can be wider.
+  const s = Math.max(scale, INTRO_SCALE_START);
   return {
     gx0: Math.floor(camX / CELL_W) - margin,
     gx1: Math.floor((camX + viewW / s) / CELL_W) + margin,
@@ -309,13 +354,26 @@ export function ArchiveInfiniteWorld({
   const worldRef = useRef<HTMLDivElement>(null);
   const camRef = useRef({ x: 0, y: 0 });
   const velRef = useRef({ x: 0, y: 0 });
-  const scrollScaleRef = useRef(SCALE_IDLE);
+  /** Intro starts past scroll zoom-out for a wider opening field. */
+  const scrollScaleRef = useRef(animateIntro ? INTRO_SCALE_START : SCALE_IDLE);
   const scrollActivityRef = useRef(0);
   /** Zoom only after a real user wheel — never from intro / load churn. */
   const userScrolledRef = useRef(false);
+  /**
+   * While the intro runs, keep collecting the wider INTRO_SCALE_START frustum
+   * so outer ring tiles stay mounted as the visual scale eases toward IDLE.
+   */
+  const introCollectScaleRef = useRef<number | null>(
+    animateIntro ? INTRO_SCALE_START : null,
+  );
   const viewportRef = useRef({ w: 1200, h: 800 });
   const introDoneRef = useRef(!animateIntro);
-  const introTweenRef = useRef<gsap.core.Tween | null>(null);
+  const introTimelineRef = useRef<gsap.core.Timeline | null>(null);
+  const introStartedRef = useRef(!animateIntro);
+  /** True while the intro zoom tween is driving scrollScaleRef. */
+  const introZoomingRef = useRef(false);
+  const introCardPaintTickRef = useRef(0);
+  const introPaintRafRef = useRef(0);
   const onIntroCompleteRef = useRef(onIntroComplete);
   const rafRef = useRef(0);
   const reduceMotionRef = useRef(false);
@@ -375,10 +433,10 @@ export function ArchiveInfiniteWorld({
       syncBucketRef.current = bucket;
 
       // Collect for the current zoom (not deepest) so we mount fewer nodes.
-      const scale = Math.min(
-        Math.max(scrollScaleRef.current, SCALE_MIN),
-        SCALE_IDLE,
-      );
+      // Intro pins collection to INTRO_SCALE_START so the radial wave reaches the rim.
+      const scale =
+        introCollectScaleRef.current ??
+        Math.min(Math.max(scrollScaleRef.current, SCALE_MIN), SCALE_IDLE);
       const next = collectVisibleCards(
         images,
         cols,
@@ -392,7 +450,11 @@ export function ArchiveInfiniteWorld({
       if (!initialEagerDoneRef.current) {
         initialEagerDoneRef.current = true;
         for (const card of next) {
-          if (card.primary) card.eager = true;
+          // Warm the apex ring for the radial intro — not the whole frustum.
+          const ring =
+            Math.abs(card.worldX / CELL_W) <= 1.5 &&
+            Math.abs(card.worldY / CELL_H) <= 1.5;
+          if (card.primary || ring) card.eager = true;
         }
       }
       const key = next.map((c) => `${c.key}:${c.eager ? 1 : 0}`).join("|");
@@ -406,7 +468,7 @@ export function ArchiveInfiniteWorld({
     [cols, images, rows],
   );
 
-  const paintSettled = useCallback(() => {
+  const paintCamera = useCallback(() => {
     const scaler = scalerRef.current;
     const world = worldRef.current;
     if (!scaler || !world) return;
@@ -416,13 +478,19 @@ export function ArchiveInfiniteWorld({
     // Inline transforms — avoid inherited CSS custom properties that force
     // style recalc across every mounted card while zoom eases.
     const domScale = scale / LAYOUT_K;
-    const inv = 100 / domScale;
-    scaler.style.width = `${inv}%`;
-    scaler.style.height = `${inv}%`;
+    const { w: viewW, h: viewH } = viewportRef.current;
+    // Keep the scaler's layout fixed. Expanding width/height to compensate for
+    // this scale invalidated layout on every intro frame. Offset the centered
+    // transform so world origin remains at the viewport's top-left, as it was
+    // with the inverse-sized scaler.
+    const offsetX = -viewW + (viewW * domScale) / 2;
+    const offsetY = -viewH + (viewH * domScale) / 2;
     // z is scaled by 1 / LAYOUT_K too so card tilt depth matches world units.
-    scaler.style.transform = `translate3d(-50%, -50%, 0) scale3d(${domScale}, ${domScale}, ${1 / LAYOUT_K})`;
+    scaler.style.transform = `translate3d(${offsetX.toFixed(2)}px, ${offsetY.toFixed(2)}px, 0) scale3d(${domScale}, ${domScale}, ${1 / LAYOUT_K})`;
     world.style.transform = `translate3d(${-cam.x * LAYOUT_K}px, ${-cam.y * LAYOUT_K}px, 0)`;
+  }, []);
 
+  const paintCards = useCallback(() => {
     if (reduceMotionRef.current) {
       for (const entry of cardElsRef.current.values()) {
         if (entry.visual && entry.lastTransform) {
@@ -433,6 +501,8 @@ export function ArchiveInfiniteWorld({
       return;
     }
 
+    const cam = camRef.current;
+    const scale = Math.max(scrollScaleRef.current, 0.2);
     const { w: viewW, h: viewH } = viewportRef.current;
     // Optical center in world space (matches scaler geometry).
     const worldMidX = viewW / (2 * scale);
@@ -477,6 +547,20 @@ export function ArchiveInfiniteWorld({
       }
     }
   }, []);
+
+  const paintSettled = useCallback(() => {
+    paintCamera();
+    // Intro zoom keeps the wide frustum mounted — rewriting every card's
+    // preserve-3d transform each GSAP tick is what made the intro hitch.
+    // Camera updates every paint; card globe follows every Nth paint.
+    if (introZoomingRef.current) {
+      introCardPaintTickRef.current += 1;
+      if (introCardPaintTickRef.current % INTRO_CARD_PAINT_EVERY !== 0) {
+        return;
+      }
+    }
+    paintCards();
+  }, [paintCamera, paintCards]);
 
   const freezeMotion = useCallback(() => {
     if (rafRef.current) {
@@ -683,80 +767,293 @@ export function ArchiveInfiniteWorld({
   syncVisibleRef.current = syncVisible;
 
   useLayoutEffect(() => {
-    introTweenRef.current?.kill();
-    introTweenRef.current = null;
+    introTimelineRef.current?.kill();
+    introTimelineRef.current = null;
 
     const stage = stageRef.current;
+
+    const seatApexAtScale = (scale: number) => {
+      const { w, h } = viewportRef.current;
+      if (w <= 0 || h <= 0) return;
+      const next = camToCenterFocus(CARD_W * 0.5, CARD_H * 0.5, w, h, scale);
+      camRef.current.x = next.x;
+      camRef.current.y = next.y;
+    };
+
+    const revealAllInline = () => {
+      if (!stage) return;
+      const nodes = stage.querySelectorAll<HTMLElement>(
+        ".sb-world-card__visual, .sb-world-card__meta, .sb-world-plus",
+      );
+      gsap.set(nodes, { clearProps: "opacity" });
+      gsap.set(stage, { autoAlpha: 1, clearProps: "filter" });
+    };
+
     const finishIntro = () => {
       introDoneRef.current = true;
+      introStartedRef.current = true;
+      introZoomingRef.current = false;
+      introCollectScaleRef.current = null;
       userScrolledRef.current = false;
       scrollActivityRef.current = 0;
       scrollScaleRef.current = SCALE_IDLE;
       velRef.current.x = 0;
       velRef.current.y = 0;
-      // Keep the apex tile optically centered after the idle pull-back.
-      const { w, h } = viewportRef.current;
-      if (w > 0 && h > 0) {
-        const next = camToCenterFocus(
-          CARD_W * 0.5,
-          CARD_H * 0.5,
-          w,
-          h,
-          SCALE_IDLE,
-        );
-        camRef.current.x = next.x;
-        camRef.current.y = next.y;
-      }
-      if (stage) {
-        gsap.set(stage, { autoAlpha: 1, filter: "blur(0px)" });
-        // Drop filter entirely so 3D tilt is not flattened by blur(0).
-        gsap.set(stage, { clearProps: "filter" });
-      }
+      seatApexAtScale(SCALE_IDLE);
+      // Flip the attribute before clearing inline opacity so the CSS
+      // [data-intro=running] hide rule cannot flash the frames off again.
+      if (stage) stage.setAttribute("data-intro", "done");
+      revealAllInline();
       syncVisibleRef.current(true);
+      // introZooming cleared above — full camera + card globe paint.
       paintSettledRef.current();
       setIntroDone(true);
       onIntroCompleteRef.current?.();
     };
 
-    syncVisibleRef.current(true);
-    paintSettledRef.current();
-
     // Already finished once — parent flipping animateIntro off must not replay.
     if (introDoneRef.current && !animateIntro) {
+      introCollectScaleRef.current = null;
+      scrollScaleRef.current = SCALE_IDLE;
+      seatApexAtScale(SCALE_IDLE);
+      syncVisibleRef.current(true);
+      paintSettledRef.current();
       finishIntro();
       return;
     }
 
     if (!animateIntro || reduceMotionRef.current || !images.length || !stage) {
+      introCollectScaleRef.current = null;
+      scrollScaleRef.current = SCALE_IDLE;
+      seatApexAtScale(SCALE_IDLE);
+      syncVisibleRef.current(true);
+      paintSettledRef.current();
       finishIntro();
       return;
     }
 
     introDoneRef.current = false;
+    introStartedRef.current = false;
+    introCollectScaleRef.current = INTRO_SCALE_START;
+    scrollScaleRef.current = INTRO_SCALE_START;
+    seatApexAtScale(INTRO_SCALE_START);
     setIntroDone(false);
-    gsap.set(stage, { autoAlpha: 0, filter: "blur(18px)" });
+    // Stage stays visible; cards hide via CSS [data-intro=running] until GSAP takes over.
+    gsap.set(stage, { autoAlpha: 1, clearProps: "filter" });
+    syncVisibleRef.current(true);
+    paintSettledRef.current();
+
+    let cancelled = false;
     let finished = false;
     const complete = () => {
-      if (finished) return;
+      if (finished || cancelled) return;
       finished = true;
       finishIntro();
     };
-    const tween = gsap.to(stage, {
-      autoAlpha: 1,
-      filter: "blur(0px)",
-      duration: INTRO_FADE_S,
-      delay: INTRO_FADE_DELAY_S,
-      ease: "power2.out",
-      onComplete: complete,
-    });
-    introTweenRef.current = tween;
-    // Never leave the stage stuck on data-intro="running" if the tween is killed.
-    const safety = window.setTimeout(complete, Math.ceil((INTRO_FADE_S + INTRO_FADE_DELAY_S) * 1000) + 400);
+
+    const safetyMs =
+      (INTRO_CENTER_DELAY_S +
+        INTRO_CENTER_FADE_S +
+        INTRO_WAVE_PAUSE_S +
+        INTRO_WAVE_DURATION_S +
+        INTRO_ITEM_FADE_S +
+        INTRO_RING_JITTER_S +
+        INTRO_ZOOM_PAUSE_S +
+        INTRO_ZOOM_S +
+        INTRO_SAFETY_PAD_S) *
+      1000;
+    const safety = window.setTimeout(complete, Math.ceil(safetyMs));
+
+    const runRadialIntro = async () => {
+      // Wait for React to commit the intro frustum.
+      await new Promise<void>((resolve) => {
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+      });
+      if (cancelled || !stageRef.current) return;
+
+      // Re-assert far zoom-out seating after measure/sync races.
+      scrollScaleRef.current = INTRO_SCALE_START;
+      seatApexAtScale(INTRO_SCALE_START);
+      paintSettledRef.current();
+
+      const liveCards = [...cardElsRef.current.entries()].filter(([, entry]) => {
+        if (entry.root.style.visibility === "hidden") return false;
+        return Number.isFinite(Number(entry.root.dataset.worldX));
+      });
+      if (!liveCards.length) {
+        complete();
+        return;
+      }
+
+      const originX = CARD_W * 0.5;
+      const originY = CARD_H * 0.5;
+
+      type IntroTarget = {
+        key: string;
+        nodes: HTMLElement[];
+        dist: number;
+        isCenter: boolean;
+        img: HTMLImageElement | null;
+      };
+
+      const targets: IntroTarget[] = liveCards.map(([key, entry]) => {
+        const wx = Number(entry.root.dataset.worldX);
+        const wy = Number(entry.root.dataset.worldY);
+        const cx = wx + CARD_W * 0.5;
+        const cy = wy + CARD_H * 0.5;
+        const dist = Math.hypot(cx - originX, cy - originY);
+        const nodes: HTMLElement[] = [];
+        if (entry.visual) nodes.push(entry.visual);
+        const meta = entry.root.querySelector<HTMLElement>(".sb-world-card__meta");
+        if (meta) nodes.push(meta);
+        return {
+          key,
+          nodes,
+          dist,
+          isCenter: wx === 0 && wy === 0,
+          img: entry.root.querySelector("img"),
+        };
+      });
+
+      const plusNodes = [
+        ...stageRef.current.querySelectorAll<HTMLElement>(".sb-world-plus"),
+      ].filter((el) => el.style.visibility !== "hidden");
+      for (const plus of plusNodes) {
+        const left = Number.parseFloat(plus.style.left) || 0;
+        const top = Number.parseFloat(plus.style.top) || 0;
+        const wx = left / LAYOUT_K;
+        const wy = top / LAYOUT_K;
+        const dist = Math.hypot(wx - originX, wy - originY);
+        targets.push({
+          key: `plus:${left}:${top}`,
+          nodes: [plus],
+          dist,
+          isCenter: false,
+          img: null,
+        });
+      }
+
+      const maxDist = Math.max(
+        ...targets.map((t) => t.dist),
+        CELL_W,
+      );
+
+      const center = targets.find((t) => t.isCenter) ?? targets[0]!;
+      await whenImageReady(center.img);
+      if (cancelled) return;
+
+      introStartedRef.current = true;
+      const allNodes = targets.flatMap((t) => t.nodes);
+      gsap.set(allNodes, { opacity: 0 });
+
+      // One staggered tween for the radial wave — avoids N orphan gsap.to
+      // callbacks fighting the zoom paint on the same frames.
+      const waveNodes: HTMLElement[] = [];
+      const waveDelays: number[] = [];
+      for (const target of targets) {
+        if (target.isCenter || !target.nodes.length) continue;
+        const normalized = Math.min(1, target.dist / maxDist);
+        const delay =
+          normalized * INTRO_WAVE_DURATION_S +
+          introJitter01(target.key) * INTRO_RING_JITTER_S;
+        for (const node of target.nodes) {
+          waveNodes.push(node);
+          waveDelays.push(delay);
+        }
+      }
+
+      const zoomProxy = { scale: INTRO_SCALE_START };
+      const tl = gsap.timeline({
+        defaults: { ease: "power2.out" },
+        onComplete: complete,
+      });
+      introTimelineRef.current = tl;
+
+      if (center.nodes.length) {
+        tl.to(
+          center.nodes,
+          { opacity: 1, duration: INTRO_CENTER_FADE_S, ease: "sine.out" },
+          INTRO_CENTER_DELAY_S,
+        );
+      }
+
+      // Full radial reveal first; zoom starts after the last ring has faded in.
+      const waveAt =
+        INTRO_CENTER_DELAY_S + INTRO_CENTER_FADE_S + INTRO_WAVE_PAUSE_S;
+      const waveTail =
+        waveAt +
+        INTRO_WAVE_DURATION_S +
+        INTRO_ITEM_FADE_S +
+        INTRO_RING_JITTER_S;
+      const zoomAt = waveTail + INTRO_ZOOM_PAUSE_S;
+
+      if (waveNodes.length) {
+        tl.to(
+          waveNodes,
+          {
+            opacity: 1,
+            duration: INTRO_ITEM_FADE_S,
+            ease: "sine.out",
+            stagger: (i) => waveDelays[i] ?? 0,
+          },
+          waveAt,
+        );
+      }
+
+      // Camera ease after the field is fully revealed.
+      // Coalesce paints to one rAF so GSAP catch-up ticks can't stack work.
+      tl.to(
+        zoomProxy,
+        {
+          scale: SCALE_IDLE,
+          duration: INTRO_ZOOM_S,
+          ease: "power2.inOut",
+          onStart: () => {
+            introZoomingRef.current = true;
+            introCardPaintTickRef.current = 0;
+          },
+          onUpdate: () => {
+            if (cancelled) return;
+            scrollScaleRef.current = zoomProxy.scale;
+            seatApexAtScale(zoomProxy.scale);
+            if (introPaintRafRef.current) return;
+            introPaintRafRef.current = requestAnimationFrame(() => {
+              introPaintRafRef.current = 0;
+              if (cancelled) return;
+              paintSettledRef.current();
+            });
+          },
+          onComplete: () => {
+            introZoomingRef.current = false;
+            if (introPaintRafRef.current) {
+              cancelAnimationFrame(introPaintRafRef.current);
+              introPaintRafRef.current = 0;
+            }
+            if (cancelled) return;
+            scrollScaleRef.current = SCALE_IDLE;
+            seatApexAtScale(SCALE_IDLE);
+            paintSettledRef.current();
+          },
+        },
+        zoomAt,
+      );
+
+      // Hold until the zoom settles (reveal already finished before zoomAt).
+      tl.to({}, { duration: 0.01 }, zoomAt + INTRO_ZOOM_S);
+    };
+
+    void runRadialIntro();
 
     return () => {
+      cancelled = true;
       window.clearTimeout(safety);
-      tween.kill();
-      introTweenRef.current = null;
+      if (introPaintRafRef.current) {
+        cancelAnimationFrame(introPaintRafRef.current);
+        introPaintRafRef.current = 0;
+      }
+      introZoomingRef.current = false;
+      introTimelineRef.current?.kill();
+      introTimelineRef.current = null;
     };
   }, [animateIntro, images.length]);
 
@@ -1008,8 +1305,8 @@ export function ArchiveInfiniteWorld({
         cancelAnimationFrame(rafRef.current);
         rafRef.current = 0;
       }
-      introTweenRef.current?.kill();
-      introTweenRef.current = null;
+      introTimelineRef.current?.kill();
+      introTimelineRef.current = null;
     };
   }, []);
 

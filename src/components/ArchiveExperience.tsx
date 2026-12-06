@@ -57,6 +57,8 @@ const PRELOADER_WARMUP_COUNT = 3;
  * "done" skips it on later soft visits in the same page load.
  */
 let homeBootPhase: "playing" | "done" | null = null;
+/** Soft-nav back to home must not replay the radial gallery intro. */
+let worldIntroPlayed = false;
 
 function shouldSkipHomePreloader(initialImageId: string | null) {
   if (typeof window === "undefined") return false;
@@ -96,7 +98,7 @@ function ArchiveImageQuerySync({
   return null;
 }
 /** Keep opacity at 1 on the backdrop — parent/self opacity kills backdrop-filter. */
-const LB_BACKDROP_BLUR = "blur(22px)";
+const LB_BACKDROP_BLUR = "blur(var(--glass-blur-regular, 28px))";
 /** Backdrop tint follows the active theme (black in dark mode, white in light mode). */
 function lbBackdropRgb(): string {
   if (typeof document === "undefined") return "0, 0, 0";
@@ -148,7 +150,7 @@ export function ArchiveExperience({
     initialDeepLinkIndex != null ? images[initialDeepLinkIndex]?.id ?? null : null,
   );
   const [animateWorldIntro, setAnimateWorldIntro] = useState(
-    () => initialDeepLinkIndex == null,
+    () => initialDeepLinkIndex == null && !worldIntroPlayed,
   );
 
   const archiveRootRef = useRef<HTMLElement>(null);
@@ -238,6 +240,7 @@ export function ArchiveExperience({
       shouldSkipArchiveEnterAnimations() || initialDeepLinkIndex != null;
     if (skipIntro) {
       // Sync world intro flag before paint when deep-linking into a lightbox.
+      worldIntroPlayed = true;
       // eslint-disable-next-line react-hooks/set-state-in-effect -- layout gate before first interactive frame
       setAnimateWorldIntro(false);
       if (!isSiteBooted()) {
@@ -576,6 +579,7 @@ export function ArchiveExperience({
             enabled={lightboxIndex === null}
             animateIntro={animateWorldIntro}
             onIntroComplete={() => {
+              worldIntroPlayed = true;
               setAnimateWorldIntro(false);
               if (!isSiteBooted()) {
                 markSiteBooted({ pendingNavReveal: true });

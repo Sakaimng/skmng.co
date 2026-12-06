@@ -1,6 +1,7 @@
 import { getImageProps } from "next/image";
 
 import { COVER_IMAGE_QUALITY } from "@/lib/imageQuality";
+import { recoverAssetUrlFromOptimizerSrc } from "@/lib/imageOptimizerFallback";
 
 const COVER_SIZES = "100vw";
 
@@ -36,7 +37,19 @@ export function preloadWorkCover(
       resolve();
     };
     img.onload = finish;
-    img.onerror = () => resolve();
+    img.onerror = () => {
+      const recovered =
+        recoverAssetUrlFromOptimizerSrc(img.src) ??
+        (assetUrl.startsWith("/assets/") ? assetUrl : null);
+      if (recovered && img.src !== recovered && img.dataset.skmngImgFallback !== "1") {
+        img.dataset.skmngImgFallback = "1";
+        img.removeAttribute("srcset");
+        img.removeAttribute("sizes");
+        img.src = recovered;
+        return;
+      }
+      resolve();
+    };
     img.fetchPriority = fetchPriority;
     if (srcSet) img.srcset = srcSet;
     if (sizes) img.sizes = sizes;

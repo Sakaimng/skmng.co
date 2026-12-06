@@ -16,14 +16,22 @@ const nextConfig: NextConfig = {
     "/sitemap.xml": ["./public/assets/**/*", "./raw-assets/**/*"],
   },
   images: {
-    // Assets are committed with the deployment, so responsive variants can be
-    // generated safely instead of sending full-resolution JPEGs to every viewport.
-    // Every distinct (source, width, quality, format) is one Vercel transformation
-    // + cache write, so the allowlists below are kept as small as the layouts allow.
+    // Bypass Vercel Image Optimization.
     //
-    // AVIF stays on: through Next's encoder (sharp quality = q - 20, effort 3) it is
-    // ~30-40% smaller than WebP at matching PSNR on these photographs, and browsers
-    // without AVIF only add a WebP variant for the images they actually view.
+    // Production was returning HTTP 402
+    // `OPTIMIZED_IMAGE_REQUEST_PAYMENT_REQUIRED` for uncached `/_next/image`
+    // transformations once the team's monthly allowance was exhausted. Cached
+    // variants still worked, so pages looked half-broken — especially on iPhone
+    // Safari, where a failed `<img>` paints as a "?" glyph.
+    //
+    // Source JPEGs under `/public/assets` are already web-sized (median ~444 KB,
+    // max ~1.7 MB) and return 200 when requested directly. Serving them via
+    // next/image with `unoptimized` preserves layout (`fill` / `sizes` / CSS
+    // object-fit) without billing a transformation per viewport.
+    //
+    // Re-enable optimization only after Image Optimization quota / billing is
+    // confirmed healthy; keep `ImageOptimizerFallback` as a safety net.
+    unoptimized: true,
     formats: ["image/avif", "image/webp"],
     minimumCacheTTL: 2678400, // 31 days — source photos change infrequently
     localPatterns: [{ pathname: "/assets/**" }],

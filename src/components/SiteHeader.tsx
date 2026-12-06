@@ -91,12 +91,16 @@ function runTypewriterScrambleReveal(
   el: HTMLElement,
   text: string,
   options?: {
-    /** When false, keeps the foreground colour after typing so the label can fade to foreground later (e.g. after the hero logo is gone). Default true. */
+    /**
+     * When true, fades an inline colour back to theme foreground after typing.
+     * Brand SKMNG passes false and never sets inline colour — CSS
+     * `--site-chrome-text` owns colour so the post-preloader handoff cannot blink.
+     */
     fadeToForegroundWhenDone?: boolean;
     onDone?: () => void;
   },
 ): () => void {
-  const fadeToForegroundWhenDone = options?.fadeToForegroundWhenDone !== false;
+  const fadeToForegroundWhenDone = options?.fadeToForegroundWhenDone === true;
   const onDone = options?.onDone;
 
   if (typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
@@ -125,14 +129,21 @@ function runTypewriterScrambleReveal(
   const SCRAMBLE_TICKS_PER_CHAR = 5;
 
   el.textContent = "";
-  el.style.color = getForegroundColor();
+  // Let CSS `--site-chrome-text` drive colour unless a caller opts into inline fade.
+  if (fadeToForegroundWhenDone) {
+    el.style.color = getForegroundColor();
+  } else {
+    el.style.removeProperty("color");
+  }
 
   const finish = () => {
     if (cancelled) return;
     el.textContent = text;
-    el.style.color = getForegroundColor();
     if (fadeToForegroundWhenDone) {
+      el.style.color = getForegroundColor();
       fadeNavLabelColorOut(el);
+    } else {
+      el.style.removeProperty("color");
     }
     onDone?.();
   };
@@ -176,9 +187,7 @@ function runTypewriterScrambleReveal(
     clearAllTimers();
     gsap.killTweensOf(el);
     el.textContent = text;
-    if (fadeToForegroundWhenDone) {
-      el.style.removeProperty("color");
-    }
+    el.style.removeProperty("color");
   };
 }
 
@@ -261,6 +270,8 @@ export function SiteHeader({
   );
 
   const cancelSkmngIntroRef = useRef<() => void>(() => {});
+  /** Once the preloader typewriter has locked SKMNG, never hide/rewrite it again. */
+  const skmngTypedRef = useRef(false);
 
   // ── Unmount cleanup ───────────────────────────────────────────────────────
   useEffect(() => {
@@ -552,13 +563,20 @@ export function SiteHeader({
     const [skmngTarget, ...navTargets] = allTargets;
 
     // ── Case 1: preloader is active ────────────────────────────────────────
-    // SKMNG is the real nav element, shown above the overlay. Nav items stay
-    // hidden until the preloader finishes. The typewriter starts with the
-    // counter, after the overlay has faded in.
+    // Desktop: SKMNG is the real nav element, shown above the overlay. Nav
+    // items stay hidden until the preloader finishes. The typewriter starts
+    // with the counter. Mobile: no SKMNG nav label — only the preloader mark.
     if (isPreloading) {
       navTargets.forEach((el) => gsap.set(el, { autoAlpha: 0 }));
 
-      if (skmngTarget) {
+      if (skmngTarget && !isMobileViewport()) {
+        // Already typed (Strict Mode / effect re-entry) — keep it on screen.
+        if (skmngTypedRef.current) {
+          gsap.set(skmngTarget, { autoAlpha: 1 });
+          skmngTarget.style.removeProperty("color");
+          return;
+        }
+
         gsap.set(skmngTarget, { autoAlpha: 0 });
         cancelSkmngIntroRef.current();
 
@@ -567,6 +585,9 @@ export function SiteHeader({
           cancelSkmngIntroRef.current();
           cancelSkmngIntroRef.current = runTypewriterScrambleReveal(skmngTarget, "SKMNG", {
             fadeToForegroundWhenDone: false,
+            onDone: () => {
+              skmngTypedRef.current = true;
+            },
           });
         };
 
@@ -582,8 +603,15 @@ export function SiteHeader({
         return () => {
           window.removeEventListener(HOME_PRELOADER_START_EVENT, onPreloaderStart);
           introDelay?.kill();
+          // Finish the visible word if we interrupt mid-type — do not hide it.
           cancelSkmngIntroRef.current();
           cancelSkmngIntroRef.current = () => {};
+          if (skmngTarget.isConnected) {
+            skmngTarget.textContent = "SKMNG";
+            skmngTarget.style.removeProperty("color");
+            gsap.set(skmngTarget, { autoAlpha: 1 });
+            skmngTypedRef.current = true;
+          }
         };
       }
 
@@ -592,8 +620,15 @@ export function SiteHeader({
 
     // ── Case 2: no landing reveal (internal navigation, etc.) ─────────────
     if (!playLandingReveal) {
-      resetNavTargetText(allTargets, navLabelsRef.current);
-      gsap.set(allTargets, { autoAlpha: 1 });
+      // Preserve a preloader-typed SKMNG — rewriting it causes a one-frame blink.
+      if (skmngTypedRef.current && skmngTarget) {
+        resetNavItemText(navTargets, navLabelsRef.current);
+        gsap.set(navTargets, { autoAlpha: 1 });
+        gsap.set(skmngTarget, { autoAlpha: 1 });
+      } else {
+        resetNavTargetText(allTargets, navLabelsRef.current);
+        gsap.set(allTargets, { autoAlpha: 1 });
+      }
       if (shouldDeferChromeReveal()) {
         hideSiteChrome();
       }
@@ -601,12 +636,12 @@ export function SiteHeader({
     }
 
     // ── Case 3: post-preloader landing reveal ──────────────────────────────
-    // SKMNG was already visible (case 1) — keep it, skip its animation.
+    // SKMNG already finished typing in case 1 — do not rewrite, tween, or
+    // clear styles on it. Any touch here shows up as a desktop blink.
     if (skmngTarget) {
-      skmngTarget.replaceChildren(document.createTextNode("SKMNG"));
-      gsap.set(skmngTarget, { autoAlpha: 1 });
-      skmngTarget.style.color = getForegroundColor();
-      fadeNavLabelColorOut(skmngTarget);
+      cancelSkmngIntroRef.current();
+      cancelSkmngIntroRef.current = () => {};
+      skmngTypedRef.current = true;
     }
 
     if (!navTargets.length) return;
@@ -721,11 +756,9 @@ export function SiteHeader({
             {messages.chrome.loading}
           </span>
         ) : null}
-        <div
-          className={`absolute left-1/2 top-1/2 w-full -translate-x-1/2 -translate-y-1/2 ${
-            isPreloading ? "" : "max-md:hidden"
-          }`}
-        >
+        {/* Desktop-only chrome grid. Mobile uses MobileNavDock; never surface
+            the SKMNG nav label on small viewports (including preloader). */}
+        <div className="absolute left-1/2 top-1/2 w-full -translate-x-1/2 -translate-y-1/2 max-md:hidden">
           <div className="siteWideGrid site-header-grid items-center">
             <button
               type="button"
@@ -738,11 +771,7 @@ export function SiteHeader({
               aria-label={messages.a11y.homeLink}
               data-nav-href="/"
             >
-              <span
-                className={`nav-split-target inline-block overflow-hidden uppercase leading-none ${
-                  isPreloading ? "opacity-0" : ""
-                }`}
-              >
+              <span className="nav-split-target inline-block overflow-hidden uppercase leading-none">
                 SKMNG
               </span>
             </button>

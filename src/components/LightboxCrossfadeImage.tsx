@@ -5,6 +5,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { gsap } from "gsap";
 
 import type { AssetImage } from "@/lib/assets";
+import { recoverAssetUrlFromOptimizerSrc } from "@/lib/imageOptimizerFallback";
 
 const CROSSFADE_S = 0.42;
 const SLIDE_IN_VW = 10;
@@ -136,6 +137,17 @@ export function LightboxCrossfadeImage({
     });
     const img = new window.Image();
     img.fetchPriority = "low";
+    img.onerror = () => {
+      const failed = img.currentSrc || img.src;
+      const recovered =
+        recoverAssetUrlFromOptimizerSrc(failed) ??
+        (image.url.startsWith("/assets/") ? image.url : null);
+      if (recovered && img.src !== recovered) {
+        img.removeAttribute("srcset");
+        img.removeAttribute("sizes");
+        img.src = recovered;
+      }
+    };
     if (props.srcSet) img.srcset = props.srcSet;
     if (props.sizes) img.sizes = props.sizes;
     img.src = props.src;

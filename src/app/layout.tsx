@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Analytics } from "@vercel/analytics/next";
 import Script from "next/script";
 import { DeferredGlobalSiteHeader } from "@/components/DeferredGlobalSiteHeader";
+import { ImageOptimizerFallback } from "@/components/ImageOptimizerFallback";
 import { LocaleProvider } from "@/components/LocaleProvider";
 import { PageTransitionProvider } from "@/components/PageTransitionProvider";
 import { SeoJsonLd } from "@/components/SeoJsonLd";

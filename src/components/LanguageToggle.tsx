@@ -23,7 +23,8 @@ const LOCALE_NAME: Record<Locale, string> = {
 
 const TAP_QUERY = "(max-width: 767px), (hover: none)";
 const MOBILE_QUERY = "(max-width: 767px)";
-const MENU_BLUR = "blur(40px) saturate(1.35)";
+const MENU_BLUR =
+  "blur(var(--glass-blur-thick, 40px)) saturate(var(--glass-saturate, 1.45))";
 const CLOSE_MS = 220;
 
 type MenuPhase = "closed" | "opening" | "open" | "closing";

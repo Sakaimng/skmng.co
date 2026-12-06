@@ -2,6 +2,10 @@ import { gsap } from "gsap";
 import { CustomEase } from "gsap/CustomEase";
 
 import type { ProjectGalleryFormat } from "@/lib/projectGallery";
+import {
+  applyImageOptimizerFallback,
+  markImageLoadFailed,
+} from "@/lib/imageOptimizerFallback";
 
 export type ProjectGalleryItem = {
   slug: string;
@@ -558,6 +562,11 @@ export class ProjectGalleryEngine {
       return nextDistance < bestDistance ? candidate : best;
     }, plane);
     media.fetchPriority = plane === nearest ? "high" : "low";
+    // Optimizer 402 → raw /assets (Safari otherwise paints "?").
+    media.addEventListener("error", () => {
+      if (applyImageOptimizerFallback(media)) return;
+      markImageLoadFailed(media);
+    });
     media.src = plane.src;
   }
 
