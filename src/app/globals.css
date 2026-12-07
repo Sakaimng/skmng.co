@@ -947,6 +947,13 @@ header .nav-link .nav-split-target::after,
   color: color-mix(in srgb, var(--foreground) 42%, transparent);
 }
 
+/* Keep the footer lines clear of the fixed LIGHT/DARK toggle (bottom-right). */
+@media (min-width: 768px) and (max-width: 1279px) {
+  .info-about__meta {
+    margin-bottom: calc(var(--site-chrome-bottom) + 2.5rem);
+  }
+}
+
 .info-about__meta-line {
   margin: 0;
   font-family: var(--site-font-family);
@@ -965,7 +972,9 @@ header .nav-link .nav-split-target::after,
   }
 
   .info-about__column {
-    width: min(24rem, calc(33.333vw - var(--site-gutter-left) - 64px));
+    /* Stop short of the brand cell (1st third) so SKMNG never sits on the copy. */
+    width: min(22rem, calc(33.333vw - var(--site-gutter-left) - 5rem));
+    max-width: calc(33.333vw - var(--site-gutter-left) - 5rem);
   }
 
   .info-about__mark {
@@ -973,18 +982,20 @@ header .nav-link .nav-split-target::after,
   }
 }
 
-/* Wide desktop: Corentin right rail — left two-thirds are free for a poster numeral. */
+/* Wide desktop: Corentin right rail — left two-thirds are free for a poster numeral.
+   --info-nav-links/--info-nav-gap are SSR fallbacks; InfoContactContent measures
+   the live nav and overrides `left` so locale-wide labels cannot collide. */
 @media (min-width: 1280px) {
   .info-about {
-    --info-nav-links: 140px;
-    --info-nav-gap: 40px;
+    --info-nav-links: 240px;
+    --info-nav-gap: 32px;
     --info-mark-width: min(58vw, calc(66.666vw - var(--site-gutter-left) - 2.5rem));
     --info-mark-reserve: 0px;
     --info-para: clamp(0.78rem, 1.35vh + 0.2rem, 0.92rem);
   }
 
   .info-about__layout {
-    padding-bottom: max(1.5rem, env(safe-area-inset-bottom));
+    padding-bottom: calc(var(--site-chrome-bottom) + 2.5rem);
   }
 
   .info-about__mark {
@@ -997,7 +1008,8 @@ header .nav-link .nav-split-target::after,
     );
     position: absolute;
     top: var(--site-page-pad-top);
-    bottom: max(1.5rem, env(safe-area-inset-bottom));
+    /* End above the LIGHT/DARK toggle row. */
+    bottom: calc(var(--site-chrome-bottom) + 2.5rem);
     left: var(--info-col-left);
     width: min(
       24rem,
@@ -1006,6 +1018,11 @@ header .nav-link .nav-split-target::after,
     max-height: none;
     height: auto;
     padding-bottom: 0;
+  }
+
+  /* Column bottom already clears the toggle — don't double the meta offset. */
+  .info-about__meta {
+    margin-bottom: 0;
   }
 }
 

@@ -693,7 +693,7 @@ export function SiteHeader({
       {/* Language — fixed top-left (all viewports) */}
       <div
         ref={chromeTogglesWrapRef}
-        className={`chrome-toggles-wrap fixed top-[var(--site-chrome-edge)] left-0 z-40 pointer-events-auto select-none transition-opacity duration-300 pl-[var(--site-gutter-left)] max-md:hidden md:pl-0 ${
+        className={`chrome-toggles-wrap fixed top-[var(--site-chrome-edge)] left-0 z-40 pointer-events-auto select-none pl-[var(--site-gutter-left)] max-md:hidden md:pl-0 ${
           workChromeDifference ? "work-chrome-difference" : ""
         } ${isPreloading ? "pointer-events-none opacity-0" : "opacity-100"}`}
       >
@@ -702,7 +702,7 @@ export function SiteHeader({
 
       {/* LIVE — top right */}
       <div
-        className={`live-indicator-wrap fixed right-[var(--site-gutter-right)] top-[var(--site-chrome-edge)] z-40 flex items-center pointer-events-none select-none transition-opacity duration-300 ${
+        className={`live-indicator-wrap fixed right-[var(--site-gutter-right)] top-[var(--site-chrome-edge)] z-40 flex items-center pointer-events-none select-none ${
           workChromeDifference ? "work-chrome-difference " : ""
         }${isPreloading ? "opacity-0" : "opacity-100"}`}
       >
@@ -716,7 +716,7 @@ export function SiteHeader({
 
       {/* Light / dark — bottom right */}
       <div
-        className={`theme-toggle-wrap fixed z-[70] pointer-events-none select-none transition-opacity duration-300 ${
+        className={`theme-toggle-wrap fixed z-[70] pointer-events-none select-none ${
           workChromeDifference ? "work-chrome-difference" : ""
         } ${isPreloading ? "opacity-0" : "opacity-100"}`}
       >
