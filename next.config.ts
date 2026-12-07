@@ -11,9 +11,21 @@ const nextConfig: NextConfig = {
   // Project pages read a generated manifest, not the JPEGs. Keep the photo
   // library out of those functions — Vercel rejects a function over 250 MB.
   outputFileTracingExcludes: {
-    "/project": ["./public/assets/**/*", "./raw-assets/**/*"],
-    "/project/[project]": ["./public/assets/**/*", "./raw-assets/**/*"],
-    "/sitemap.xml": ["./public/assets/**/*", "./raw-assets/**/*"],
+    "/project": [
+      "./public/assets/**/*",
+      "./public/derived/**/*",
+      "./raw-assets/**/*",
+    ],
+    "/project/[project]": [
+      "./public/assets/**/*",
+      "./public/derived/**/*",
+      "./raw-assets/**/*",
+    ],
+    "/sitemap.xml": [
+      "./public/assets/**/*",
+      "./public/derived/**/*",
+      "./raw-assets/**/*",
+    ],
   },
   images: {
     // Bypass Vercel Image Optimization.
@@ -34,7 +46,10 @@ const nextConfig: NextConfig = {
     unoptimized: true,
     formats: ["image/avif", "image/webp"],
     minimumCacheTTL: 2678400, // 31 days — source photos change infrequently
-    localPatterns: [{ pathname: "/assets/**" }],
+    localPatterns: [
+      { pathname: "/assets/**" },
+      { pathname: "/derived/**" },
+    ],
     // Exactly the tiers in `src/lib/imageQuality.ts` (grid/thumbs 60, lightbox/covers 70).
     qualities: [60, 70],
     // Full-bleed / column images (`sizes` with vw): ~1.4x apart so the browser's
@@ -76,18 +91,17 @@ const nextConfig: NextConfig = {
     ];
   },
   async headers() {
-    return [
+    const immutablePhotoCache = [
       {
-        source: "/assets/:path*",
-        headers: [
-          {
-            // Source filenames are content-stable (cache-busted via ?v= when needed).
-            // Long immutable cache avoids re-downloading multi‑MB JPEGs on every visit.
-            key: "Cache-Control",
-            value: "public, max-age=31536000, immutable",
-          },
-        ],
+        // Source / derived filenames are content-stable (cache-busted via ?v= when needed).
+        // Long immutable cache avoids re-downloading multi‑MB JPEGs on every visit.
+        key: "Cache-Control",
+        value: "public, max-age=31536000, immutable",
       },
+    ];
+    return [
+      { source: "/assets/:path*", headers: immutablePhotoCache },
+      { source: "/derived/:path*", headers: immutablePhotoCache },
     ];
   },
 };

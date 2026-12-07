@@ -1,6 +1,9 @@
 #!/usr/bin/env node
 /**
- * Build lightweight JPEG derivatives under public/assets/{grid,mid}/.
+ * Build lightweight JPEG derivatives under public/derived/{grid,mid}/.
+ *
+ * Kept outside public/assets/ so work-project discovery never treats these
+ * caches as client projects.
  *
  * With `images.unoptimized: true` (Vercel Image Optimization 402 bypass),
  * next/image quality/sizes cannot shrink bytes. These pre-baked tiers keep
@@ -10,7 +13,7 @@
  *   grid — max edge 512  (archive cards, rail thumbs)
  *   mid  — max edge 1440 (project planes, case-study columns)
  *
- * Walks root archive JPGs and project subdirs. Skips grid/ mid/ themselves.
+ * Walks root archive JPGs and project subdirs under public/assets/.
  * Idempotent: skips outputs newer than their source.
  */
 import { promises as fs } from "node:fs";
@@ -21,8 +24,10 @@ import sharp from "sharp";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "..");
 const PUBLIC_ASSETS = path.join(ROOT, "public", "assets");
+const PUBLIC_DERIVED = path.join(ROOT, "public", "derived");
 
-const SKIP_DIRS = new Set(["grid", "mid"]);
+/** Leftover / non-project dirs under public/assets that must not be walked. */
+const SKIP_ASSET_DIRS = new Set(["portrait", "grid", "mid", "derived"]);
 
 const TIERS = [
   { name: "grid", maxEdge: 512, quality: 62 },
@@ -46,7 +51,7 @@ async function* walkJpgs(dir, relBase = "") {
     const rel = relBase ? `${relBase}/${entry.name}` : entry.name;
     const full = path.join(dir, entry.name);
     if (entry.isDirectory()) {
-      if (!relBase && SKIP_DIRS.has(entry.name)) continue;
+      if (!relBase && SKIP_ASSET_DIRS.has(entry.name)) continue;
       yield* walkJpgs(full, rel);
       continue;
     }
@@ -100,7 +105,7 @@ async function main() {
 
   for await (const { full, rel } of walkJpgs(PUBLIC_ASSETS)) {
     for (const tier of TIERS) {
-      const outPath = path.join(PUBLIC_ASSETS, tier.name, rel);
+      const outPath = path.join(PUBLIC_DERIVED, tier.name, rel);
       const result = await writeDerivative(
         full,
         outPath,
@@ -123,7 +128,7 @@ async function main() {
   for (const tier of TIERS) {
     const { written, skipped, bytes } = counts[tier.name];
     console.log(
-      `\n${tier.name}: ${written} written (${(bytes / 1024 / 1024).toFixed(1)}MB), ${skipped} up-to-date → public/assets/${tier.name}/`,
+      `\n${tier.name}: ${written} written (${(bytes / 1024 / 1024).toFixed(1)}MB), ${skipped} up-to-date → public/derived/${tier.name}/`,
     );
   }
 }

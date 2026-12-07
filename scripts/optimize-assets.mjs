@@ -18,11 +18,14 @@ const RAW_ASSETS = path.join(ROOT, "raw-assets");
 const THRESHOLD_BYTES = 2 * 1024 * 1024; // 2 MB
 const MAX_WIDTH = 2400;                  // plenty for 1920px viewports + 2x DPR cap
 const QUALITY = 82;
+/** Non-source dirs under public/assets (derivatives live in public/derived/). */
+const SKIP_DIRS = new Set(["portrait", "grid", "mid", "derived"]);
 
-async function* walk(dir) {
+async function* walk(dir, isRoot = true) {
   for (const entry of await fs.readdir(dir, { withFileTypes: true })) {
+    if (isRoot && entry.isDirectory() && SKIP_DIRS.has(entry.name)) continue;
     const full = path.join(dir, entry.name);
-    if (entry.isDirectory()) yield* walk(full);
+    if (entry.isDirectory()) yield* walk(full, false);
     else yield full;
   }
 }

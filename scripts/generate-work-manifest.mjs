@@ -14,7 +14,8 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "..");
 const PUBLIC_ASSETS = path.join(ROOT, "public", "assets");
 const OUT_FILE = path.join(ROOT, "src", "data", "workAssetManifest.ts");
-const RESERVED_DIRS = new Set(["portrait"]);
+// Non-project dirs under public/assets/ (derivatives live in public/derived/).
+const RESERVED_DIRS = new Set(["portrait", "grid", "mid"]);
 const IMAGE_EXT = /\.(jpe?g|png|webp|gif|avif)$/i;
 
 async function main() {

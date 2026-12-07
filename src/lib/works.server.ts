@@ -5,7 +5,7 @@ import type { WorkProject } from "@/lib/works";
 import { WORK_CATEGORY_ORDER, getProjectCategory } from "@/lib/works";
 
 /** Subdirs of `public/assets/` that are not client work projects. */
-const RESERVED_ASSET_DIRS = new Set(["portrait"]);
+const RESERVED_ASSET_DIRS = new Set(["portrait", "grid", "mid"]); // grid/mid: legacy leftovers only
 
 /** Override default (first sorted) thumbnail per project slug. */
 const PROJECT_THUMBNAILS: Record<string, string> = {
@@ -53,6 +53,7 @@ function projectFromManifest(name: string): WorkProject | null {
 
 export async function getWorkProjects(): Promise<WorkProject[]> {
   return Object.keys(workAssetManifest)
+    .filter((name) => !RESERVED_ASSET_DIRS.has(name))
     .map((name) => projectFromManifest(name))
     .filter((project): project is WorkProject => project !== null)
     .sort((a, b) => {
