@@ -4,6 +4,7 @@ export const messages = {
   en: {
     nav: {
       project: "Project",
+      graph: "Graph",
       journal: "Journal",
       info: "Info",
     },
@@ -90,6 +91,20 @@ export const messages = {
       viewImage: "View image {current}",
       photograph: "{title} photograph",
       loadingSite: "Loading site",
+      graphGallery: "Poster exhibition, drag or swipe horizontally",
+      graphIndex: "Poster index",
+      graphGoTo: "View poster {n}, {title}",
+      graphOpenLightbox: "Open detail view of {title}",
+      graphLightboxPrev: "Previous poster",
+      graphLightboxNext: "Next poster",
+      closeBookPopup: "Close book announcement",
+    },
+    bookPopup: {
+      eyebrow: "Photobook",
+      title: "A Journey of Solitude",
+      body: "An expression of loneliness, and the quiet, unseen life of a loner — a map of solitude drawn in shades of truth.",
+      cta: "View the book",
+      dismiss: "Not now",
     },
     mobileNav: {
       menu: "Menu",
@@ -106,6 +121,7 @@ export const messages = {
   ja: {
     nav: {
       project: "プロジェクト",
+      graph: "グラフィック",
       journal: "ジャーナル",
       info: "インフォ",
     },
@@ -192,6 +208,20 @@ export const messages = {
       viewImage: "画像{current}を表示",
       photograph: "{title}の写真",
       loadingSite: "サイトを読み込み中",
+      graphGallery: "ポスター展示。横にドラッグまたはスワイプ",
+      graphIndex: "ポスター索引",
+      graphGoTo: "ポスター{n}「{title}」を表示",
+      graphOpenLightbox: "{title}の詳細を開く",
+      graphLightboxPrev: "前のポスター",
+      graphLightboxNext: "次のポスター",
+      closeBookPopup: "写真集の案内を閉じる",
+    },
+    bookPopup: {
+      eyebrow: "写真集",
+      title: "A Journey of Solitude",
+      body: "孤独の静かな表情。誰にも見られぬまま続く、ひとりの生の記録。",
+      cta: "写真集を見る",
+      dismiss: "閉じる",
     },
     mobileNav: {
       menu: "メニュー",
@@ -208,6 +238,7 @@ export const messages = {
   "zh-Hant": {
     nav: {
       project: "作品",
+      graph: "平面",
       journal: "日誌",
       info: "資訊",
     },
@@ -294,6 +325,20 @@ export const messages = {
       viewImage: "查看第{current}張",
       photograph: "{title}的照片",
       loadingSite: "正在載入網站",
+      graphGallery: "海報展覽，可水平拖曳或滑動",
+      graphIndex: "海報索引",
+      graphGoTo: "檢視海報 {n}，{title}",
+      graphOpenLightbox: "開啟{title}的詳細檢視",
+      graphLightboxPrev: "上一張海報",
+      graphLightboxNext: "下一張海報",
+      closeBookPopup: "關閉攝影集公告",
+    },
+    bookPopup: {
+      eyebrow: "攝影集",
+      title: "A Journey of Solitude",
+      body: "對孤獨的感知——安靜、不被看見的獨行人生，以真實的色調繪成的地圖。",
+      cta: "查看攝影集",
+      dismiss: "暫時不要",
     },
     mobileNav: {
       menu: "選單",
@@ -310,6 +355,7 @@ export const messages = {
   ko: {
     nav: {
       project: "프로젝트",
+      graph: "그래픽",
       journal: "저널",
       info: "인포",
     },
@@ -396,6 +442,20 @@ export const messages = {
       viewImage: "{current}번 이미지 보기",
       photograph: "{title} 사진",
       loadingSite: "사이트 불러오는 중",
+      graphGallery: "포스터 전시. 가로로 드래그하거나 스와이프",
+      graphIndex: "포스터 색인",
+      graphGoTo: "포스터 {n}, {title} 보기",
+      graphOpenLightbox: "{title} 상세 보기 열기",
+      graphLightboxPrev: "이전 포스터",
+      graphLightboxNext: "다음 포스터",
+      closeBookPopup: "사진집 안내 닫기",
+    },
+    bookPopup: {
+      eyebrow: "사진집",
+      title: "A Journey of Solitude",
+      body: "고독에 대한 시선, 조용하고 보이지 않는 홀로된 삶 — 진실의 색으로 그린 고독의 지도.",
+      cta: "사진집 보기",
+      dismiss: "나중에",
     },
     mobileNav: {
       menu: "메뉴",
@@ -412,6 +472,7 @@ export const messages = {
   fr: {
     nav: {
       project: "Projet",
+      graph: "Graph",
       journal: "Journal",
       info: "Infos",
     },
@@ -498,6 +559,20 @@ export const messages = {
       viewImage: "Voir l'image {current}",
       photograph: "Photographie {title}",
       loadingSite: "Chargement du site",
+      graphGallery: "Exposition d'affiches, glisser horizontalement",
+      graphIndex: "Index des affiches",
+      graphGoTo: "Voir l'affiche {n}, {title}",
+      graphOpenLightbox: "Ouvrir le détail de {title}",
+      graphLightboxPrev: "Affiche précédente",
+      graphLightboxNext: "Affiche suivante",
+      closeBookPopup: "Fermer l'annonce du livre",
+    },
+    bookPopup: {
+      eyebrow: "Livre photo",
+      title: "A Journey of Solitude",
+      body: "Une expression de la solitude, et de la vie tranquille, invisible, d'un solitaire — une carte tracée dans des teintes de vérité.",
+      cta: "Voir le livre",
+      dismiss: "Pas maintenant",
     },
     mobileNav: {
       menu: "Menu",

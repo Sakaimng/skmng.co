@@ -13,6 +13,7 @@ import { profile } from "@/lib/site";
 const NAV_LINKS = [
   { href: "/", label: "Home — photography archive" },
   { href: "/project", label: "Project" },
+  { href: "/graph", label: "Graph" },
   { href: "/journal", label: "Journal" },
   { href: "/info-contact", label: "Info & contact" },
 ] as const;

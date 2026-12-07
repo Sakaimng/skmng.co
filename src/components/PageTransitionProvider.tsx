@@ -28,6 +28,10 @@ import {
   consumeWorkProjectEnter,
   consumeWorkReturnEnter,
 } from "@/lib/workNavEvents";
+import {
+  clearGraphSoftEnter,
+  markGraphSoftEnter,
+} from "@/lib/graphNav";
 import { safeSessionStorage } from "@/lib/safeStorage";
 
 const SITE_BOOT_STORAGE_KEY = "skmng-site-booted";
@@ -35,6 +39,10 @@ const SITE_BOOT_STORAGE_KEY = "skmng-site-booted";
 /** Soft-nav return to `/` — match archive leave blur for a mirrored enter. */
 const HOME_ENTER_BLUR_PX = 14;
 const HOME_ENTER_DURATION_S = 0.42;
+
+/** Soft-nav into `/graph` — mirror the exhibition leave blur. */
+const GRAPH_ENTER_BLUR_PX = 14;
+const GRAPH_ENTER_DURATION_S = 0.48;
 
 /** `ArchiveExperience` fades the grid, then calls `detail.onComplete`. */
 export const ARCHIVE_LEAVE_OUTRO_EVENT = "skmng:archive-leave-outro";
@@ -47,6 +55,9 @@ export const INFO_LEAVE_OUTRO_EVENT = "skmng:info-leave-outro";
 
 /** `WorkExperience` blurs + fades page content, then calls `detail.onComplete`. */
 export const WORK_LEAVE_OUTRO_EVENT = "skmng:work-leave-outro";
+
+/** `GraphExperience` blurs + fades the exhibition, then calls `detail.onComplete`. */
+export const GRAPH_LEAVE_OUTRO_EVENT = "skmng:graph-leave-outro";
 
 type LeaveOutroDetail = {
   onComplete?: () => void;
@@ -93,6 +104,7 @@ export function PageTransitionProvider({
 
     const targets = getPageTargets();
     if (!targets.length) {
+      clearGraphSoftEnter();
       navigatingRef.current = false;
       return;
     }
@@ -168,6 +180,60 @@ export function PageTransitionProvider({
       return;
     }
 
+    if (pathname === "/graph") {
+      const finishGraphEnter = () => {
+        clearGraphSoftEnter();
+        navigatingRef.current = false;
+        // If the enter tween was killed mid-blur, clearProps never ran —
+        // force a clean slate so posters do not keep a light AA halo.
+        const live = getPageTargets();
+        if (live.length) {
+          gsap.set(live, {
+            autoAlpha: 1,
+            clearProps: "filter,opacity,visibility,willChange",
+          });
+        }
+      };
+      const reduceMotion = window.matchMedia(
+        "(prefers-reduced-motion: reduce)",
+      ).matches;
+      if (reduceMotion) {
+        gsap.fromTo(
+          targets,
+          { autoAlpha: 0 },
+          {
+            autoAlpha: 1,
+            duration: 0.2,
+            ease: "power2.out",
+            clearProps: "opacity,visibility,filter,willChange",
+            onComplete: finishGraphEnter,
+          },
+        );
+        // Safety: never leave navigatingRef stuck if the tween is killed.
+        window.setTimeout(finishGraphEnter, 400);
+        return;
+      }
+
+      gsap.fromTo(
+        targets,
+        {
+          autoAlpha: 0,
+          filter: `blur(${GRAPH_ENTER_BLUR_PX}px)`,
+          willChange: "filter, opacity",
+        },
+        {
+          autoAlpha: 1,
+          filter: "blur(0px)",
+          duration: GRAPH_ENTER_DURATION_S,
+          ease: "power2.out",
+          clearProps: "opacity,visibility,filter,willChange",
+          onComplete: finishGraphEnter,
+        },
+      );
+      window.setTimeout(finishGraphEnter, GRAPH_ENTER_DURATION_S * 1000 + 200);
+      return;
+    }
+
     gsap.fromTo(
       targets,
       { autoAlpha: 0, y: 10 },
@@ -223,11 +289,16 @@ export function PageTransitionProvider({
     (href: string) => {
       if (href === currentPathRef.current || navigatingRef.current) return;
       navigatingRef.current = true;
+      // Soft-nav into /graph: provider owns enter — GraphExperience peeks this flag.
+      if (href === "/graph") {
+        markGraphSoftEnter();
+      }
       // Fetch the next RSC payload while the existing leave animation runs.
       router.prefetch(href);
       const targets = getPageTargets();
 
       if (!targets.length) {
+        clearGraphSoftEnter();
         navigatingRef.current = false;
         router.push(href);
         return;
@@ -273,6 +344,28 @@ export function PageTransitionProvider({
             },
           }),
         );
+        return;
+      }
+
+      if (currentPathRef.current === "/graph" && href !== "/graph") {
+        let finished = false;
+        const finishLeave = () => {
+          if (finished) return;
+          finished = true;
+          const leaveTargets = getPageTargets();
+          if (leaveTargets.length) {
+            gsap.killTweensOf(leaveTargets);
+            gsap.set(leaveTargets, { autoAlpha: 0, filter: "none" });
+          }
+          router.push(href);
+        };
+        window.dispatchEvent(
+          new CustomEvent<LeaveOutroDetail>(GRAPH_LEAVE_OUTRO_EVENT, {
+            detail: { onComplete: finishLeave },
+          }),
+        );
+        // If the leave listener never responds, do not trap navigation.
+        window.setTimeout(finishLeave, 700);
         return;
       }
 

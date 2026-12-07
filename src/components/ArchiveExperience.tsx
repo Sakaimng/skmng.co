@@ -36,13 +36,18 @@ import {
 } from "@/lib/archiveLightboxChrome";
 import { ArchiveInfiniteWorld } from "@/components/ArchiveInfiniteWorld";
 import { ArchiveStoryViewer } from "@/components/ArchiveStoryViewer";
+import { BookLandingPopup } from "@/components/BookLandingPopup";
 import { SitePreloader } from "@/components/SitePreloader";
+import { FORCE_BOOK_POPUP_OPEN, hasSeenBookPopup } from "@/lib/bookPopup";
 import {
   HOME_BOOT_REVEAL_DELAY_S,
   markHomeIntroSeen,
 } from "@/lib/homeBoot";
 import { ARCHIVE_LEAVE_OUTRO_EVENT } from "@/components/PageTransitionProvider";
 import { isSiteBooted, markSiteBooted, resetSiteBoot } from "@/lib/siteBoot";
+
+/** Beat after radial intro settles before the book dialog rises. */
+const BOOK_POPUP_DELAY_MS = 520;
 
 const ARCHIVE_LIGHTBOX_FADE_S = 0.28;
 const ARCHIVE_LEAVE_OUTRO_S = 0.4;
@@ -185,6 +190,10 @@ export function ArchiveExperience({
   const [animateWorldIntro, setAnimateWorldIntro] = useState(
     () => initialDeepLinkIndex == null && !worldIntroPlayed,
   );
+  const [bookPopupOpen, setBookPopupOpen] = useState(FORCE_BOOK_POPUP_OPEN);
+  /** Set when a full radial intro will play; cleared when the dialog is scheduled. */
+  const bookPopupEligibleRef = useRef(false);
+  const bookPopupTimerRef = useRef(0);
 
   const archiveRootRef = useRef<HTMLElement>(null);
   const archiveMainLayerRef = useRef<HTMLDivElement>(null);
@@ -256,6 +265,10 @@ export function ArchiveExperience({
   useEffect(() => {
     return () => {
       bootRevealRef.current?.kill();
+      if (bookPopupTimerRef.current) {
+        window.clearTimeout(bookPopupTimerRef.current);
+        bookPopupTimerRef.current = 0;
+      }
     };
   }, []);
 
@@ -277,11 +290,18 @@ export function ArchiveExperience({
     if (skipIntro) {
       // Sync world intro flag before paint when deep-linking into a lightbox.
       worldIntroPlayed = true;
+      bookPopupEligibleRef.current = false;
       // eslint-disable-next-line react-hooks/set-state-in-effect -- layout gate before first interactive frame
       setAnimateWorldIntro(false);
       if (!isSiteBooted()) {
         markSiteBooted({ pendingNavReveal: true });
       }
+    } else if (
+      animateWorldIntro &&
+      !hasSeenBookPopup() &&
+      !window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    ) {
+      bookPopupEligibleRef.current = true;
     }
     document.body.setAttribute(ARCHIVE_BODY_ATTR, "1");
     setArchiveChromeBright(true);
@@ -640,7 +660,7 @@ export function ArchiveExperience({
         className="sb-archive"
         data-page-content
         data-viewer={lightboxId ? "open" : "closed"}
-        inert={lightboxId !== null ? true : undefined}
+        inert={lightboxId !== null || bookPopupOpen ? true : undefined}
       >
         <div ref={archiveMainLayerRef} className="sb-archive__layer">
           <ArchiveInfiniteWorld
@@ -654,6 +674,15 @@ export function ArchiveExperience({
               if (!isSiteBooted()) {
                 markSiteBooted({ pendingNavReveal: true });
               }
+              if (!bookPopupEligibleRef.current) return;
+              bookPopupEligibleRef.current = false;
+              if (bookPopupTimerRef.current) {
+                window.clearTimeout(bookPopupTimerRef.current);
+              }
+              bookPopupTimerRef.current = window.setTimeout(() => {
+                bookPopupTimerRef.current = 0;
+                setBookPopupOpen(true);
+              }, BOOK_POPUP_DELAY_MS);
             }}
           />
         </div>
@@ -668,6 +697,9 @@ export function ArchiveExperience({
             titleId={viewerTitleId}
           />
         </div>
+      ) : null}
+      {bookPopupOpen && lightboxIndex === null ? (
+        <BookLandingPopup onClose={() => setBookPopupOpen(false)} />
       ) : null}
       </>
       ) : null}

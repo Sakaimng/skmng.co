@@ -25,7 +25,9 @@ const nextConfig: NextConfig = {
       "./public/assets/**/*",
       "./public/derived/**/*",
       "./raw-assets/**/*",
+      "./raw-graph/**/*",
     ],
+    "/graph": ["./raw-graph/**/*", "./raw-assets/**/*", "./public/assets/**/*"],
   },
   images: {
     // Bypass Vercel Image Optimization.
@@ -49,6 +51,7 @@ const nextConfig: NextConfig = {
     localPatterns: [
       { pathname: "/assets/**" },
       { pathname: "/derived/**" },
+      { pathname: "/graph/**" },
     ],
     // Exactly the tiers in `src/lib/imageQuality.ts` (grid/thumbs 60, lightbox/covers 70).
     qualities: [60, 70],
@@ -102,6 +105,7 @@ const nextConfig: NextConfig = {
     return [
       { source: "/assets/:path*", headers: immutablePhotoCache },
       { source: "/derived/:path*", headers: immutablePhotoCache },
+      { source: "/graph/:path*", headers: immutablePhotoCache },
     ];
   },
 };
