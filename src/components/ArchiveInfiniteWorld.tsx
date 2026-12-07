@@ -70,13 +70,21 @@ const MOBILE_ACTIVITY_ATTACK = 0.35;
 const MOBILE_ACTIVITY_RELEASE = 0.12;
 const MOBILE_VEL_DECAY = 0.9;
 const DESKTOP_VEL_DECAY = 0.9;
-/** Below this coast speed, treat pan as idle and snap to the nearest card. */
+/** Below this coast speed, pan may be considered idle (snap still waits for quiet). */
 const IDLE_SNAP_VEL_EPS = 0.05;
 /** Finish the idle snap once this close to the card centre (world units). */
 const IDLE_SNAP_POS_EPS = 0.4;
-/** Soft pull toward the nearest card once panning has stopped. */
-const IDLE_SNAP_EASE = 0.16;
-const MOBILE_IDLE_SNAP_EASE = 0.24;
+/**
+ * How long input + coast must stay quiet before snap arms. Longer than
+ * INPUT_HOLD_MS so trackpad ticks / swipe micro-pauses never yank the camera.
+ */
+const IDLE_SNAP_QUIET_MS = 380;
+const MOBILE_IDLE_SNAP_QUIET_MS = 560;
+/** Scroll-activity must drain below this before snap can start. */
+const IDLE_SNAP_ACTIVITY_EPS = 0.025;
+/** Soft pull toward the nearest card — only after idle is confirmed. */
+const IDLE_SNAP_EASE = 0.1;
+const MOBILE_IDLE_SNAP_EASE = 0.12;
 /** Wheel/trackpad dampening (1 = 1:1 with device delta after scale fix). */
 const WHEEL_PAN_GAIN = 0.55;
 /** Finger travel → camera travel multiplier on touch pans. */
@@ -445,6 +453,8 @@ export function ArchiveInfiniteWorld({
   const mobileFeelRef = useRef(false);
   const touchPanningRef = useRef(false);
   const lastInputAtRef = useRef(0);
+  /** `performance.now()` when quiet idle first held; 0 = not armed. */
+  const idleSnapQuietSinceRef = useRef(0);
   const enabledRef = useRef(enabled);
   const visibleKeyRef = useRef("");
   const syncBucketRef = useRef("");
@@ -671,6 +681,7 @@ export function ArchiveInfiniteWorld({
     touchPanningRef.current = false;
     velRef.current.x = 0;
     velRef.current.y = 0;
+    idleSnapQuietSinceRef.current = 0;
     setMoving(false);
     // Hold the current zoom frame — animating scale under the lightbox blur
     // makes backdrop-filter shimmer.
@@ -802,21 +813,38 @@ export function ArchiveInfiniteWorld({
       }
 
       // Keep RAF while coasting, zoom settling, or mid trackpad burst.
-      const inputHeld =
-        performance.now() - lastInputAtRef.current < INPUT_HOLD_MS;
+      const now = performance.now();
+      const inputHeld = now - lastInputAtRef.current < INPUT_HOLD_MS;
       const scaleSettling =
         Math.abs(scrollScaleRef.current - SCALE_IDLE) > SCALE_SNAP_EPS;
-
-      // Once panning is idle, ease the optical centre onto the nearest card.
-      let snappingToCard = false;
-      if (
+      const quietMs = mobileFeel
+        ? MOBILE_IDLE_SNAP_QUIET_MS
+        : IDLE_SNAP_QUIET_MS;
+      // Snap only after a sustained quiet stretch — never between swipe ticks
+      // or while zoom is still easing back from an active pan.
+      const idleCandidate =
         introDoneRef.current &&
         !touchPanningRef.current &&
         !inputHeld &&
         speed <= IDLE_SNAP_VEL_EPS &&
+        scrollActivityRef.current < IDLE_SNAP_ACTIVITY_EPS &&
+        !scaleSettling &&
         viewW > 0 &&
-        viewH > 0
-      ) {
+        viewH > 0;
+
+      if (!idleCandidate) {
+        idleSnapQuietSinceRef.current = 0;
+      } else if (idleSnapQuietSinceRef.current === 0) {
+        idleSnapQuietSinceRef.current = now;
+      }
+
+      let snappingToCard = false;
+      const idleConfirmed =
+        idleCandidate &&
+        idleSnapQuietSinceRef.current > 0 &&
+        now - idleSnapQuietSinceRef.current >= quietMs;
+
+      if (idleConfirmed) {
         const scale = Math.max(scrollScaleRef.current, 0.2);
         const focus = focusFromCam(
           camRef.current.x,
@@ -863,6 +891,9 @@ export function ArchiveInfiniteWorld({
             camRef.current.y = targetCam.y;
           }
         }
+      } else if (idleCandidate) {
+        // Hold RAF through the quiet wait so snap can start without a gap.
+        keepGoing = true;
       }
 
       if (

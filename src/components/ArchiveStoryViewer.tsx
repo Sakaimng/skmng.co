@@ -479,7 +479,16 @@ export const ArchiveStoryViewer = memo(function ArchiveStoryViewer({
           ref={closeBtnRef}
           type="button"
           className="sb-viewer__close"
-          onClick={requestClose}
+          onPointerDown={(event) => {
+            // Keep the dismiss gesture from bubbling into backdrop swipe /
+            // retargeting onto the grid once this button unmounts.
+            event.stopPropagation();
+          }}
+          onClick={(event) => {
+            event.preventDefault();
+            event.stopPropagation();
+            requestClose();
+          }}
         >
           {messages.mobileNav.close}
         </button>

@@ -1343,8 +1343,10 @@ body[data-archive-page="1"] .scroll-hint-wrap {
   display: none !important;
 }
 
-/* Archive cards stay inert while the lightbox owns pointer / wheel input. */
-body[data-archive-lightbox-open="1"] .sb-archive {
+/* Archive cards stay inert while the lightbox owns pointer / wheel input,
+   and for a short guard after close so the dismiss tap cannot reopen a card. */
+body[data-archive-lightbox-open="1"] .sb-archive,
+body[data-archive-lightbox-guard="1"] .sb-archive {
   pointer-events: none;
 }
 
@@ -1595,12 +1597,11 @@ body[data-archive-lightbox-open="1"] .sb-archive {
 }
 
 /*
- * Hover / keyboard dim — same idea as the pre-revamp archive grid
- * (`data-archive-dim` + bright cell at full opacity, peers at 0.16).
- * Dim-in stays quick; restore to full light eases slightly so leaving a
- * card doesn’t pop. Off while the camera moves so pan/coast doesn’t flicker.
+ * Hover / keyboard dim — desktop fine-pointer only (same idea as the old
+ * archive grid). Disabled on touch / coarse pointers and narrow viewports so
+ * a tap cannot leave sticky dimmed peers.
  */
-@media (hover: hover) and (pointer: fine) {
+@media (hover: hover) and (pointer: fine) and (min-width: 768px) {
   .sb-stage[data-intro="done"]:not([data-moving="1"]) .sb-world-card__visual,
   .sb-stage[data-intro="done"]:not([data-moving="1"]) .sb-world-card__meta,
   .sb-stage[data-intro="done"]:not([data-moving="1"]) .sb-world-plus {
@@ -1619,20 +1620,34 @@ body[data-archive-lightbox-open="1"] .sb-archive {
     opacity: 1;
     transition-duration: 0.12s;
   }
+
+  /* Keyboard: dim peers while a card hit is focus-visible (no pointer hover). */
+  .sb-stage[data-intro="done"]:not([data-moving="1"]):focus-within:not(:has(.sb-world-card__hit:hover)) .sb-world-card__visual,
+  .sb-stage[data-intro="done"]:not([data-moving="1"]):focus-within:not(:has(.sb-world-card__hit:hover)) .sb-world-card__meta,
+  .sb-stage[data-intro="done"]:not([data-moving="1"]):focus-within:not(:has(.sb-world-card__hit:hover)) .sb-world-plus {
+    opacity: 0.16;
+    transition: opacity 0.12s var(--ease-fluid, ease);
+  }
+
+  .sb-stage[data-intro="done"]:not([data-moving="1"]):focus-within:not(:has(.sb-world-card__hit:hover)) .sb-world-card:has(> .sb-world-card__hit:focus-visible) .sb-world-card__visual,
+  .sb-stage[data-intro="done"]:not([data-moving="1"]):focus-within:not(:has(.sb-world-card__hit:hover)) .sb-world-card:has(> .sb-world-card__hit:focus-visible) .sb-world-card__meta {
+    opacity: 1;
+    transition: opacity 0.12s var(--ease-fluid, ease);
+  }
 }
 
-/* Keyboard: dim peers while a card hit is focus-visible (no pointer hover). */
-.sb-stage[data-intro="done"]:not([data-moving="1"]):focus-within:not(:has(.sb-world-card__hit:hover)) .sb-world-card__visual,
-.sb-stage[data-intro="done"]:not([data-moving="1"]):focus-within:not(:has(.sb-world-card__hit:hover)) .sb-world-card__meta,
-.sb-stage[data-intro="done"]:not([data-moving="1"]):focus-within:not(:has(.sb-world-card__hit:hover)) .sb-world-plus {
-  opacity: 0.16;
-  transition: opacity 0.12s var(--ease-fluid, ease);
-}
+@media (hover: none), (pointer: coarse), (max-width: 767px) {
+  .sb-stage .sb-world-card__visual,
+  .sb-stage .sb-world-card__meta,
+  .sb-stage .sb-world-plus {
+    transition: none;
+  }
 
-.sb-stage[data-intro="done"]:not([data-moving="1"]):focus-within:not(:has(.sb-world-card__hit:hover)) .sb-world-card:has(> .sb-world-card__hit:focus-visible) .sb-world-card__visual,
-.sb-stage[data-intro="done"]:not([data-moving="1"]):focus-within:not(:has(.sb-world-card__hit:hover)) .sb-world-card:has(> .sb-world-card__hit:focus-visible) .sb-world-card__meta {
-  opacity: 1;
-  transition: opacity 0.12s var(--ease-fluid, ease);
+  .sb-stage[data-intro="done"] .sb-world-card__visual,
+  .sb-stage[data-intro="done"] .sb-world-card__meta,
+  .sb-stage[data-intro="done"] .sb-world-plus {
+    opacity: 1;
+  }
 }
 
 .sb-world-card__hit:focus-visible {

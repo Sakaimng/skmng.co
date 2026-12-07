@@ -31,6 +31,7 @@ import {
 } from "@/lib/archiveChrome";
 import {
   clearArchiveLightboxOpen,
+  setArchiveLightboxClickGuard,
   setArchiveLightboxOpen,
 } from "@/lib/archiveLightboxChrome";
 import { ArchiveInfiniteWorld } from "@/components/ArchiveInfiniteWorld";
@@ -46,6 +47,8 @@ import { isSiteBooted, markSiteBooted, resetSiteBoot } from "@/lib/siteBoot";
 const ARCHIVE_LIGHTBOX_FADE_S = 0.28;
 const ARCHIVE_LEAVE_OUTRO_S = 0.4;
 const ARCHIVE_LEAVE_BLUR_PX = 14;
+/** Block card opens after CLOSE while the dismiss tap can still retarget. */
+const ARCHIVE_LIGHTBOX_REOPEN_GUARD_MS = 480;
 const ARCHIVE_BODY_ATTR = "data-archive-page";
 const HOME_PRELOADER_BYPASS_QUERY = "no-preloader";
 /**
@@ -196,6 +199,9 @@ export function ArchiveExperience({
   const lightboxTransitionTlRef = useRef<gsap.core.Timeline | null>(null);
   /** Blocks URL→state reopen while close finishes before router clears `?image=`. */
   const lightboxClosingRef = useRef(false);
+  /** `performance.now()` until which card opens are ignored after a close. */
+  const reopenGuardUntilRef = useRef(0);
+  const reopenGuardTimerRef = useRef(0);
   /**
    * openStory sets lightboxId before router.replace lands. Without this, the URL
    * effect sees lightboxId + empty searchParams and treats it as browser-back,
@@ -300,6 +306,16 @@ export function ArchiveExperience({
     };
   }, [lightboxId]);
 
+  useEffect(() => {
+    return () => {
+      if (reopenGuardTimerRef.current) {
+        window.clearTimeout(reopenGuardTimerRef.current);
+        reopenGuardTimerRef.current = 0;
+      }
+      setArchiveLightboxClickGuard(false);
+    };
+  }, []);
+
   const syncUrl = useCallback(
     (imageId: string | null) => {
       const url = new URL(window.location.href);
@@ -338,6 +354,7 @@ export function ArchiveExperience({
     lightboxOpeningRef.current = false;
     // Stale `?image=` while close is finishing — do not remount the viewer.
     if (lightboxClosingRef.current) return;
+    if (performance.now() < reopenGuardUntilRef.current) return;
     const idx = findArchiveImageIndex(images, imageId);
     if (idx === null) {
       consumeArchiveLightboxNavFromHome();
@@ -358,6 +375,9 @@ export function ArchiveExperience({
 
   const openStory = useCallback(
     (imageId: string) => {
+      // Closing / post-close guard: a retargeted CLOSE tap must not reopen.
+      if (lightboxClosingRef.current) return;
+      if (performance.now() < reopenGuardUntilRef.current) return;
       lightboxClosingRef.current = false;
       lightboxOpeningRef.current = true;
       lastOpenedIdRef.current = imageId;
@@ -383,6 +403,16 @@ export function ArchiveExperience({
       finished = true;
       lightboxClosingRef.current = false;
       lightboxOpenedFromHomeRef.current = false;
+      reopenGuardUntilRef.current =
+        performance.now() + ARCHIVE_LIGHTBOX_REOPEN_GUARD_MS;
+      setArchiveLightboxClickGuard(true);
+      if (reopenGuardTimerRef.current) {
+        window.clearTimeout(reopenGuardTimerRef.current);
+      }
+      reopenGuardTimerRef.current = window.setTimeout(() => {
+        reopenGuardTimerRef.current = 0;
+        setArchiveLightboxClickGuard(false);
+      }, ARCHIVE_LIGHTBOX_REOPEN_GUARD_MS);
       // Hard-hide before React unmount so one commit cannot flash full CSS defaults.
       if (lb) gsap.set(lb, { autoAlpha: 0, pointerEvents: "none" });
       setLightboxId(null);
@@ -396,19 +426,29 @@ export function ArchiveExperience({
             document.querySelector<HTMLElement>(hit)
           );
         };
-        // The archive stays `inert` until React commits the close, which a
-        // synchronous (reduced-motion) close can outrun — retry for a few frames.
-        let attempts = 24;
-        const restoreFocus = () => {
-          const active = document.activeElement;
-          // Someone already moved focus somewhere real — leave it alone.
-          if (active && active !== document.body && !active.closest(".sb-viewer")) return;
-          const card = cardFor(lastOpenedIdRef.current) ?? cardFor(openerIdRef.current);
-          card?.focus({ preventScroll: true });
-          if (card && document.activeElement === card) return;
-          if (--attempts > 0) requestAnimationFrame(restoreFocus);
-        };
-        restoreFocus();
+        // Wait out the reopen guard before focusing a card — focusing under a
+        // still-settling dismiss tap can activate the button on mobile.
+        const focusDelay = Math.max(0, ARCHIVE_LIGHTBOX_REOPEN_GUARD_MS - 80);
+        window.setTimeout(() => {
+          let attempts = 24;
+          const restoreFocus = () => {
+            const active = document.activeElement;
+            // Someone already moved focus somewhere real — leave it alone.
+            if (
+              active &&
+              active !== document.body &&
+              !active.closest(".sb-viewer")
+            ) {
+              return;
+            }
+            const card =
+              cardFor(lastOpenedIdRef.current) ?? cardFor(openerIdRef.current);
+            card?.focus({ preventScroll: true });
+            if (card && document.activeElement === card) return;
+            if (--attempts > 0) requestAnimationFrame(restoreFocus);
+          };
+          restoreFocus();
+        }, focusDelay);
       });
     };
 
