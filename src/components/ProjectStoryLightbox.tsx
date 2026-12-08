@@ -55,7 +55,7 @@ export function ProjectStoryLightbox({
     const lb = layerRef.current;
     const backdrop = lb?.querySelector<HTMLElement>(".sb-viewer__backdrop");
     const chrome = lb?.querySelectorAll<HTMLElement>(
-      ".sb-viewer__shell, .sb-viewer__chrome-top, .sb-viewer__chrome-bottom",
+      ".sb-viewer__shell, .lightbox-close, .lightbox-progress",
     );
     const openColor = `rgba(${backdropRgb()}, 0.58)`;
 
@@ -113,8 +113,9 @@ export function ProjectStoryLightbox({
 
     const backdrop = lb.querySelector<HTMLElement>(".sb-viewer__backdrop");
     const chrome = lb.querySelectorAll<HTMLElement>(
-      ".sb-viewer__shell, .sb-viewer__chrome-top, .sb-viewer__chrome-bottom",
+      ".sb-viewer__shell, .lightbox-close, .lightbox-progress",
     );
+    lb.querySelector(".lightbox-close")?.classList.add("is-leaving");
     const dur = FADE_S * 0.85;
     const safety = window.setTimeout(finish, Math.ceil(dur * 1000) + 320);
     const tl = gsap.timeline({

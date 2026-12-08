@@ -10,24 +10,19 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import type {
-  KeyboardEvent as ReactKeyboardEvent,
-  PointerEvent as ReactPointerEvent,
-} from "react";
+import type { PointerEvent as ReactPointerEvent } from "react";
 import { gsap } from "gsap";
 
 import { useLocale } from "@/components/LocaleProvider";
 import { formatMessage } from "@/lib/i18n/messages";
 import type { AssetImage } from "@/lib/assets";
-import { hapticTick } from "@/lib/haptics";
-import { TickProgress } from "@/components/TickProgress";
+import { LightboxCloseButton } from "@/components/LightboxCloseButton";
 import { LightboxCrossfadeImage } from "@/components/LightboxCrossfadeImage";
+import { LightboxProgressScrub } from "@/components/LightboxProgressScrub";
 import { lightboxDisplayName } from "@/lib/lightboxLabel";
 import { LIGHTBOX_IMAGE_QUALITY } from "@/lib/imageQuality";
 
 const LIGHTBOX_WHEEL_STEP_PX = 48;
-/** While scrubbing the ruler, how often the photo (and URL) follow the playhead. */
-const SCRUB_COMMIT_MS = 140;
 
 const VIEWPORT_BOX_SERVER = { w: 1200, h: 800 };
 let viewportBoxCache = VIEWPORT_BOX_SERVER;
@@ -93,144 +88,15 @@ export const ArchiveStoryViewer = memo(function ArchiveStoryViewer({
   }, [activeIndex, goTo, images.length]);
 
   const requestClose = useCallback(() => {
-    // Close immediately — a pre-fade on CLOSE let the open tween keep
-    // driving shell opacity up, which read as a post-close flicker.
+    // Parent owns the shared lightbox outro (shell + CLOSE + progress).
     onClose();
   }, [onClose]);
 
-  // ── Progress ruler as a scrubber (mouse, touch and pen) ───────────────────────
-  /** Index under the pointer while dragging; null when idle. */
-  const [scrubIndex, setScrubIndex] = useState<number | null>(null);
-  const scrubRef = useRef<HTMLDivElement>(null);
-  const scrubPointerRef = useRef<number | null>(null);
-  const shownIndexRef = useRef(initialIndex);
-  const scrubTimerRef = useRef<number | null>(null);
-  const scrubLastCommitRef = useRef(0);
-  const scrubTargetRef = useRef<number | null>(null);
-
-  useEffect(() => {
-    shownIndexRef.current = activeIndex;
-  }, [activeIndex]);
-
-  const commitScrub = useCallback(
-    (index: number) => {
-      if (scrubTimerRef.current != null) {
-        window.clearTimeout(scrubTimerRef.current);
-        scrubTimerRef.current = null;
-      }
-      scrubLastCommitRef.current = performance.now();
-      const from = shownIndexRef.current;
-      if (index === from) return;
-      shownIndexRef.current = index;
-      goTo(index, index > from ? 1 : -1);
+  const onScrubChange = useCallback(
+    (next: number) => {
+      goTo(next, next > activeIndex ? 1 : -1);
     },
-    [goTo],
-  );
-
-  const indexFromPointer = useCallback(
-    (clientX: number) => {
-      const el = scrubRef.current;
-      if (!el || images.length < 2) return shownIndexRef.current;
-      const rect = el.getBoundingClientRect();
-      // The playhead is 2px wide, so its centre travels from 1px to width - 1px.
-      const ratio = (clientX - rect.left - 1) / Math.max(1, rect.width - 2);
-      return Math.round(Math.min(1, Math.max(0, ratio)) * (images.length - 1));
-    },
-    [images.length],
-  );
-
-  const moveScrub = useCallback(
-    (clientX: number) => {
-      const index = indexFromPointer(clientX);
-      // One light tick each time the playhead lands on a new line.
-      // (Pressing on the line that's already showing is silent.)
-      if (index !== (scrubTargetRef.current ?? shownIndexRef.current)) hapticTick();
-      scrubTargetRef.current = index;
-      setScrubIndex(index);
-      // The playhead follows the pointer every frame; the photo (and the URL
-      // that mirrors it) catch up at a steady rate so a fast drag across 100+
-      // frames doesn't request every image in between.
-      const wait = SCRUB_COMMIT_MS - (performance.now() - scrubLastCommitRef.current);
-      if (wait <= 0) {
-        commitScrub(index);
-      } else if (scrubTimerRef.current == null) {
-        scrubTimerRef.current = window.setTimeout(() => {
-          scrubTimerRef.current = null;
-          if (scrubTargetRef.current != null) commitScrub(scrubTargetRef.current);
-        }, wait);
-      }
-    },
-    [commitScrub, indexFromPointer],
-  );
-
-  const endScrub = useCallback(
-    (event: ReactPointerEvent<HTMLDivElement>, commit: boolean) => {
-      if (scrubPointerRef.current !== event.pointerId) return;
-      event.stopPropagation();
-      scrubPointerRef.current = null;
-      try {
-        if (event.currentTarget.hasPointerCapture(event.pointerId)) {
-          event.currentTarget.releasePointerCapture(event.pointerId);
-        }
-      } catch {
-        /* ignore */
-      }
-      if (commit && scrubTargetRef.current != null) {
-        commitScrub(scrubTargetRef.current);
-      } else if (scrubTimerRef.current != null) {
-        window.clearTimeout(scrubTimerRef.current);
-        scrubTimerRef.current = null;
-      }
-      scrubTargetRef.current = null;
-      setScrubIndex(null);
-    },
-    [commitScrub],
-  );
-
-  const handleScrubDown = useCallback(
-    (event: ReactPointerEvent<HTMLDivElement>) => {
-      if (images.length < 2 || event.button > 0) return;
-      // Keep the backdrop swipe-to-navigate from also starting.
-      event.stopPropagation();
-      scrubPointerRef.current = event.pointerId;
-      try {
-        event.currentTarget.setPointerCapture(event.pointerId);
-      } catch {
-        /* ignore */
-      }
-      moveScrub(event.clientX);
-    },
-    [images.length, moveScrub],
-  );
-
-  const handleScrubMove = useCallback(
-    (event: ReactPointerEvent<HTMLDivElement>) => {
-      if (scrubPointerRef.current !== event.pointerId) return;
-      event.stopPropagation();
-      moveScrub(event.clientX);
-    },
-    [moveScrub],
-  );
-
-  const handleScrubKeyDown = useCallback(
-    (event: ReactKeyboardEvent<HTMLDivElement>) => {
-      // Arrow keys are already handled for the whole viewer.
-      if (event.key === "Home") {
-        event.preventDefault();
-        commitScrub(0);
-      } else if (event.key === "End") {
-        event.preventDefault();
-        commitScrub(images.length - 1);
-      }
-    },
-    [commitScrub, images.length],
-  );
-
-  useEffect(
-    () => () => {
-      if (scrubTimerRef.current != null) window.clearTimeout(scrubTimerRef.current);
-    },
-    [],
+    [activeIndex, goTo],
   );
 
   useEffect(() => {
@@ -315,8 +181,8 @@ export const ArchiveStoryViewer = memo(function ArchiveStoryViewer({
 
   const handleSwipeDown = useCallback((e: ReactPointerEvent<HTMLDivElement>) => {
     const target = e.target as HTMLElement;
-    // Keep CLOSE / PREV / NEXT as plain clicks; allow swipe on backdrop + image.
-    if (target.closest(".sb-viewer__close, .sb-viewer__scrub")) return;
+    // Keep CLOSE / progress scrub as plain clicks; allow swipe on backdrop + image.
+    if (target.closest(".lightbox-close, .lightbox-progress__scrub")) return;
     swipeRef.current = { x: e.clientX, y: e.clientY };
     try {
       e.currentTarget.setPointerCapture(e.pointerId);
@@ -354,10 +220,6 @@ export const ArchiveStoryViewer = memo(function ArchiveStoryViewer({
 
   const activeImage = images[activeIndex];
   const activeLabel = activeImage ? lightboxDisplayName(activeImage.name) : "";
-  // Playhead position along the tick ruler: first image at the left end, last at the right.
-  const progressIndex = scrubIndex ?? activeIndex;
-  const progress =
-    images.length > 1 ? Math.min(Math.max(progressIndex / (images.length - 1), 0), 1) : 0;
 
   const probeAspect = useCallback((image: AssetImage | undefined) => {
     if (!image) return;
@@ -474,56 +336,21 @@ export const ArchiveStoryViewer = memo(function ArchiveStoryViewer({
     >
       <div className="sb-viewer__backdrop" aria-hidden />
 
-      <div className="sb-viewer__chrome-top">
-        <button
-          ref={closeBtnRef}
-          type="button"
-          className="sb-viewer__close"
-          onPointerDown={(event) => {
-            // Keep the dismiss gesture from bubbling into backdrop swipe /
-            // retargeting onto the grid once this button unmounts.
-            event.stopPropagation();
-          }}
-          onClick={(event) => {
-            event.preventDefault();
-            event.stopPropagation();
-            requestClose();
-          }}
-        >
-          {messages.mobileNav.close}
-        </button>
-      </div>
+      <LightboxCloseButton
+        ref={closeBtnRef}
+        className="sb-viewer__close"
+        onClick={requestClose}
+      />
 
-      <div className="sb-viewer__chrome-bottom">
-        {images.length > 1 ? (
-          <div
-            ref={scrubRef}
-            className="sb-viewer__scrub"
-            data-scrubbing={scrubIndex != null ? "1" : undefined}
-            role="slider"
-            tabIndex={0}
-            aria-label={messages.a11y.archivePosition}
-            aria-orientation="horizontal"
-            aria-valuemin={1}
-            aria-valuemax={images.length}
-            aria-valuenow={progressIndex + 1}
-            aria-valuetext={formatMessage(messages.a11y.archiveValue, {
-              current: progressIndex + 1,
-              total: images.length,
-            })}
-            onPointerDown={handleScrubDown}
-            onPointerMove={handleScrubMove}
-            onPointerUp={(event) => endScrub(event, true)}
-            onPointerCancel={(event) => endScrub(event, false)}
-            onLostPointerCapture={(event) => endScrub(event, true)}
-            onKeyDown={handleScrubKeyDown}
-          >
-            <TickProgress className="sb-viewer__progress" value={progress} />
-          </div>
-        ) : (
-          <TickProgress className="sb-viewer__progress" value={progress} />
-        )}
-      </div>
+      <LightboxProgressScrub
+        count={images.length}
+        index={activeIndex}
+        onChangeIndex={onScrubChange}
+        ariaLabel={messages.a11y.archivePosition}
+        ariaValueText={(current, total) =>
+          formatMessage(messages.a11y.archiveValue, { current, total })
+        }
+      />
 
       <div className="sb-viewer__shell" style={{ width: frameStyle.width }}>
         <div

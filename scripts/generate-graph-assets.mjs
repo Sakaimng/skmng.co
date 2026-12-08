@@ -3,21 +3,16 @@
  * Optimise poster sheets for `/graph` without visible quality loss on screen.
  *
  * Workflow for new artwork:
- *   1. Drop the master JPG/PNG/WebP into `public/graph/`
- *   2. It is picked up automatically:
- *        - on `npm run predev` / `npm run build`
- *        - while `npm run dev` is running (graph folder watcher)
- *        - or manually via `npm run assets:graph`
+ *   1. Drop the master JPG/PNG/WebP into `raw-graph/` (or `public/graph/`)
+ *   2. Optional hover twin: drop `Name copy.jpg` into `raw-graph/` (or public/graph/)
+ *      — it overlays the base poster and crossfades on hover (not a separate slide)
+ *   3. Picked up by `predev` / `build` / `npm run assets:graph` / dev watcher
  *
  * What this does:
  *   - Backs up each master once to `raw-graph/<filename>` (never overwrites backup)
  *   - Rewrites `public/graph/<filename>` as a web master:
  *       max edge 2560px · mozjpeg q90 · 4:4:4 · progressive
- *     (≈2–3× a large exhibition frame; print masters stay in raw-graph)
- *   - Writes `src/data/graphPosterManifest.ts` (filenames, sizes, cache version)
- *
- * Idempotent: skips encode when the public file is already within budget and
- * newer than (or equal to) its raw backup mtime.
+ *   - Writes `src/data/graphPosterManifest.ts` (filenames, sizes, hoverFile, cache version)
  *
  * Watch: `node scripts/generate-graph-assets.mjs --watch`
  */
@@ -34,17 +29,31 @@ const RAW_GRAPH = path.join(ROOT, "raw-graph");
 const OUT_MANIFEST = path.join(ROOT, "src", "data", "graphPosterManifest.ts");
 
 const IMAGE_EXT = /\.(jpe?g|png|webp)$/i;
-/** Tall posters paint ~0.7× viewport; 2560 covers 2× on large / retina displays. */
+/** `Poster Name copy.jpg` → hover twin for `Poster Name.jpg`. */
+const HOVER_COPY_RE = /^(.+) copy(\.[^.]+)$/i;
 const MAX_EDGE = 2560;
-/** High visual quality — mozjpeg q90 + 4:4:4 is effectively lossless on screen. */
 const QUALITY = 90;
-/** Re-encode even if already within max edge when heavier than this. */
 const MAX_BYTES = 1400 * 1024;
 const WATCH_DEBOUNCE_MS = 500;
 const FORCE = process.argv.includes("--force");
 
 function isImage(name) {
   return IMAGE_EXT.test(name) && !name.startsWith(".");
+}
+
+function isHoverCopy(name) {
+  return HOVER_COPY_RE.test(name);
+}
+
+/** `Name copy.png` → web out `Name copy.jpg` + base key `Name.jpg`. */
+function hoverPair(copyName) {
+  const match = copyName.match(HOVER_COPY_RE);
+  if (!match) return null;
+  const stem = match[1];
+  return {
+    outFile: `${stem} copy.jpg`,
+    baseFile: `${stem}.jpg`,
+  };
 }
 
 async function ensureDir(dir) {
@@ -62,10 +71,6 @@ async function backupMaster(srcPath, rawPath) {
   }
 }
 
-/**
- * Prefer the raw master as encode input when present so re-runs stay
- * lossless relative to the original artwork.
- */
 async function resolveSource(publicPath, rawPath) {
   try {
     await fs.access(rawPath);
@@ -87,19 +92,19 @@ async function needsEncode(publicPath, sourcePath, justBackedUp) {
 
   const meta = await sharp(publicPath, { failOn: "none" }).metadata();
   const edge = Math.max(meta.width || 0, meta.height || 0);
-  // Re-encode when under-resolved vs current MAX_EDGE (upgrade path) or heavy.
   const underResolved =
     sourcePath !== publicPath &&
     edge < MAX_EDGE &&
-    (await sharp(sourcePath, { failOn: "none" }).metadata().then((m) => {
-      const srcEdge = Math.max(m.width || 0, m.height || 0);
-      return srcEdge > edge + 32;
-    }).catch(() => false));
+    (await sharp(sourcePath, { failOn: "none" })
+      .metadata()
+      .then((m) => {
+        const srcEdge = Math.max(m.width || 0, m.height || 0);
+        return srcEdge > edge + 32;
+      })
+      .catch(() => false));
   const oversized = edge > MAX_EDGE || pubStat.size > MAX_BYTES || underResolved;
   if (oversized) return true;
 
-  // Already within budget. Refresh only when the artist replaced the raw master
-  // (not when we just created the first backup — that copy is newer by mtime).
   if (justBackedUp || sourcePath === publicPath) return false;
   try {
     const srcStat = await fs.stat(sourcePath);
@@ -138,7 +143,9 @@ async function encodeWebMaster(sourcePath, outPath) {
 function cacheVersionFor(rows) {
   const hash = createHash("sha1");
   for (const row of rows) {
-    hash.update(`${row.file}:${row.width}x${row.height};`);
+    hash.update(
+      `${row.file}:${row.width}x${row.height}:${row.hoverFile ?? ""};`,
+    );
   }
   return hash.digest("hex").slice(0, 10);
 }
@@ -153,6 +160,86 @@ export const graphPosterManifest = [] as const;
   );
 }
 
+async function listImages(dir) {
+  try {
+    return (await fs.readdir(dir)).filter(isImage);
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Encode one image (base or hover copy) into public/graph as .jpg.
+ * Returns out filename + whether it wrote.
+ */
+async function processImage(file, preferredSourceDir) {
+  const pair = isHoverCopy(file) ? hoverPair(file) : null;
+  const ext = path.extname(file).toLowerCase();
+  const outFile = pair
+    ? pair.outFile
+    : ext === ".png" || ext === ".webp"
+      ? `${path.basename(file, ext)}.jpg`
+      : file;
+
+  const rawPath = path.join(RAW_GRAPH, file);
+  const publicInPath = path.join(PUBLIC_GRAPH, file);
+  const outPath = path.join(PUBLIC_GRAPH, outFile);
+
+  // Hover copies may exist only in raw-graph.
+  let sourcePath = null;
+  let justBackedUp = false;
+  try {
+    await fs.access(rawPath);
+    sourcePath = rawPath;
+  } catch {
+    try {
+      await fs.access(publicInPath);
+      justBackedUp = await backupMaster(publicInPath, rawPath);
+      sourcePath = await resolveSource(publicInPath, rawPath);
+    } catch {
+      return null;
+    }
+  }
+
+  // If preferred source dir is raw and raw exists, always encode from raw.
+  if (preferredSourceDir === "raw") {
+    try {
+      await fs.access(rawPath);
+      sourcePath = rawPath;
+    } catch {
+      /* keep */
+    }
+  }
+
+  const before =
+    (await fs.stat(outPath).catch(() => null))?.size ||
+    (await fs.stat(publicInPath).catch(() => null))?.size ||
+    0;
+
+  if (!(await needsEncode(outPath, sourcePath, justBackedUp))) {
+    if (outFile !== file) {
+      await fs.unlink(publicInPath).catch(() => {});
+    }
+    return { outFile, written: false, backedUp: justBackedUp, saved: 0, before: 0 };
+  }
+
+  const result = await encodeWebMaster(sourcePath, outPath);
+  if (outFile !== file) {
+    await fs.unlink(publicInPath).catch(() => {});
+  }
+  console.log(
+    `graph ${outFile}: ${(before / 1024).toFixed(0)}KB → ${(result.bytes / 1024).toFixed(0)}KB (${result.width}×${result.height})`,
+  );
+  return {
+    outFile,
+    written: true,
+    backedUp: justBackedUp,
+    saved: Math.max(0, before - result.bytes),
+    width: result.width,
+    height: result.height,
+  };
+}
+
 async function runOnce() {
   try {
     await fs.access(PUBLIC_GRAPH);
@@ -165,70 +252,110 @@ async function runOnce() {
   await ensureDir(RAW_GRAPH);
   await ensureDir(path.dirname(OUT_MANIFEST));
 
-  const entries = (await fs.readdir(PUBLIC_GRAPH))
-    .filter(isImage)
-    .sort((a, b) =>
-      a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" }),
-    );
+  const publicFiles = await listImages(PUBLIC_GRAPH);
+  const rawFiles = await listImages(RAW_GRAPH);
 
-  /** @type {{ file: string, width: number, height: number }[]} */
-  const manifest = [];
+  // Base posters from public and/or raw (raw-only masters are encoded into public).
+  // Hover copies may live only in raw-graph.
+  const baseNames = [
+    ...new Set(
+      [...publicFiles, ...rawFiles].filter((f) => !isHoverCopy(f)),
+    ),
+  ];
+  const copyNames = [
+    ...new Set(
+      [...publicFiles, ...rawFiles].filter((f) => isHoverCopy(f)),
+    ),
+  ];
+
   let written = 0;
   let skipped = 0;
   let backedUp = 0;
   let saved = 0;
 
-  for (const file of entries) {
+  /** @type {Map<string, string>} baseFile → hoverOutFile */
+  const hoverByBase = new Map();
+
+  for (const file of copyNames.sort((a, b) =>
+    a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" }),
+  )) {
+    const pair = hoverPair(file);
+    if (!pair) continue;
+    const result = await processImage(file, "raw");
+    if (!result) {
+      console.warn(`graph hover: missing source for ${file}`);
+      continue;
+    }
+    if (result.written) written += 1;
+    else skipped += 1;
+    if (result.backedUp) backedUp += 1;
+    saved += result.saved;
+    hoverByBase.set(pair.baseFile, result.outFile);
+  }
+
+  /** @type {{ file: string, width: number, height: number, hoverFile?: string }[]} */
+  const manifest = [];
+
+  for (const file of baseNames.sort((a, b) =>
+    a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" }),
+  )) {
     const publicPath = path.join(PUBLIC_GRAPH, file);
     const rawPath = path.join(RAW_GRAPH, file);
     const ext = path.extname(file).toLowerCase();
-    // Normalise PNG/WebP drop-ins to .jpg web masters while preserving the stem.
     const outFile =
       ext === ".png" || ext === ".webp"
         ? `${path.basename(file, ext)}.jpg`
         : file;
     const outPath = path.join(PUBLIC_GRAPH, outFile);
 
-    const didBackup = await backupMaster(publicPath, rawPath);
-    if (didBackup) backedUp += 1;
+    let didBackup = false;
+    try {
+      await fs.access(publicPath);
+      didBackup = await backupMaster(publicPath, rawPath);
+      if (didBackup) backedUp += 1;
+    } catch {
+      // Raw-only master — encode into public/graph from raw-graph.
+    }
 
     const sourcePath = await resolveSource(publicPath, rawPath);
     const before = (await fs.stat(publicPath).catch(() => null))?.size || 0;
 
     const checkPath = outFile === file ? publicPath : outPath;
+    let width = 0;
+    let height = 0;
+
     if (!(await needsEncode(checkPath, sourcePath, didBackup))) {
       const meta = await sharp(outPath, { failOn: "none" }).metadata();
-      if (meta.width && meta.height) {
-        manifest.push({
-          file: outFile,
-          width: meta.width,
-          height: meta.height,
-        });
-      }
+      width = meta.width || 0;
+      height = meta.height || 0;
       skipped += 1;
       if (outFile !== file) {
         await fs.unlink(publicPath).catch(() => {});
       }
-      continue;
+    } else {
+      const result = await encodeWebMaster(sourcePath, outPath);
+      if (outFile !== file) {
+        await fs.unlink(publicPath).catch(() => {});
+      }
+      width = result.width;
+      height = result.height;
+      written += 1;
+      saved += Math.max(0, before - result.bytes);
+      console.log(
+        `graph ${outFile}: ${(before / 1024).toFixed(0)}KB → ${(result.bytes / 1024).toFixed(0)}KB (${result.width}×${result.height})`,
+      );
     }
 
-    const result = await encodeWebMaster(sourcePath, outPath);
-    if (outFile !== file) {
-      await fs.unlink(publicPath).catch(() => {});
-    }
-    manifest.push({
-      file: outFile,
-      width: result.width,
-      height: result.height,
-    });
-    written += 1;
-    saved += Math.max(0, before - result.bytes);
-    console.log(
-      `graph ${outFile}: ${(before / 1024).toFixed(0)}KB → ${(result.bytes / 1024).toFixed(0)}KB (${result.width}×${result.height})`,
+    if (!width || !height) continue;
+
+    const hoverFile = hoverByBase.get(outFile);
+    manifest.push(
+      hoverFile
+        ? { file: outFile, width, height, hoverFile }
+        : { file: outFile, width, height },
     );
   }
 
-  // De-dupe in case both png and jpg appeared in the same run.
   const seen = new Set();
   const unique = [];
   for (const row of manifest) {
@@ -245,18 +372,21 @@ async function runOnce() {
 
   const version = cacheVersionFor(unique);
   const body = unique
-    .map(
-      (row) =>
-        `  { file: ${JSON.stringify(row.file)}, width: ${row.width}, height: ${row.height} },`,
-    )
+    .map((row) => {
+      const hover = row.hoverFile
+        ? `, hoverFile: ${JSON.stringify(row.hoverFile)}`
+        : "";
+      return `  { file: ${JSON.stringify(row.file)}, width: ${row.width}, height: ${row.height}${hover} },`;
+    })
     .join("\n");
 
   await fs.writeFile(
     OUT_MANIFEST,
     `// AUTO-GENERATED by scripts/generate-graph-assets.mjs — do not edit.
 // Poster filenames + intrinsic sizes for /graph. Masters live in raw-graph/.
-// Drop a new master into public/graph/ — predev, build, or the dev watcher
-// will optimise it and refresh this manifest.
+// Drop a new master into raw-graph/ or public/graph/ — predev, build, or the
+// dev watcher will optimise it and refresh this manifest.
+// Optional hover twin: \`Name copy.jpg\` in raw-graph/ overlays \`Name.jpg\`.
 export const GRAPH_POSTER_URL_VERSION = ${JSON.stringify(version)};
 export const graphPosterManifest = [
 ${body}
@@ -267,6 +397,11 @@ ${body}
   console.log(
     `\nGraph posters: ${written} encoded, ${skipped} up-to-date, ${backedUp} backed up to raw-graph/`,
   );
+  if (hoverByBase.size) {
+    console.log(
+      `Hover twins: ${[...hoverByBase.entries()].map(([b, h]) => `${h} → ${b}`).join(", ")}`,
+    );
+  }
   if (saved > 0) {
     console.log(`Saved ~${(saved / 1024 / 1024).toFixed(2)}MB on disk.`);
   }
@@ -279,6 +414,7 @@ ${body}
 
 async function startWatch() {
   await ensureDir(PUBLIC_GRAPH);
+  await ensureDir(RAW_GRAPH);
   await runOnce();
 
   let timer = null;
@@ -309,21 +445,29 @@ async function startWatch() {
     }, WATCH_DEBOUNCE_MS);
   };
 
-  const watcher = watch(PUBLIC_GRAPH, { persistent: true }, (event, filename) => {
+  const onWatch = (label) => (event, filename) => {
     if (filename && !isImage(filename) && !filename.endsWith(".jpg")) return;
-    schedule(filename ? `${event}: ${filename}` : event);
-  });
+    schedule(
+      filename ? `${label} ${event}: ${filename}` : `${label} ${event}`,
+    );
+  };
 
-  watcher.on("error", (error) => {
-    console.error("[graph-watch] error:", error);
-  });
+  const publicWatcher = watch(PUBLIC_GRAPH, { persistent: true }, onWatch("public"));
+  const rawWatcher = watch(RAW_GRAPH, { persistent: true }, onWatch("raw"));
+
+  for (const watcher of [publicWatcher, rawWatcher]) {
+    watcher.on("error", (error) => {
+      console.error("[graph-watch] error:", error);
+    });
+  }
 
   console.log(
-    `\nWatching ${path.relative(ROOT, PUBLIC_GRAPH)}/ for new graph posters (Ctrl+C to stop).`,
+    `\nWatching ${path.relative(ROOT, PUBLIC_GRAPH)}/ and ${path.relative(ROOT, RAW_GRAPH)}/ (Ctrl+C to stop).`,
   );
 
   const stop = () => {
-    watcher.close();
+    publicWatcher.close();
+    rawWatcher.close();
     process.exit(0);
   };
   process.on("SIGINT", stop);

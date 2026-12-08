@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { gsap } from "gsap";
 
+import { LightboxCloseButton } from "@/components/LightboxCloseButton";
 import { useLocale } from "@/components/LocaleProvider";
 import {
   BOOK_COVER_PATH,
@@ -11,6 +12,7 @@ import {
   FORCE_BOOK_POPUP_OPEN,
   markBookPopupSeen,
 } from "@/lib/bookPopup";
+import { LIGHTBOX_OUTRO_S, playLightboxOutro } from "@/lib/lightboxOutro";
 import { profile } from "@/lib/site";
 
 type BookLandingPopupProps = {
@@ -27,14 +29,68 @@ export function BookLandingPopup({ onClose }: BookLandingPopupProps) {
   const rootRef = useRef<HTMLDivElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
+  const closingRef = useRef(false);
   const copy = messages.bookPopup;
   const [mounted, setMounted] = useState(false);
 
-  const requestClose = () => {
+  const requestClose = useCallback(async () => {
     // Style-edit lock — ignore dismiss while FORCE_BOOK_POPUP_OPEN is on.
     if (FORCE_BOOK_POPUP_OPEN) return;
+    if (closingRef.current) return;
+    closingRef.current = true;
+
+    const root = rootRef.current;
+    const panel = panelRef.current;
+    const reduceMotion = window.matchMedia(
+      "(prefers-reduced-motion: reduce)",
+    ).matches;
+
+    if (reduceMotion || !root) {
+      await playLightboxOutro(root, { closeButton: closeRef.current });
+      onClose();
+      return;
+    }
+
+    closeRef.current?.classList.add("is-leaving");
+    root.dataset.lightboxLeaving = "1";
+    root.classList.add("is-leaving");
+    root.style.pointerEvents = "none";
+
+    await new Promise<void>((resolve) => {
+      let settled = false;
+      const finish = () => {
+        if (settled) return;
+        settled = true;
+        resolve();
+      };
+      const safety = window.setTimeout(
+        finish,
+        Math.ceil(LIGHTBOX_OUTRO_S * 1000) + 180,
+      );
+      const tl = gsap.timeline({
+        defaults: { ease: "power2.inOut" },
+        onComplete: () => {
+          window.clearTimeout(safety);
+          finish();
+        },
+      });
+      if (panel) {
+        tl.to(
+          panel,
+          {
+            autoAlpha: 0,
+            y: 14,
+            filter: "blur(8px)",
+            duration: LIGHTBOX_OUTRO_S,
+          },
+          0,
+        );
+      }
+      tl.to(root, { autoAlpha: 0, duration: LIGHTBOX_OUTRO_S * 0.9 }, 0.04);
+    });
+
     onClose();
-  };
+  }, [onClose]);
 
   useEffect(() => {
     setMounted(true);
@@ -90,12 +146,11 @@ export function BookLandingPopup({ onClose }: BookLandingPopupProps) {
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
       event.preventDefault();
-      if (FORCE_BOOK_POPUP_OPEN) return;
-      onClose();
+      void requestClose();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  }, [requestClose]);
 
   if (!mounted) return null;
 
@@ -112,18 +167,18 @@ export function BookLandingPopup({ onClose }: BookLandingPopupProps) {
         type="button"
         className="book-popup__backdrop"
         aria-label={messages.a11y.closeBookPopup}
-        onClick={requestClose}
+        onClick={() => {
+          void requestClose();
+        }}
+      />
+      <LightboxCloseButton
+        ref={closeRef}
+        className="book-popup__close"
+        onClick={() => {
+          void requestClose();
+        }}
       />
       <div ref={panelRef} className="book-popup__panel">
-        <button
-          ref={closeRef}
-          type="button"
-          className="book-popup__close"
-          onClick={requestClose}
-        >
-          {messages.mobileNav.close}
-        </button>
-
         <div className="book-popup__cover">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
@@ -158,7 +213,9 @@ export function BookLandingPopup({ onClose }: BookLandingPopupProps) {
             <button
               type="button"
               className="book-popup__dismiss"
-              onClick={requestClose}
+              onClick={() => {
+                void requestClose();
+              }}
             >
               {copy.dismiss}
             </button>

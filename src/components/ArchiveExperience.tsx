@@ -147,7 +147,7 @@ const lbBackdropClosed = () => `rgba(${lbBackdropRgb()}, 0)`;
 
 function lightboxChrome(lb: HTMLElement) {
   return lb.querySelectorAll<HTMLElement>(
-    ".sb-viewer__shell, .sb-viewer__chrome-top, .sb-viewer__chrome-bottom",
+    ".sb-viewer__shell, .lightbox-close, .lightbox-progress",
   );
 }
 
@@ -486,6 +486,7 @@ export function ArchiveExperience({
 
     const backdrop = lightboxBackdrop(lb);
     const chrome = lightboxChrome(lb);
+    lb.querySelector(".lightbox-close")?.classList.add("is-leaving");
     const dur = ARCHIVE_LIGHTBOX_FADE_S * 0.85;
     // GSAP can stall when the tab is backgrounded; never leave the viewer open.
     const safety = window.setTimeout(finish, Math.ceil(dur * 1000) + 320);

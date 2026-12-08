@@ -6,11 +6,14 @@ import {
   useId,
   useRef,
   type KeyboardEvent as ReactKeyboardEvent,
-  type PointerEvent as ReactPointerEvent,
 } from "react";
 
+import { LightboxCloseButton } from "@/components/LightboxCloseButton";
+import { LightboxProgressScrub } from "@/components/LightboxProgressScrub";
 import { useLocale } from "@/components/LocaleProvider";
+import { formatMessage } from "@/lib/i18n/messages";
 import type { GraphPoster } from "@/lib/graph";
+import { playLightboxOutro } from "@/lib/lightboxOutro";
 
 type GraphPosterLightboxProps = {
   posters: GraphPoster[];
@@ -19,9 +22,6 @@ type GraphPosterLightboxProps = {
   onChangeIndex: (index: number) => void;
 };
 
-const SWIPE_AXIS_LOCK_PX = 10;
-const SWIPE_NAV_PX = 56;
-const SWIPE_CLOSE_PX = 88;
 const WHEEL_STEP_PX = 48;
 
 function padIndex(n: number) {
@@ -39,19 +39,24 @@ export function GraphPosterLightbox({
   const closeRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const sheetRef = useRef<HTMLDivElement>(null);
-  const swipeRef = useRef<{
-    pointerId: number;
-    startX: number;
-    startY: number;
-    lastX: number;
-    lastY: number;
-    axis: "x" | "y" | null;
-    fromBackdrop: boolean;
-  } | null>(null);
+  const closingRef = useRef(false);
   const wheelAccumRef = useRef(0);
   const wheelLockRef = useRef(false);
+  /** Stay on the base until the pointer leaves the artwork once after open. */
+  const suppressHoverRef = useRef(true);
+  const hoveringRef = useRef(false);
+  const hoverImgRef = useRef<HTMLImageElement | null>(null);
   const count = posters.length;
   const poster = posters[index];
+
+  const requestClose = useCallback(async () => {
+    if (closingRef.current) return;
+    closingRef.current = true;
+    await playLightboxOutro(panelRef.current, {
+      closeButton: closeRef.current,
+    });
+    onClose();
+  }, [onClose]);
 
   const goPrev = useCallback(() => {
     if (count <= 1) return;
@@ -63,25 +68,72 @@ export function GraphPosterLightbox({
     onChangeIndex((index + 1) % count);
   }, [count, index, onChangeIndex]);
 
-  const resetSheetTransform = useCallback(() => {
-    const sheet = sheetRef.current;
-    if (!sheet) return;
-    sheet.style.transition = "";
-    sheet.style.transform = "";
-    sheet.style.opacity = "";
-  }, []);
-
-  const settleSheet = useCallback(() => {
-    const sheet = sheetRef.current;
-    if (!sheet) return;
-    sheet.style.transition = "transform 0.28s var(--ease-standard), opacity 0.28s var(--ease-standard)";
-    sheet.style.transform = "translate3d(0, 0, 0)";
-    sheet.style.opacity = "1";
-  }, []);
+  const setLightboxHovering = useCallback(
+    (on: boolean) => {
+      if (hoveringRef.current === on) return;
+      hoveringRef.current = on;
+      const sheet = sheetRef.current;
+      if (!sheet || !poster?.hoverSrc) return;
+      if (on) sheet.dataset.hovering = "true";
+      else delete sheet.dataset.hovering;
+      const hoverImg =
+        hoverImgRef.current ??
+        sheet.querySelector<HTMLImageElement>(".graph-lightbox__hover");
+      if (hoverImg) {
+        hoverImgRef.current = hoverImg;
+        hoverImg.style.opacity = on ? "1" : "0";
+      }
+    },
+    [poster?.hoverSrc],
+  );
 
   useEffect(() => {
-    resetSheetTransform();
-  }, [index, resetSheetTransform]);
+    suppressHoverRef.current = true;
+    hoveringRef.current = false;
+    hoverImgRef.current = null;
+    const sheet = sheetRef.current;
+    if (sheet) delete sheet.dataset.hovering;
+    const hoverImg = sheet?.querySelector<HTMLElement>(".graph-lightbox__hover");
+    if (hoverImg) hoverImg.style.opacity = "0";
+  }, [index]);
+
+  useEffect(() => {
+    if (!poster?.hoverSrc || typeof window === "undefined") return;
+    const img = new window.Image();
+    img.decoding = "async";
+    img.src = poster.hoverSrc;
+    void img.decode().catch(() => {});
+    return () => {
+      img.src = "";
+    };
+  }, [poster?.hoverSrc]);
+
+  useEffect(() => {
+    if (typeof window === "undefined" || count <= 1) return;
+    const warm = [
+      posters[(index - 1 + count) % count],
+      posters[(index + 1) % count],
+    ];
+    const loaders: HTMLImageElement[] = [];
+    for (const item of warm) {
+      if (!item) continue;
+      const img = new window.Image();
+      img.decoding = "async";
+      img.src = item.src;
+      loaders.push(img);
+      if (item.hoverSrc) {
+        const hover = new window.Image();
+        hover.decoding = "async";
+        hover.src = item.hoverSrc;
+        loaders.push(hover);
+      }
+    }
+    return () => {
+      loaders.forEach((img) => {
+        img.src = "";
+      });
+    };
+  }, [count, index, posters]);
 
   useEffect(() => {
     const prevOverflow = document.body.style.overflow;
@@ -98,7 +150,7 @@ export function GraphPosterLightbox({
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         event.preventDefault();
-        onClose();
+        void requestClose();
         return;
       }
       if (event.key === "ArrowRight") {
@@ -111,7 +163,7 @@ export function GraphPosterLightbox({
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [goNext, goPrev, onClose]);
+  }, [goNext, goPrev, requestClose]);
 
   useEffect(() => {
     const panel = panelRef.current;
@@ -123,13 +175,12 @@ export function GraphPosterLightbox({
       const absY = Math.abs(event.deltaY);
       if (absX < 0.5 && absY < 0.5) return;
 
-      // Prefer horizontal; mostly-vertical closes only when clearly intentional.
       if (absY > absX * 1.35) {
         wheelAccumRef.current += event.deltaY;
         if (wheelAccumRef.current > WHEEL_STEP_PX * 2.5) {
           wheelAccumRef.current = 0;
           wheelLockRef.current = true;
-          onClose();
+          void requestClose();
           window.setTimeout(() => {
             wheelLockRef.current = false;
           }, 420);
@@ -153,98 +204,7 @@ export function GraphPosterLightbox({
 
     panel.addEventListener("wheel", onWheel, { passive: false });
     return () => panel.removeEventListener("wheel", onWheel);
-  }, [count, goNext, goPrev, onClose]);
-
-  const beginSwipe = (
-    event: ReactPointerEvent<HTMLElement>,
-    fromBackdrop: boolean,
-  ) => {
-    if (event.button !== 0 && event.pointerType === "mouse") return;
-    swipeRef.current = {
-      pointerId: event.pointerId,
-      startX: event.clientX,
-      startY: event.clientY,
-      lastX: event.clientX,
-      lastY: event.clientY,
-      axis: null,
-      fromBackdrop,
-    };
-    event.currentTarget.setPointerCapture(event.pointerId);
-    const sheet = sheetRef.current;
-    if (sheet) sheet.style.transition = "none";
-  };
-
-  const moveSwipe = (event: ReactPointerEvent<HTMLElement>) => {
-    const swipe = swipeRef.current;
-    if (!swipe || swipe.pointerId !== event.pointerId) return;
-
-    const dx = event.clientX - swipe.startX;
-    const dy = event.clientY - swipe.startY;
-    swipe.lastX = event.clientX;
-    swipe.lastY = event.clientY;
-
-    if (!swipe.axis) {
-      if (Math.hypot(dx, dy) < SWIPE_AXIS_LOCK_PX) return;
-      swipe.axis = Math.abs(dx) >= Math.abs(dy) ? "x" : "y";
-    }
-
-    const sheet = sheetRef.current;
-    if (!sheet) return;
-
-    if (swipe.axis === "x" && count > 1) {
-      const drag = Math.max(-140, Math.min(140, dx));
-      const fade = 1 - Math.min(0.22, Math.abs(drag) / 700);
-      sheet.style.transform = `translate3d(${drag}px, 0, 0)`;
-      sheet.style.opacity = String(fade);
-      return;
-    }
-
-    if (swipe.axis === "y" && dy > 0) {
-      const drag = Math.max(0, Math.min(160, dy));
-      const fade = 1 - Math.min(0.35, drag / 420);
-      sheet.style.transform = `translate3d(0, ${drag}px, 0)`;
-      sheet.style.opacity = String(fade);
-    }
-  };
-
-  const endSwipe = (event: ReactPointerEvent<HTMLElement>) => {
-    const swipe = swipeRef.current;
-    if (!swipe || swipe.pointerId !== event.pointerId) return;
-    swipeRef.current = null;
-
-    try {
-      if (event.currentTarget.hasPointerCapture(event.pointerId)) {
-        event.currentTarget.releasePointerCapture(event.pointerId);
-      }
-    } catch {
-      // already released
-    }
-
-    const dx = swipe.lastX - swipe.startX;
-    const dy = swipe.lastY - swipe.startY;
-    const dist = Math.hypot(dx, dy);
-
-    if (dist < 10) {
-      settleSheet();
-      if (swipe.fromBackdrop) onClose();
-      return;
-    }
-
-    if (swipe.axis === "x" && count > 1 && Math.abs(dx) >= SWIPE_NAV_PX) {
-      if (dx < 0) goNext();
-      else goPrev();
-      // Next poster remounts via key — clear leftover transform.
-      resetSheetTransform();
-      return;
-    }
-
-    if (swipe.axis === "y" && dy >= SWIPE_CLOSE_PX) {
-      onClose();
-      return;
-    }
-
-    settleSheet();
-  };
+  }, [count, goNext, goPrev, requestClose]);
 
   const onDialogKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
     if (event.key === "Tab") {
@@ -279,10 +239,9 @@ export function GraphPosterLightbox({
       <div
         className="graph-lightbox__backdrop"
         aria-hidden="true"
-        onPointerDown={(event) => beginSwipe(event, true)}
-        onPointerMove={moveSwipe}
-        onPointerUp={endSwipe}
-        onPointerCancel={endSwipe}
+        onClick={() => {
+          void requestClose();
+        }}
       />
 
       <p id={titleId} className="graph-lightbox__title">
@@ -292,26 +251,31 @@ export function GraphPosterLightbox({
         <span className="graph-lightbox__name">{poster.title}</span>
       </p>
 
-      <button
+      <LightboxCloseButton
         ref={closeRef}
-        type="button"
-        className="graph-lightbox__close"
-        onClick={onClose}
-      >
-        {messages.mobileNav.close}
-      </button>
+        onClick={() => {
+          void requestClose();
+        }}
+      />
 
-      <figure
-        className="graph-lightbox__figure"
-        onPointerDown={(event) => beginSwipe(event, false)}
-        onPointerMove={moveSwipe}
-        onPointerUp={endSwipe}
-        onPointerCancel={endSwipe}
-      >
-        <div ref={sheetRef} className="graph-lightbox__sheet">
+      <figure className="graph-lightbox__figure">
+        <div
+          ref={sheetRef}
+          className="graph-lightbox__sheet"
+          data-has-hover={poster.hoverSrc ? "true" : undefined}
+          onPointerEnter={() => {
+            if (suppressHoverRef.current || !poster.hoverSrc) return;
+            setLightboxHovering(true);
+          }}
+          onPointerLeave={() => {
+            suppressHoverRef.current = false;
+            setLightboxHovering(false);
+          }}
+        >
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
-            key={poster.id}
+            key={`${poster.id}-base`}
+            className="graph-lightbox__base"
             src={poster.src}
             alt={poster.alt}
             width={poster.width}
@@ -321,34 +285,37 @@ export function GraphPosterLightbox({
             fetchPriority="high"
             sizes="(max-width: 767px) 88vw, min(72vh * 0.72, 880px)"
           />
+          {poster.hoverSrc ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              key={`${poster.id}-hover`}
+              className="graph-lightbox__hover"
+              src={poster.hoverSrc}
+              alt=""
+              width={poster.width}
+              height={poster.height}
+              draggable={false}
+              decoding="async"
+              fetchPriority="low"
+              sizes="(max-width: 767px) 88vw, min(72vh * 0.72, 880px)"
+              style={{ opacity: 0, transition: "opacity 70ms ease-out" }}
+              aria-hidden
+            />
+          ) : null}
           <span className="graph-lightbox__grain" aria-hidden="true" />
         </div>
       </figure>
 
-      {count > 1 ? (
-        <div className="graph-lightbox__nav-row">
-          <button
-            type="button"
-            className="graph-lightbox__nav"
-            onClick={goPrev}
-            aria-label={messages.a11y.graphLightboxPrev}
-          >
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M15 4L7 12l8 8" />
-            </svg>
-          </button>
-          <button
-            type="button"
-            className="graph-lightbox__nav"
-            onClick={goNext}
-            aria-label={messages.a11y.graphLightboxNext}
-          >
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M9 4l8 8-8 8" />
-            </svg>
-          </button>
-        </div>
-      ) : null}
+      <LightboxProgressScrub
+        className="graph-lightbox__progress"
+        count={count}
+        index={index}
+        onChangeIndex={onChangeIndex}
+        ariaLabel={messages.a11y.graphIndex}
+        ariaValueText={(current, total) =>
+          formatMessage(messages.a11y.archiveValue, { current, total })
+        }
+      />
     </div>
   );
 }

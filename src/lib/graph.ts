@@ -5,6 +5,8 @@ export type GraphPoster = {
   file: string;
   title: string;
   src: string;
+  /** Optional hover twin (`Name copy.jpg`) — crossfades over `src` on hover. */
+  hoverSrc?: string;
   width: number;
   height: number;
   alt: string;

@@ -95,8 +95,6 @@ export const messages = {
       graphIndex: "Poster index",
       graphGoTo: "View poster {n}, {title}",
       graphOpenLightbox: "Open detail view of {title}",
-      graphLightboxPrev: "Previous poster",
-      graphLightboxNext: "Next poster",
       closeBookPopup: "Close book announcement",
     },
     bookPopup: {
@@ -212,8 +210,6 @@ export const messages = {
       graphIndex: "ポスター索引",
       graphGoTo: "ポスター{n}「{title}」を表示",
       graphOpenLightbox: "{title}の詳細を開く",
-      graphLightboxPrev: "前のポスター",
-      graphLightboxNext: "次のポスター",
       closeBookPopup: "写真集の案内を閉じる",
     },
     bookPopup: {
@@ -329,8 +325,6 @@ export const messages = {
       graphIndex: "海報索引",
       graphGoTo: "檢視海報 {n}，{title}",
       graphOpenLightbox: "開啟{title}的詳細檢視",
-      graphLightboxPrev: "上一張海報",
-      graphLightboxNext: "下一張海報",
       closeBookPopup: "關閉攝影集公告",
     },
     bookPopup: {
@@ -446,8 +440,6 @@ export const messages = {
       graphIndex: "포스터 색인",
       graphGoTo: "포스터 {n}, {title} 보기",
       graphOpenLightbox: "{title} 상세 보기 열기",
-      graphLightboxPrev: "이전 포스터",
-      graphLightboxNext: "다음 포스터",
       closeBookPopup: "사진집 안내 닫기",
     },
     bookPopup: {
@@ -563,8 +555,6 @@ export const messages = {
       graphIndex: "Index des affiches",
       graphGoTo: "Voir l'affiche {n}, {title}",
       graphOpenLightbox: "Ouvrir le détail de {title}",
-      graphLightboxPrev: "Affiche précédente",
-      graphLightboxNext: "Affiche suivante",
       closeBookPopup: "Fermer l'annonce du livre",
     },
     bookPopup: {
