@@ -565,7 +565,10 @@ export function GraphPosterGallery({ posters }: GraphPosterGalleryProps) {
         <TickProgress
           ref={progressRef}
           className="graph-gallery__progress"
-          value={count <= 1 ? 0 : active / Math.max(count - 1, 1)}
+          /* Continuous --tp is owned by applyTransforms (RAF). A React
+             value tied to `active` was overwriting it on each snap and
+             fighting fast scroll / loop wraps. */
+          value={0}
         />
         <ol className="graph-gallery__index-list">
           {posters.map((poster, index) => (

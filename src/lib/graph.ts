@@ -1,5 +1,4 @@
-/** Bump when public/graph files change after immutable cache headers. */
-const GRAPH_URL_VERSION = "20261207";
+import { GRAPH_POSTER_URL_VERSION } from "@/data/graphPosterManifest";
 
 export type GraphPoster = {
   id: string;
@@ -18,7 +17,7 @@ export function graphPosterUrl(file: string) {
     .filter(Boolean)
     .map((segment) => encodeURIComponent(segment))
     .join("/")}`;
-  return `${path}?v=${GRAPH_URL_VERSION}`;
+  return `${path}?v=${GRAPH_POSTER_URL_VERSION}`;
 }
 
 /** Human title from a poster filename (no extension). */

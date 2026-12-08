@@ -4496,7 +4496,9 @@ html.dark .graph-poster__grain {
   flex: 0 0 auto;
 }
 
-.graph-gallery.is-dragging .graph-gallery__progress .tick-progress__head {
+/* Head is driven every RAF frame — any CSS transition lags behind fast
+   flings and animates backward when the loop wraps (1 → 0). */
+.graph-gallery__progress .tick-progress__head {
   transition: none;
 }
 
