@@ -115,21 +115,37 @@ async function needsEncode(publicPath, sourcePath, justBackedUp) {
 }
 
 async function encodeWebMaster(sourcePath, outPath) {
-  const buf = await sharp(sourcePath, { failOn: "none" })
-    .rotate()
-    .resize({
-      width: MAX_EDGE,
-      height: MAX_EDGE,
-      fit: "inside",
-      withoutEnlargement: true,
-    })
+  const base = sharp(sourcePath, { failOn: "none" }).rotate().resize({
+    width: MAX_EDGE,
+    height: MAX_EDGE,
+    fit: "inside",
+    withoutEnlargement: true,
+  });
+
+  // Prefer q90; step down only when the web master blows the size budget.
+  let quality = QUALITY;
+  let buf = await base
+    .clone()
     .jpeg({
-      quality: QUALITY,
+      quality,
       mozjpeg: true,
       progressive: true,
       chromaSubsampling: "4:4:4",
     })
     .toBuffer();
+
+  while (buf.length > MAX_BYTES && quality > 80) {
+    quality -= 2;
+    buf = await base
+      .clone()
+      .jpeg({
+        quality,
+        mozjpeg: true,
+        progressive: true,
+        chromaSubsampling: "4:4:4",
+      })
+      .toBuffer();
+  }
 
   await fs.writeFile(outPath, buf);
   const meta = await sharp(buf).metadata();
@@ -137,6 +153,7 @@ async function encodeWebMaster(sourcePath, outPath) {
     bytes: buf.length,
     width: meta.width || 0,
     height: meta.height || 0,
+    quality,
   };
 }
 
