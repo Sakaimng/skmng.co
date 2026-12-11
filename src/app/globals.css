@@ -411,7 +411,6 @@ body {
   .mobile-nav-dock__bar,
   .mobile-nav-dock__glass,
   .mobile-nav-dock .language-menu[data-placement="up"] .language-menu__list,
-  .lightbox-progress,
   .project-gallery__toggle-button,
   .project-case__progress,
   .project-case__cue-label {
@@ -2161,13 +2160,10 @@ html[data-locale="zh-Hant"] .lightbox-close {
   align-items: center;
   pointer-events: none;
   color: var(--foreground);
-  padding: 0.45rem 0.7rem;
-  border-radius: var(--glass-radius-control);
-  background: var(--glass-tint-clear);
-  border: 1px solid var(--glass-border);
-  box-shadow: var(--glass-shadow);
-  -webkit-backdrop-filter: blur(var(--glass-blur-thin)) saturate(var(--glass-saturate));
-  backdrop-filter: blur(var(--glass-blur-thin)) saturate(var(--glass-saturate));
+  padding: 0;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
 }
 
 .lightbox-progress__bar {
@@ -3609,6 +3605,8 @@ html[data-locale="fr"] .mobile-nav-dock__theme .theme-toggle {
   --pg-span-2: 30.4889vw;
   --pg-gutter: 2.13333vw;
   --pg-toggle-left: 32.6222vw;
+  /* Keep list titles clear of the fixed mid-page SKMNG / PROJECT nav. */
+  --pg-nav-gap: clamp(12rem, 26vw, 24rem);
   position: fixed;
   inset: 0;
   z-index: 12;
@@ -3632,6 +3630,7 @@ html[data-locale="fr"] .mobile-nav-dock__theme .theme-toggle {
     --pg-span-2: 15.45139vw;
     --pg-gutter: 1.04167vw;
     --pg-toggle-left: 16.49306vw;
+    --pg-nav-gap: clamp(13rem, 22vw, 22rem);
   }
 }
 
@@ -3641,6 +3640,7 @@ html[data-locale="fr"] .mobile-nav-dock__theme .theme-toggle {
     --pg-span-2: 16.01852vw;
     --pg-gutter: 0.555556vw;
     --pg-toggle-left: 16.57407vw;
+    --pg-nav-gap: clamp(14rem, 20vw, 22rem);
   }
 }
 
@@ -3788,7 +3788,8 @@ html[data-locale="zh-Hant"] .live-indicator > .site-chrome-text {
 
 .project-gallery__columns {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  /* Empty center track clears the fixed mid-page nav band. */
+  grid-template-columns: minmax(0, 1fr) var(--pg-nav-gap) minmax(0, 1fr);
   align-items: start;
   column-gap: var(--pg-gutter);
   width: 100%;
@@ -3804,6 +3805,15 @@ html[data-locale="zh-Hant"] .live-indicator > .site-chrome-text {
   margin: 0;
   padding: 0;
   list-style: none;
+  min-width: 0;
+}
+
+.project-gallery__column[data-side="start"] {
+  grid-column: 1;
+}
+
+.project-gallery__column[data-side="end"] {
+  grid-column: 3;
 }
 
 .project-gallery__row {
@@ -3812,6 +3822,7 @@ html[data-locale="zh-Hant"] .live-indicator > .site-chrome-text {
   height: 11vh;
   padding-inline: var(--pg-gutter);
   text-align: start;
+  min-width: 0;
 }
 
 .project-gallery__column[data-side="end"] .project-gallery__row {
@@ -3823,6 +3834,7 @@ html[data-locale="zh-Hant"] .live-indicator > .site-chrome-text {
   display: flex;
   gap: var(--pg-gutter);
   width: fit-content;
+  max-width: 100%;
   text-align: inherit;
   will-change: opacity;
 }
@@ -3833,8 +3845,12 @@ html[data-locale="zh-Hant"] .live-indicator > .site-chrome-text {
 }
 
 .project-gallery__title {
-  flex: none;
-  width: var(--pg-span-2);
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: var(--pg-span-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .project-gallery__toggle-button:focus-visible,
@@ -4168,19 +4184,19 @@ html[data-locale="zh-Hant"] .live-indicator > .site-chrome-text {
 }
 
 .project-case__next-cue {
-  right: 0;
+  /* Stop short of the fixed thumbnail rail on the right. */
+  right: calc(var(--pc-mr-1-wide) + var(--pc-span-1) + var(--pc-gap));
   bottom: 0;
   left: 0;
-  width: 100%;
-  max-width: 100%;
+  width: auto;
+  max-width: none;
   height: 18vh;
   margin-inline: 0;
   box-sizing: border-box;
   /* Sit the label/track clearly above the fixed % pill. */
   align-items: flex-end;
   padding-left: calc(var(--pc-ml-2) + (100% - min(98.89vw, 100%)) / 2);
-  /* Track ends flush with the right edge of the ONLINE label. */
-  padding-right: var(--site-gutter-right);
+  padding-right: 0;
   padding-bottom: calc(var(--pc-pad) + 5.35rem);
 }
 
@@ -4385,9 +4401,6 @@ html[data-locale="zh-Hant"] .live-indicator > .site-chrome-text {
   --graph-paper-edge: color-mix(in srgb, #1a1612 10%, transparent);
   --graph-shadow: color-mix(in srgb, #050505 18%, transparent);
   --graph-shadow-soft: color-mix(in srgb, #050505 8%, transparent);
-  --graph-index-ink: color-mix(in srgb, var(--foreground) 88%, transparent);
-  --graph-index-mute: color-mix(in srgb, var(--foreground) 34%, transparent);
-  --graph-rail: color-mix(in srgb, var(--foreground) 16%, transparent);
 
   position: relative;
   display: flex;
@@ -4521,108 +4534,105 @@ html.dark .graph-poster[data-active="true"] .graph-poster__grain {
   opacity: 0.05;
 }
 
+/* Overlay: --graph-thumbs-y is the midpoint between poster bottoms and
+   the nav dock (or bottom chrome on desktop). */
 .graph-gallery__index {
-  position: relative;
+  position: absolute;
   z-index: 2;
-  flex: 0 0 auto;
-  display: grid;
-  gap: 0.55rem;
+  left: 0;
+  right: 0;
+  top: auto;
+  bottom: calc(var(--mobile-dock-clearance) + 1.25rem);
+  display: flex;
+  align-items: center;
+  justify-content: center;
   width: 100%;
   max-width: 100%;
-  padding:
-    0.35rem var(--site-gutter-right)
-    calc(var(--mobile-dock-clearance) + 0.85rem)
-    var(--site-gutter-left);
+  padding: 0 var(--site-gutter-right) 0 var(--site-gutter-left);
   pointer-events: none;
   box-sizing: border-box;
 }
 
+.graph-gallery.is-ready .graph-gallery__index {
+  top: var(--graph-thumbs-y);
+  bottom: auto;
+  transform: translateY(-50%);
+}
+
 @media (min-width: 768px) {
   .graph-gallery__index {
-    gap: 0.65rem;
-    padding:
-      0.5rem var(--site-gutter-right)
-      calc(var(--site-chrome-bottom) + 1.25rem)
-      var(--site-gutter-left);
+    bottom: calc(var(--site-chrome-bottom) + 1.5rem);
   }
 }
 
-.graph-gallery__progress {
-  width: min(42rem, 100%);
+.graph-gallery__thumbs {
+  --graph-thumb-w: 30px;
+  --graph-thumb-h: 42px;
+  position: relative;
+  width: min(22rem, 100%);
+  height: calc(var(--graph-thumb-h) * 1.35);
   margin-inline: auto;
-  flex: 0 0 auto;
+  overflow: hidden;
+  pointer-events: auto;
+  /* Touch swipe scrub (JS); mouse uses click + wheel only. */
+  touch-action: none;
+  mask-image: linear-gradient(
+    90deg,
+    transparent 0%,
+    #000 14%,
+    #000 86%,
+    transparent 100%
+  );
 }
 
-/* Head is driven every RAF frame — any CSS transition lags behind fast
-   flings and animates backward when the loop wraps (1 → 0). */
-.graph-gallery__progress .tick-progress__head {
-  transition: none;
-}
-
-.graph-gallery__index-list {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 0;
+.graph-gallery__thumb {
+  appearance: none;
+  position: absolute;
+  top: 50%;
+  left: 0;
+  width: var(--graph-thumb-w);
+  height: var(--graph-thumb-h);
   margin: 0;
   padding: 0;
-  list-style: none;
-  pointer-events: auto;
-  max-width: 100%;
-  overflow-x: auto;
-  scrollbar-width: none;
-  -ms-overflow-style: none;
-}
-
-.graph-gallery__index-list::-webkit-scrollbar {
-  display: none;
-}
-
-.graph-gallery__index-list > li {
-  display: flex;
-  align-items: center;
-}
-
-.graph-gallery__index-list > li:not(:last-child)::after {
-  content: "";
-  display: block;
-  width: clamp(1.25rem, 3.5vw, 2.75rem);
-  height: 1px;
-  margin-inline: 0.15rem;
-  background: var(--graph-rail);
-}
-
-.graph-gallery__index-btn {
-  appearance: none;
   border: 0;
+  border-radius: 2px;
   background: transparent;
-  color: var(--graph-index-mute);
-  font-family: var(--site-font-family);
-  font-size: 0.68rem;
-  font-weight: var(--type-support-weight);
-  letter-spacing: 0.12em;
-  line-height: 1;
-  padding: 0.55rem 0.55rem;
   cursor: pointer;
-  transition:
-    color 0.35s var(--ease-standard),
-    opacity 0.35s var(--ease-standard);
+  overflow: hidden;
+  transform: translate3d(-9999px, -50%, 0) scale(1);
+  transform-origin: 50% 50%;
+  opacity: 0.55;
+  box-shadow: 0 1px 4px color-mix(in srgb, #050505 28%, transparent);
+  will-change: transform;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
 }
 
-.graph-gallery__index-btn[data-active="true"],
-.graph-gallery__index-btn[aria-current="true"] {
-  color: var(--graph-index-ink);
+.graph-gallery__thumb[data-active="true"] {
+  opacity: 1;
+  z-index: 1;
 }
 
-.graph-gallery__index-btn:hover,
-.graph-gallery__index-btn:focus-visible {
-  color: var(--graph-index-ink);
+.graph-gallery__thumb:focus-visible {
+  outline: 1px solid color-mix(in srgb, var(--foreground) 55%, transparent);
+  outline-offset: 3px;
+  opacity: 1;
 }
 
-.graph-gallery__index-btn:focus-visible {
-  outline: 1px solid color-mix(in srgb, var(--foreground) 45%, transparent);
-  outline-offset: 2px;
+.graph-gallery__thumb img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+  pointer-events: none;
+  -webkit-user-drag: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .graph-gallery__thumb {
+    transition: none;
+  }
 }
 
 .graph-gallery:not(.is-dragging) .graph-poster[data-active="true"] {
@@ -4708,12 +4718,6 @@ html[data-graph-lightbox-open="1"] .live-indicator-wrap {
   letter-spacing: 0.08em;
   line-height: 1.35;
   pointer-events: none;
-}
-
-.graph-lightbox__index {
-  opacity: var(--type-meta-opacity);
-  letter-spacing: 0.14em;
-  white-space: nowrap;
 }
 
 .graph-lightbox__name {

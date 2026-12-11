@@ -195,10 +195,12 @@ export const ArchiveStoryViewer = memo(function ArchiveStoryViewer({
     (e: ReactPointerEvent<HTMLDivElement>) => {
       const start = swipeRef.current;
       releaseSwipeCapture(e);
-      if (!start) return;
+      if (!start || images.length < 2) return;
       const dx = e.clientX - start.x;
       const dy = e.clientY - start.y;
-      if (Math.abs(dx) < 48 && Math.abs(dy) < 48) return;
+      // Slightly lower threshold on touch so short mobile swipes still advance.
+      const min = e.pointerType === "touch" ? 36 : 48;
+      if (Math.abs(dx) < min && Math.abs(dy) < min) return;
       if (Math.abs(dy) >= Math.abs(dx)) {
         if (dy > 0) goNext();
         else goPrev();
@@ -208,7 +210,7 @@ export const ArchiveStoryViewer = memo(function ArchiveStoryViewer({
         goPrev();
       }
     },
-    [goNext, goPrev, releaseSwipeCapture],
+    [goNext, goPrev, images.length, releaseSwipeCapture],
   );
 
   const handleSwipeCancel = useCallback(

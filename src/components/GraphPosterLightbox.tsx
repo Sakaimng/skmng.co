@@ -6,6 +6,7 @@ import {
   useId,
   useRef,
   type KeyboardEvent as ReactKeyboardEvent,
+  type PointerEvent as ReactPointerEvent,
 } from "react";
 
 import { LightboxCloseButton } from "@/components/LightboxCloseButton";
@@ -23,10 +24,7 @@ type GraphPosterLightboxProps = {
 };
 
 const WHEEL_STEP_PX = 48;
-
-function padIndex(n: number) {
-  return String(n).padStart(2, "0");
-}
+const SWIPE_NAV_PX = 40;
 
 export function GraphPosterLightbox({
   posters,
@@ -42,6 +40,13 @@ export function GraphPosterLightbox({
   const closingRef = useRef(false);
   const wheelAccumRef = useRef(0);
   const wheelLockRef = useRef(false);
+  const swipeRef = useRef<{
+    pointerId: number;
+    x: number;
+    y: number;
+  } | null>(null);
+  /** Skip the backdrop click that follows a successful swipe navigate. */
+  const suppressBackdropClickRef = useRef(false);
   /** Stay on the base until the pointer leaves the artwork once after open. */
   const suppressHoverRef = useRef(true);
   const hoveringRef = useRef(false);
@@ -67,6 +72,67 @@ export function GraphPosterLightbox({
     if (count <= 1) return;
     onChangeIndex((index + 1) % count);
   }, [count, index, onChangeIndex]);
+
+  const releaseSwipe = useCallback((event: ReactPointerEvent<HTMLElement>) => {
+    const swipe = swipeRef.current;
+    if (!swipe || swipe.pointerId !== event.pointerId) return null;
+    swipeRef.current = null;
+    try {
+      if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+        event.currentTarget.releasePointerCapture(event.pointerId);
+      }
+    } catch {
+      /* already released */
+    }
+    return swipe;
+  }, []);
+
+  const onSwipeDown = useCallback(
+    (event: ReactPointerEvent<HTMLDivElement>) => {
+      if (count <= 1 || closingRef.current) return;
+      if (event.button !== 0 && event.pointerType === "mouse") return;
+      const target = event.target as HTMLElement;
+      if (target.closest(".lightbox-close, .lightbox-progress__scrub")) return;
+      swipeRef.current = {
+        pointerId: event.pointerId,
+        x: event.clientX,
+        y: event.clientY,
+      };
+      try {
+        event.currentTarget.setPointerCapture(event.pointerId);
+      } catch {
+        /* ignore */
+      }
+    },
+    [count],
+  );
+
+  const onSwipeUp = useCallback(
+    (event: ReactPointerEvent<HTMLDivElement>) => {
+      const start = releaseSwipe(event);
+      if (!start || closingRef.current) return;
+      const dx = event.clientX - start.x;
+      const dy = event.clientY - start.y;
+      if (Math.abs(dx) < SWIPE_NAV_PX && Math.abs(dy) < SWIPE_NAV_PX) return;
+      suppressBackdropClickRef.current = true;
+      if (Math.abs(dy) >= Math.abs(dx)) {
+        if (dy > 0) goNext();
+        else goPrev();
+      } else if (dx < 0) {
+        goNext();
+      } else {
+        goPrev();
+      }
+    },
+    [goNext, goPrev, releaseSwipe],
+  );
+
+  const onSwipeCancel = useCallback(
+    (event: ReactPointerEvent<HTMLDivElement>) => {
+      releaseSwipe(event);
+    },
+    [releaseSwipe],
+  );
 
   const setLightboxHovering = useCallback(
     (on: boolean) => {
@@ -235,19 +301,24 @@ export function GraphPosterLightbox({
       aria-labelledby={titleId}
       tabIndex={-1}
       onKeyDown={onDialogKeyDown}
+      onPointerDown={onSwipeDown}
+      onPointerUp={onSwipeUp}
+      onPointerCancel={onSwipeCancel}
+      style={{ touchAction: "none" }}
     >
       <div
         className="graph-lightbox__backdrop"
         aria-hidden="true"
         onClick={() => {
+          if (suppressBackdropClickRef.current) {
+            suppressBackdropClickRef.current = false;
+            return;
+          }
           void requestClose();
         }}
       />
 
       <p id={titleId} className="graph-lightbox__title">
-        <span className="graph-lightbox__index">
-          {padIndex(index + 1)} / {padIndex(count)}
-        </span>
         <span className="graph-lightbox__name">{poster.title}</span>
       </p>
 

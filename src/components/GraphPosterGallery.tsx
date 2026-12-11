@@ -10,9 +10,13 @@ import {
 } from "react";
 
 import { GraphPosterLightbox } from "@/components/GraphPosterLightbox";
-import { TickProgress } from "@/components/TickProgress";
 import { useLocale } from "@/components/LocaleProvider";
 import type { GraphPoster } from "@/lib/graph";
+
+const THUMB_W = 30;
+const THUMB_GAP = 8;
+const THUMB_SLOT = THUMB_W + THUMB_GAP;
+const THUMB_SCALE_PEAK = 1.28;
 
 type GraphPosterGalleryProps = {
   posters: GraphPoster[];
@@ -91,13 +95,51 @@ function padIndex(n: number) {
   return String(n).padStart(2, "0");
 }
 
+/** Midpoint between visible poster bottoms and the dock / bottom chrome. */
+function placeThumbsY(root: HTMLElement, layout: LayoutMetrics) {
+  const rootRect = root.getBoundingClientRect();
+  const activePoster = root.querySelector<HTMLElement>(
+    ".graph-poster[data-active='true']",
+  );
+  let posterBottom = (layout.viewH + layout.posterH) / 2;
+  if (activePoster) {
+    const rect = activePoster.getBoundingClientRect();
+    if (rect.height > 0) {
+      posterBottom = rect.bottom - rootRect.top;
+    }
+  }
+
+  let lowerBound = root.clientHeight;
+  const dock = document.querySelector<HTMLElement>(".mobile-nav-dock__bar");
+  if (dock) {
+    const dockRect = dock.getBoundingClientRect();
+    if (dockRect.height > 0) {
+      lowerBound = dockRect.top - rootRect.top;
+    }
+  }
+  if (lowerBound >= root.clientHeight - 1) {
+    const probe = document.createElement("div");
+    probe.style.cssText =
+      "position:fixed;bottom:var(--site-chrome-bottom);left:0;width:0;height:0;visibility:hidden;pointer-events:none;";
+    document.body.appendChild(probe);
+    lowerBound = probe.getBoundingClientRect().top - rootRect.top;
+    probe.remove();
+  }
+
+  if (lowerBound <= posterBottom + 24) return;
+  root.style.setProperty(
+    "--graph-thumbs-y",
+    `${(posterBottom + lowerBound) / 2}px`,
+  );
+}
+
 export function GraphPosterGallery({ posters }: GraphPosterGalleryProps) {
   const { messages } = useLocale();
   const rootRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const sheetRefs = useRef<(HTMLElement | null)[]>([]);
-  const progressRef = useRef<HTMLSpanElement>(null);
-  const navBtnRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  const thumbsRef = useRef<HTMLDivElement>(null);
+  const thumbBtnRefs = useRef<(HTMLButtonElement | null)[]>([]);
 
   const layoutRef = useRef<LayoutMetrics | null>(null);
   const offsetRef = useRef(0);
@@ -108,6 +150,13 @@ export function GraphPosterGallery({ posters }: GraphPosterGalleryProps) {
   const lastTRef = useRef(0);
   const pointerOriginRef = useRef({ x: 0, y: 0 });
   const dragMovedRef = useRef(false);
+  const thumbSwipingRef = useRef(false);
+  const thumbPointerIdRef = useRef<number | null>(null);
+  const thumbSwipeMovedRef = useRef(false);
+  const thumbHitIndexRef = useRef<number | null>(null);
+  const thumbLastXRef = useRef(0);
+  const thumbLastTRef = useRef(0);
+  const thumbOriginRef = useRef({ x: 0, y: 0 });
   const activeRef = useRef(0);
   const settledTargetRef = useRef<number | null>(null);
   const rafRef = useRef(0);
@@ -130,18 +179,7 @@ export function GraphPosterGallery({ posters }: GraphPosterGalleryProps) {
         if (commitReact) setActive(nearest);
         return;
       }
-      const prev = activeRef.current;
       activeRef.current = nearest;
-      const prevBtn = navBtnRefs.current[prev];
-      const nextBtn = navBtnRefs.current[nearest];
-      if (prevBtn) {
-        prevBtn.dataset.active = "false";
-        prevBtn.removeAttribute("aria-current");
-      }
-      if (nextBtn) {
-        nextBtn.dataset.active = "true";
-        nextBtn.setAttribute("aria-current", "true");
-      }
       if (commitReact) setActive(nearest);
     },
     [],
@@ -215,11 +253,29 @@ export function GraphPosterGallery({ posters }: GraphPosterGalleryProps) {
       }
     }
 
-    if (progressRef.current) {
-      const slotPos = layout.slot > 0 ? base / layout.slot : 0;
-      const frac =
-        count <= 1 ? 0 : Math.min(1, Math.max(0, slotPos / (count - 1)));
-      progressRef.current.style.setProperty("--tp", String(frac));
+    // Unwrapped fractional index — nearestEquivalent keeps the strip looping
+    // without a hard reset when the main carousel wraps the seam.
+    const slotPos =
+      layout.slot > 0 ? offsetRef.current / layout.slot : 0;
+    const thumbs = thumbsRef.current;
+    if (thumbs && count > 0) {
+      const loop = count * THUMB_SLOT;
+      const center = thumbs.clientWidth / 2;
+      for (let i = 0; i < count; i += 1) {
+        const btn = thumbBtnRefs.current[i];
+        if (!btn) continue;
+        let dx = i * THUMB_SLOT - slotPos * THUMB_SLOT;
+        dx = nearestEquivalent(dx, loop);
+        const x = center + dx - THUMB_W / 2;
+        const dist = Math.abs(dx) / THUMB_SLOT;
+        const focus = Math.max(0, 1 - dist);
+        const scale = 1 + (THUMB_SCALE_PEAK - 1) * focus * focus;
+        btn.style.transform = `translate3d(${x.toFixed(2)}px, -50%, 0) scale(${scale.toFixed(3)})`;
+        const activeFlag = dist < 0.5 ? "true" : "false";
+        if (btn.dataset.active !== activeFlag) {
+          btn.dataset.active = activeFlag;
+        }
+      }
     }
 
     // Commit React active only when idle — avoids re-render storms mid-fling.
@@ -351,7 +407,8 @@ export function GraphPosterGallery({ posters }: GraphPosterGalleryProps) {
 
   const recompute = useCallback(() => {
     const stage = stageRef.current;
-    if (!stage) return;
+    const root = rootRef.current;
+    if (!stage || !root) return;
     const rect = stage.getBoundingClientRect();
     const prev = lastLayoutSizeRef.current;
     // Ignore mobile browser-chrome jitter (height-only micro changes).
@@ -360,6 +417,7 @@ export function GraphPosterGallery({ posters }: GraphPosterGalleryProps) {
       Math.abs(rect.width - prev.w) < 1 &&
       Math.abs(rect.height - prev.h) < 10
     ) {
+      if (layoutRef.current) placeThumbsY(root, layoutRef.current);
       return;
     }
     lastLayoutSizeRef.current = { w: rect.width, h: rect.height };
@@ -379,6 +437,14 @@ export function GraphPosterGallery({ posters }: GraphPosterGalleryProps) {
     settledTargetRef.current = null;
     velocityRef.current = 0;
     applyTransforms();
+    placeThumbsY(root, layout);
+    // Second pass after paint — dock + transforms are fully settled.
+    requestAnimationFrame(() => {
+      if (rootRef.current && layoutRef.current) {
+        placeThumbsY(rootRef.current, layoutRef.current);
+        applyTransforms();
+      }
+    });
     setReady(true);
     setMoving(false);
   }, [applyTransforms, count, posters, setMoving]);
@@ -399,6 +465,16 @@ export function GraphPosterGallery({ posters }: GraphPosterGalleryProps) {
       ro.disconnect();
     };
   }, [recompute]);
+
+  useLayoutEffect(() => {
+    if (!ready) return;
+    const root = rootRef.current;
+    const layout = layoutRef.current;
+    if (root && layout) {
+      placeThumbsY(root, layout);
+      applyTransforms();
+    }
+  }, [ready, applyTransforms]);
 
   useEffect(() => () => stopRaf(), [stopRaf]);
 
@@ -594,11 +670,101 @@ export function GraphPosterGallery({ posters }: GraphPosterGalleryProps) {
     syncHoverFromPointer(clientX, clientY);
   };
 
+  const scrubByThumbDelta = useCallback(
+    (pixelDx: number, dt: number) => {
+      const layout = layoutRef.current;
+      if (!layout || layout.slot <= 0 || THUMB_SLOT <= 0) return;
+      const scale = layout.slot / THUMB_SLOT;
+      const delta = pixelDx * scale;
+      settledTargetRef.current = null;
+      offsetRef.current += delta;
+      velocityRef.current = dt > 0 ? delta / dt : 0;
+      applyTransforms();
+    },
+    [applyTransforms],
+  );
+
+  /** Touch/pen swipe only — mouse uses click + wheel, no drag scrub. */
+  const onThumbPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (lightboxOpenRef.current) return;
+    if (event.pointerType === "mouse") return;
+    const hit = (event.target as Element | null)?.closest?.("[data-index]");
+    thumbHitIndexRef.current = hit
+      ? Number((hit as HTMLElement).dataset.index)
+      : null;
+    thumbSwipingRef.current = true;
+    thumbSwipeMovedRef.current = false;
+    thumbPointerIdRef.current = event.pointerId;
+    thumbOriginRef.current = { x: event.clientX, y: event.clientY };
+    thumbLastXRef.current = event.clientX;
+    thumbLastTRef.current = performance.now();
+    settledTargetRef.current = null;
+    velocityRef.current = 0;
+  };
+
+  const onThumbPointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (
+      !thumbSwipingRef.current ||
+      thumbPointerIdRef.current !== event.pointerId
+    ) {
+      return;
+    }
+    const origin = thumbOriginRef.current;
+    if (
+      !thumbSwipeMovedRef.current &&
+      Math.hypot(event.clientX - origin.x, event.clientY - origin.y) > 8
+    ) {
+      thumbSwipeMovedRef.current = true;
+      try {
+        event.currentTarget.setPointerCapture(event.pointerId);
+      } catch {
+        // ignore
+      }
+      rootRef.current?.classList.add("is-dragging");
+      setMoving(true);
+    }
+    if (!thumbSwipeMovedRef.current) return;
+    const now = performance.now();
+    const dx = event.clientX - thumbLastXRef.current;
+    const dt = Math.max(0.008, (now - thumbLastTRef.current) / 1000);
+    scrubByThumbDelta(-dx, dt);
+    thumbLastXRef.current = event.clientX;
+    thumbLastTRef.current = now;
+  };
+
+  const onThumbPointerUp = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (thumbPointerIdRef.current !== event.pointerId) return;
+    const moved = thumbSwipeMovedRef.current;
+    const hit = thumbHitIndexRef.current;
+    thumbSwipingRef.current = false;
+    thumbPointerIdRef.current = null;
+    thumbHitIndexRef.current = null;
+    rootRef.current?.classList.remove("is-dragging");
+    try {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    } catch {
+      // already released
+    }
+    if (moved) {
+      velocityRef.current = Math.max(
+        -3200,
+        Math.min(3200, velocityRef.current),
+      );
+      ensureTick();
+      return;
+    }
+    setMoving(false);
+    if (hit != null && Number.isFinite(hit)) {
+      goToIndex(hit);
+    }
+  };
+
   useEffect(() => {
     const stage = stageRef.current;
+    const thumbs = thumbsRef.current;
     if (!stage) return;
 
-    const onWheel = (event: WheelEvent) => {
+    const onWheel = (event: WheelEvent, fromThumbs: boolean) => {
       if (lightboxOpenRef.current) return;
       const absX = Math.abs(event.deltaX);
       const absY = Math.abs(event.deltaY);
@@ -608,14 +774,29 @@ export function GraphPosterGallery({ posters }: GraphPosterGalleryProps) {
       event.preventDefault();
       const delta = absX >= absY ? event.deltaX : event.deltaY;
       settledTargetRef.current = null;
-      offsetRef.current += delta;
-      velocityRef.current = delta * 18;
+      if (fromThumbs) {
+        const layout = layoutRef.current;
+        const scale =
+          layout && layout.slot > 0 ? layout.slot / THUMB_SLOT : 1;
+        offsetRef.current += delta * scale;
+        velocityRef.current = delta * scale * 18;
+      } else {
+        offsetRef.current += delta;
+        velocityRef.current = delta * 18;
+      }
       applyTransforms();
       ensureTick();
     };
 
-    stage.addEventListener("wheel", onWheel, { passive: false });
-    return () => stage.removeEventListener("wheel", onWheel);
+    const onStageWheel = (event: WheelEvent) => onWheel(event, false);
+    const onThumbWheel = (event: WheelEvent) => onWheel(event, true);
+
+    stage.addEventListener("wheel", onStageWheel, { passive: false });
+    thumbs?.addEventListener("wheel", onThumbWheel, { passive: false });
+    return () => {
+      stage.removeEventListener("wheel", onStageWheel);
+      thumbs?.removeEventListener("wheel", onThumbWheel);
+    };
   }, [applyTransforms, ensureTick]);
 
   useEffect(() => {
@@ -755,39 +936,41 @@ export function GraphPosterGallery({ posters }: GraphPosterGalleryProps) {
         })}
       </div>
 
-      <nav
-        className="graph-gallery__index"
-        aria-label={messages.a11y.graphIndex}
-      >
-        <TickProgress
-          ref={progressRef}
-          className="graph-gallery__progress"
-          /* Continuous --tp is owned by applyTransforms (RAF). A React
-             value tied to `active` was overwriting it on each snap and
-             fighting fast scroll / loop wraps. */
-          value={0}
-        />
-        <ol className="graph-gallery__index-list">
+      <nav className="graph-gallery__index" aria-label={messages.a11y.graphGallery}>
+        <div
+          ref={thumbsRef}
+          className="graph-gallery__thumbs"
+          onPointerDown={onThumbPointerDown}
+          onPointerMove={onThumbPointerMove}
+          onPointerUp={onThumbPointerUp}
+          onPointerCancel={onThumbPointerUp}
+        >
           {posters.map((poster, index) => (
-            <li key={poster.id}>
-              <button
-                type="button"
-                ref={(el) => {
-                  navBtnRefs.current[index] = el;
-                }}
-                className="graph-gallery__index-btn"
-                aria-label={messages.a11y.graphGoTo
-                  .replace("{n}", padIndex(index + 1))
-                  .replace("{title}", poster.title)}
-                aria-current={index === active ? "true" : undefined}
-                data-active={index === active ? "true" : "false"}
-                onClick={() => goToIndex(index)}
-              >
-                <span>{padIndex(index + 1)}</span>
-              </button>
-            </li>
+            <button
+              key={poster.id}
+              ref={(el) => {
+                thumbBtnRefs.current[index] = el;
+              }}
+              type="button"
+              className="graph-gallery__thumb"
+              data-index={index}
+              aria-label={poster.title}
+              aria-current={index === active ? "true" : undefined}
+              onClick={() => goToIndex(index)}
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={poster.src}
+                alt=""
+                width={poster.width}
+                height={poster.height}
+                draggable={false}
+                decoding="async"
+                loading={Math.abs(index - active) <= 2 ? "eager" : "lazy"}
+              />
+            </button>
           ))}
-        </ol>
+        </div>
       </nav>
 
       {lightboxIndex != null ? (
