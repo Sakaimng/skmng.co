@@ -1,8 +1,6 @@
 import type { Metadata } from "next";
 import { Analytics } from "@vercel/analytics/next";
-import Script from "next/script";
 import { DeferredGlobalSiteHeader } from "@/components/DeferredGlobalSiteHeader";
-import { ImageOptimizerFallback } from "@/components/ImageOptimizerFallback";
 import { LocaleProvider } from "@/components/LocaleProvider";
 import { PageTransitionProvider } from "@/components/PageTransitionProvider";
 import { SeoJsonLd } from "@/components/SeoJsonLd";
@@ -99,16 +97,25 @@ export default function RootLayout({
       className="dark h-full antialiased"
       suppressHydrationWarning
     >
+      <head>
+        {/*
+          Blocking inline boot scripts (theme + locale) must run before paint.
+          Use raw <script> in <head> — next/script beforeInteractive still emits
+          a <script> React warns about during client render in Next 16 / React 19.
+        */}
+        <script
+          id="theme-init"
+          dangerouslySetInnerHTML={{ __html: themeInitScript }}
+        />
+        <script
+          id="locale-init"
+          dangerouslySetInnerHTML={{ __html: localeInitScript }}
+        />
+      </head>
       <body
         className="min-h-full bg-background font-sans text-foreground"
         suppressHydrationWarning
       >
-        <Script id="theme-init" strategy="beforeInteractive">
-          {themeInitScript}
-        </Script>
-        <Script id="locale-init" strategy="beforeInteractive">
-          {localeInitScript}
-        </Script>
         <SeoJsonLd />
         <a className="skip-link" href="#page-content">
           Skip to content

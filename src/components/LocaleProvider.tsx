@@ -28,9 +28,10 @@ type LocaleContextValue = {
 const LocaleContext = createContext<LocaleContextValue | null>(null);
 
 export function LocaleProvider({ children }: { children: React.ReactNode }) {
-  const [locale, setLocaleState] = useState<Locale>(() =>
-    typeof window !== "undefined" ? readLocale() : "en",
-  );
+  // SSR + first client render must share the same locale. The boot script may
+  // already have set <html lang/data-locale> from localStorage before hydrate;
+  // reading that here caused aria-label (and other copy) mismatches.
+  const [locale, setLocaleState] = useState<Locale>("en");
 
   useEffect(() => {
     const syncLocale = () => setLocaleState(readLocale());
@@ -38,8 +39,14 @@ export function LocaleProvider({ children }: { children: React.ReactNode }) {
     return () => window.removeEventListener(LOCALE_CHANGED_EVENT, syncLocale);
   }, []);
 
-  // Hydration rewrites <html lang> from the server tree. Put the active
-  // locale back on the document before paint so type scales match the copy.
+  // After hydrate: adopt the boot-script / stored locale before paint.
+  useLayoutEffect(() => {
+    const next = readLocale();
+    setLocaleState((prev) => (prev === next ? prev : next));
+    applyLocale(next);
+  }, []);
+
+  // Keep <html lang/data-locale> in sync when the user switches language.
   useLayoutEffect(() => {
     applyLocale(locale);
   }, [locale]);
