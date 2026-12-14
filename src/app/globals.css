@@ -166,21 +166,74 @@ html:not(.dark) {
 }
 
 @media (prefers-reduced-motion: no-preference) {
+  /* Fallback when View Transitions API is unavailable. */
   html.theme-transition {
-    transition: background-color 0.45s ease;
+    transition: background-color 0.42s ease;
   }
 
   html.theme-transition body,
   html.theme-transition body * {
     transition:
-      color 0.45s ease,
-      background-color 0.45s ease,
-      border-color 0.45s ease;
+      color 0.42s ease,
+      background-color 0.42s ease,
+      border-color 0.42s ease;
   }
 
   html.theme-transition [data-preloader-root],
   html.theme-transition [data-preloader-root] * {
     transition: none !important;
+  }
+
+  /* Simple blur crossfade between theme snapshots. */
+  html.theme-transition::view-transition-group(root) {
+    animation-duration: 0s;
+  }
+
+  html.theme-transition::view-transition-old(root),
+  html.theme-transition::view-transition-new(root) {
+    mix-blend-mode: normal;
+    animation-duration: 0.42s;
+    animation-timing-function: ease;
+    animation-fill-mode: both;
+  }
+
+  html.theme-transition::view-transition-old(root) {
+    z-index: 1;
+    animation-name: theme-blur-out;
+  }
+
+  html.theme-transition::view-transition-new(root) {
+    z-index: 2;
+    animation-name: theme-blur-in;
+  }
+
+  @keyframes theme-blur-out {
+    from {
+      opacity: 1;
+      filter: blur(0);
+    }
+    to {
+      opacity: 0;
+      filter: blur(6px);
+    }
+  }
+
+  @keyframes theme-blur-in {
+    from {
+      opacity: 0;
+      filter: blur(6px);
+    }
+    to {
+      opacity: 1;
+      filter: blur(0);
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html.theme-transition::view-transition-old(root),
+  html.theme-transition::view-transition-new(root) {
+    animation: none !important;
   }
 }
 
@@ -809,6 +862,11 @@ header .nav-link .nav-split-target::after,
   padding-left: var(--site-gutter-left);
 }
 
+/* Desktop: transparent for absolute bio/rail. Mobile overrides to a scroller. */
+.info-about__scroll {
+  display: contents;
+}
+
 /* Decorative SVG mark sits out of flow so it never forces scroll. */
 .info-about__mark {
   position: absolute;
@@ -945,13 +1003,6 @@ header .nav-link .nav-split-target::after,
   color: color-mix(in srgb, var(--foreground) 42%, transparent);
 }
 
-/* Keep the footer lines clear of the fixed LIGHT/DARK toggle (bottom-right). */
-@media (min-width: 768px) and (max-width: 1279px) {
-  .info-about__meta {
-    margin-bottom: calc(var(--site-chrome-bottom) + 2.5rem);
-  }
-}
-
 .info-about__meta-line {
   margin: 0;
   font-family: var(--site-font-family);
@@ -962,34 +1013,13 @@ header .nav-link .nav-split-target::after,
   text-transform: uppercase;
 }
 
-/* Mid desktop: left copy rail; numeral fills the lower field under it. */
-@media (min-width: 768px) and (max-width: 1279px) {
+/* Desktop: bio on the left (right edge → SKMNG end); practice/contact/meta
+   on the right rail (left edge → first nav link). Measured in JS. */
+@media (min-width: 768px) {
   .info-about {
     --info-mark-width: min(78vw, 44rem);
+    /* Bio sits over the numeral field; rail does not. */
     --info-mark-reserve: calc(var(--info-mark-width) * 300 / 860 + 1.1rem);
-  }
-
-  .info-about__column {
-    /* Stop short of the brand cell (1st third) so SKMNG never sits on the copy. */
-    width: min(22rem, calc(33.333vw - var(--site-gutter-left) - 5rem));
-    max-width: calc(33.333vw - var(--site-gutter-left) - 5rem);
-  }
-
-  .info-about__mark {
-    bottom: max(0.75rem, env(safe-area-inset-bottom));
-  }
-}
-
-/* Wide desktop: Corentin right rail — left two-thirds are free for a poster numeral.
-   --info-nav-links/--info-nav-gap are SSR fallbacks; InfoContactContent measures
-   the live nav and overrides `left` so locale-wide labels cannot collide. */
-@media (min-width: 1280px) {
-  .info-about {
-    --info-nav-links: 240px;
-    --info-nav-gap: 32px;
-    --info-mark-width: min(58vw, calc(66.666vw - var(--site-gutter-left) - 2.5rem));
-    --info-mark-reserve: 0px;
-    --info-para: clamp(0.78rem, 1.35vh + 0.2rem, 0.92rem);
   }
 
   .info-about__layout {
@@ -997,31 +1027,75 @@ header .nav-link .nav-split-target::after,
   }
 
   .info-about__mark {
-    bottom: max(1rem, env(safe-area-inset-bottom));
+    bottom: max(0.75rem, env(safe-area-inset-bottom));
   }
 
-  .info-about__column {
-    --info-col-left: calc(
-      66.666vw + var(--info-nav-links) + var(--info-nav-gap)
-    );
+  .info-about__column--bio {
+    width: calc(33.333vw - var(--site-gutter-left));
+    max-width: none;
+    padding-bottom: var(--info-mark-reserve);
+    /* Flush the label + copy end to the SKMNG brand’s right edge. */
+    text-align: end;
+  }
+
+  .info-about__column--bio .info-about__body,
+  .info-about__column--bio .info-about__block--bio {
+    align-items: stretch;
+  }
+
+  .info-about__column--rail {
+    /* SSR/fallback: 3rd grid third. Live left is the first nav link;
+       live top is the 1121 mark top (clears language dropdown). */
+    --info-rail-left: 66.666vw;
+    /* Match .theme-toggle-wrap bottom so meta lines up with LIGHT/DARK. */
+    --info-rail-bottom: calc(var(--scroll-hint-bottom) + 0.55rem);
     position: absolute;
-    top: var(--site-page-pad-top);
-    /* End above the LIGHT/DARK toggle row. */
-    bottom: calc(var(--site-chrome-bottom) + 2.5rem);
-    left: var(--info-col-left);
+    /* Fallback ≈ mark top before JS measures. */
+    top: calc(100% - var(--info-mark-reserve));
+    bottom: var(--info-rail-bottom);
+    left: var(--info-rail-left);
     width: min(
       24rem,
-      calc(100vw - var(--info-col-left) - var(--site-gutter-right))
+      calc(100vw - var(--info-rail-left) - var(--site-gutter-right))
     );
+    max-width: none;
     max-height: none;
     height: auto;
     padding-bottom: 0;
   }
 
-  /* Column bottom already clears the toggle — don't double the meta offset. */
+  /* Keep the 2-up aside readable once the rail has room. */
+  .info-about__column--rail .info-about__aside {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
   .info-about__meta {
     margin-bottom: 0;
   }
+}
+
+@media (min-width: 1280px) {
+  .info-about {
+    --info-mark-width: min(72vw, calc(66.666vw - var(--site-gutter-left) - 1.5rem));
+    --info-mark-reserve: calc(var(--info-mark-width) * 300 / 860 + 1.25rem);
+    --info-para: clamp(0.78rem, 1.35vh + 0.2rem, 0.92rem);
+  }
+
+  .info-about__mark {
+    bottom: max(1rem, env(safe-area-inset-bottom));
+  }
+
+  .info-about__column--bio {
+    position: absolute;
+    top: var(--site-page-pad-top);
+    bottom: calc(var(--site-chrome-bottom) + 2.5rem);
+    left: var(--site-gutter-left);
+    width: calc(33.333vw - var(--site-gutter-left));
+    max-width: none;
+    max-height: none;
+    height: auto;
+  }
+
 }
 
 @media (max-width: 767px) {
@@ -1031,8 +1105,29 @@ header .nav-link .nav-split-target::after,
     --info-para: clamp(0.7rem, 1.45vh + 0.2rem, 0.84rem);
   }
 
+  /* Full-height shell so the numeral’s absolute bottom clears the dock. */
   .info-about__layout {
+    height: 100%;
     padding-bottom: calc(var(--mobile-dock-clearance) + 0.35rem);
+    overflow: hidden;
+  }
+
+  /* Stacked copy scrolls above the numeral — not the mark’s containing block. */
+  .info-about__scroll {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    flex-direction: column;
+    gap: var(--info-gap);
+    max-height: calc(
+      100dvh - var(--site-page-pad-top) - var(--mobile-dock-clearance) - 0.45rem -
+        var(--info-mark-reserve)
+    );
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+    padding-bottom: 0.35rem;
   }
 
   /* 90vw SVG numeral, fully above the dock. */
@@ -1047,16 +1142,15 @@ header .nav-link .nav-split-target::after,
   .info-about__column {
     width: 100%;
     max-width: none;
-    /* Cap the copy above the numeral. Longer alphabet text scrolls inside. */
-    max-height: calc(
-      100dvh - var(--site-page-pad-top) - var(--mobile-dock-clearance) - 0.45rem -
-        var(--info-mark-reserve)
-    );
-    overflow-x: hidden;
-    overflow-y: auto;
-    overscroll-behavior: contain;
-    -webkit-overflow-scrolling: touch;
-    padding-bottom: 0.35rem;
+    max-height: none;
+    overflow: visible;
+    padding-bottom: 0;
+  }
+
+  .info-about__column--rail {
+    position: relative;
+    inset: auto;
+    height: auto;
   }
 
   .info-about__aside {
@@ -3778,7 +3872,7 @@ html[data-locale="zh-Hant"] .live-indicator > .site-chrome-text {
   inset: 0;
   z-index: 2;
   display: flex;
-  align-items: center;
+  align-items: stretch;
   justify-content: center;
   margin-inline: var(--pg-span-1);
   padding-inline: var(--pg-gutter);
@@ -3788,11 +3882,12 @@ html[data-locale="zh-Hant"] .live-indicator > .site-chrome-text {
 
 .project-gallery__columns {
   display: grid;
-  /* Empty center track clears the fixed mid-page nav band. */
+  /* Empty center track keeps left/right title columns apart. */
   grid-template-columns: minmax(0, 1fr) var(--pg-nav-gap) minmax(0, 1fr);
-  align-items: start;
+  align-items: stretch;
   column-gap: var(--pg-gutter);
   width: 100%;
+  height: 100%;
   max-height: 100dvh;
   padding-block: 10vh;
   box-sizing: border-box;
@@ -3806,6 +3901,8 @@ html[data-locale="zh-Hant"] .live-indicator > .site-chrome-text {
   padding: 0;
   list-style: none;
   min-width: 0;
+  height: 100%;
+  min-height: 0;
 }
 
 .project-gallery__column[data-side="start"] {
@@ -3816,9 +3913,17 @@ html[data-locale="zh-Hant"] .live-indicator > .site-chrome-text {
   grid-column: 3;
 }
 
+/* Flex hole so titles sit above/below the fixed mid-page nav + SKMNG. */
+.project-gallery__nav-clear {
+  flex: 1 1 auto;
+  min-height: var(--pg-nav-clear-min, 3.5rem);
+  pointer-events: none;
+}
+
 .project-gallery__row {
   display: flex;
   align-items: center;
+  flex: 0 0 auto;
   height: 11vh;
   padding-inline: var(--pg-gutter);
   text-align: start;

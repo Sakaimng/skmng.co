@@ -9,6 +9,18 @@ export type ThemeMode = "dark" | "light";
 /** Dark is the default; light is opt-in via the bottom-right toggle. */
 export const DEFAULT_THEME: ThemeMode = "dark";
 
+const THEME_CROSSFADE_MS = 420;
+
+function persistAndNotify(mode: ThemeMode) {
+  applyTheme(mode);
+  try {
+    safeLocalStorage.setItem(THEME_STORAGE_KEY, mode);
+  } catch {
+    /* ignore quota / private mode */
+  }
+  window.dispatchEvent(new Event(THEME_CHANGED_EVENT));
+}
+
 export function getStoredTheme(): ThemeMode | null {
   try {
     const v = safeLocalStorage.getItem(THEME_STORAGE_KEY);
@@ -29,25 +41,31 @@ export function readThemeMode(): ThemeMode {
 
 export function setTheme(mode: ThemeMode, options?: { transition?: boolean }) {
   const root = document.documentElement;
+  const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)")
+    .matches;
+  const wantTransition = Boolean(options?.transition) && !reduceMotion;
+  const supportsViewTransition =
+    typeof document.startViewTransition === "function";
 
-  if (
-    options?.transition &&
-    !window.matchMedia("(prefers-reduced-motion: reduce)").matches
-  ) {
+  if (wantTransition && supportsViewTransition) {
+    root.classList.add("theme-transition");
+    const transition = document.startViewTransition(() => {
+      persistAndNotify(mode);
+    });
+    void transition.finished.finally(() => {
+      root.classList.remove("theme-transition");
+    });
+    return;
+  }
+
+  if (wantTransition) {
     root.classList.add("theme-transition");
     window.setTimeout(() => {
       root.classList.remove("theme-transition");
-    }, 450);
+    }, THEME_CROSSFADE_MS);
   }
 
-  applyTheme(mode);
-  try {
-    safeLocalStorage.setItem(THEME_STORAGE_KEY, mode);
-  } catch {
-    /* ignore quota / private mode */
-  }
-
-  window.dispatchEvent(new Event(THEME_CHANGED_EVENT));
+  persistAndNotify(mode);
 }
 
 /** Runs before paint: restores the saved theme (dark when nothing is saved). */

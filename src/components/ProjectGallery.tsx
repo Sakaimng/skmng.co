@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { getImageProps } from "next/image";
 
 import { useLocale } from "@/components/LocaleProvider";
@@ -11,6 +11,9 @@ import {
   type ProjectGalleryItem,
 } from "@/lib/projectGalleryEngine";
 import type { WorkProject } from "@/lib/works";
+
+/** Extra air above/below the mid-page nav inside the list spacer. */
+const NAV_CLEAR_PAD_PX = 22;
 
 /**
  * List-mode planes are ~24vw wide (landscape) and ~16vw (portrait); slider mode
@@ -102,6 +105,40 @@ export function ProjectGallery({
     engineRef.current?.setEnabled(enabled);
   }, [enabled]);
 
+  // Keep a vertical hole in both title columns so mid-page nav (and SKMNG) stay clear.
+  useLayoutEffect(() => {
+    const root = rootRef.current;
+    if (!root) return;
+
+    const sync = () => {
+      const nav = document.querySelector<HTMLElement>(".site-header-grid nav");
+      const brand = document.querySelector<HTMLElement>(
+        '.site-header-grid .nav-link[data-nav-href="/"]',
+      );
+      let clearH = 48;
+      for (const el of [nav, brand]) {
+        if (!el) continue;
+        const r = el.getBoundingClientRect();
+        if (r.height <= 0) continue;
+        clearH = Math.max(clearH, Math.ceil(r.height) + NAV_CLEAR_PAD_PX * 2);
+      }
+      root.style.setProperty("--pg-nav-clear-min", `${clearH}px`);
+    };
+
+    sync();
+    const ro = new ResizeObserver(sync);
+    ro.observe(document.documentElement);
+    const header = document.querySelector(".site-header-grid");
+    if (header) ro.observe(header);
+    window.addEventListener("resize", sync, { passive: true });
+
+    return () => {
+      ro.disconnect();
+      window.removeEventListener("resize", sync);
+      root.style.removeProperty("--pg-nav-clear-min");
+    };
+  }, []);
+
   const splitAt = Math.ceil(entries.length / 2);
   const columns = [
     { side: "start", rows: entries.slice(0, splitAt), offset: 0 },
@@ -141,31 +178,44 @@ export function ProjectGallery({
         aria-label={messages.a11y.projects}
       >
         <div className="project-gallery__columns">
-          {columns.map((column) => (
-            <ul
-              key={column.side}
-              className="project-gallery__column"
-              data-side={column.side}
-            >
-              {column.rows.map((entry, index) => (
-                <li key={entry.slug} className="project-gallery__row">
-                  <button
-                    type="button"
-                    className="project-gallery__item"
-                    data-pg-item
-                    data-slug={entry.slug}
-                  >
-                    <span className="project-gallery__index">
-                      {padIndex(column.offset + index + 1)}/
-                    </span>
-                    <span className="project-gallery__title">
-                      {entry.title}
-                    </span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          ))}
+          {columns.map((column) => {
+            const aboveCount = Math.floor(column.rows.length / 2);
+            const above = column.rows.slice(0, aboveCount);
+            const below = column.rows.slice(aboveCount);
+
+            const renderRow = (
+              entry: (typeof column.rows)[number],
+              indexInColumn: number,
+            ) => (
+              <li key={entry.slug} className="project-gallery__row">
+                <button
+                  type="button"
+                  className="project-gallery__item"
+                  data-pg-item
+                  data-slug={entry.slug}
+                >
+                  <span className="project-gallery__index">
+                    {padIndex(column.offset + indexInColumn + 1)}/
+                  </span>
+                  <span className="project-gallery__title">{entry.title}</span>
+                </button>
+              </li>
+            );
+
+            return (
+              <ul
+                key={column.side}
+                className="project-gallery__column"
+                data-side={column.side}
+              >
+                {above.map((entry, index) => renderRow(entry, index))}
+                <li className="project-gallery__nav-clear" aria-hidden />
+                {below.map((entry, index) =>
+                  renderRow(entry, aboveCount + index),
+                )}
+              </ul>
+            );
+          })}
         </div>
       </nav>
 
