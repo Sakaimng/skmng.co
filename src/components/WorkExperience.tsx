@@ -8,7 +8,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { gsap } from "gsap";
 
 import {
@@ -38,6 +38,7 @@ import {
   saveWorkActiveSlug,
   WORK_RETURN_DIRECTORY_EVENT,
 } from "@/lib/workNavEvents";
+import { getRouteLocaleFromPathname } from "@/lib/i18n/routing";
 import type { WorkProject } from "@/lib/works";
 import { groupProjectsByCategory, workProjectPath } from "@/lib/works";
 import { setWorkChrome } from "@/lib/workChrome";
@@ -111,6 +112,8 @@ function detachProjectPageBeforeWorkReturn(root: HTMLDivElement | null) {
 
 export function WorkExperience({ projects, selectedSlug }: WorkExperienceProps) {
   const router = useRouter();
+  const pathname = usePathname() ?? "/";
+  const routeLocale = getRouteLocaleFromPathname(pathname);
   const rootRef = useRef<HTMLDivElement>(null);
   const overlayRef = useRef<HTMLDivElement>(null);
   const standaloneTitleRef = useRef<HTMLParagraphElement>(null);
@@ -432,7 +435,7 @@ export function WorkExperience({ projects, selectedSlug }: WorkExperienceProps) 
         return;
       }
 
-      const nextPath = workProjectPath(toSlug);
+      const nextPath = workProjectPath(toSlug, routeLocale);
       router.prefetch(nextPath);
       const overlay = overlayRef.current;
       const fromTitle = workTitleRefs.current.get(fromSlug);
@@ -484,7 +487,7 @@ export function WorkExperience({ projects, selectedSlug }: WorkExperienceProps) 
 
       tl.to({}, { duration: WORK_PROJECT_LOAD_HOLD_S });
     },
-    [router],
+    [router, routeLocale],
   );
 
   const captureTitlePins = useCallback(() => {
@@ -547,7 +550,7 @@ export function WorkExperience({ projects, selectedSlug }: WorkExperienceProps) 
     (slug: string) => {
       if (selectingRef.current || selectedSlug) return;
 
-      const nextPath = workProjectPath(slug);
+      const nextPath = workProjectPath(slug, routeLocale);
       router.prefetch(nextPath);
       selectingRef.current = true;
       setEntryBridgeSlug(null);
@@ -608,7 +611,7 @@ export function WorkExperience({ projects, selectedSlug }: WorkExperienceProps) 
         0,
       );
     },
-    [router, selectedSlug],
+    [router, routeLocale, selectedSlug],
   );
 
   useEffect(() => {

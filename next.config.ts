@@ -21,6 +21,16 @@ const nextConfig: NextConfig = {
       "./public/derived/**/*",
       "./raw-assets/**/*",
     ],
+    "/ja/project": [
+      "./public/assets/**/*",
+      "./public/derived/**/*",
+      "./raw-assets/**/*",
+    ],
+    "/ja/project/[project]": [
+      "./public/assets/**/*",
+      "./public/derived/**/*",
+      "./raw-assets/**/*",
+    ],
     "/sitemap.xml": [
       "./public/assets/**/*",
       "./public/derived/**/*",
@@ -28,6 +38,11 @@ const nextConfig: NextConfig = {
       "./raw-graph/**/*",
     ],
     "/graph": ["./raw-graph/**/*", "./raw-assets/**/*", "./public/assets/**/*"],
+    "/ja/graph": [
+      "./raw-graph/**/*",
+      "./raw-assets/**/*",
+      "./public/assets/**/*",
+    ],
   },
   images: {
     // Bypass Vercel Image Optimization.
@@ -89,6 +104,26 @@ const nextConfig: NextConfig = {
       {
         source: "/work/:path*",
         destination: "/project/:path*",
+        permanent: true,
+      },
+      {
+        source: "/ja/work",
+        destination: "/ja/project",
+        permanent: true,
+      },
+      {
+        source: "/ja/work/:path*",
+        destination: "/ja/project/:path*",
+        permanent: true,
+      },
+      {
+        source: "/ja/archive",
+        destination: "/ja",
+        permanent: true,
+      },
+      {
+        source: "/ja/archive/:path*",
+        destination: "/ja",
         permanent: true,
       },
     ];

@@ -8,6 +8,12 @@ import { LanguageToggle } from "@/components/LanguageToggle";
 import { useLocale } from "@/components/LocaleProvider";
 import { MobileNavDock } from "@/components/MobileNavDock";
 import { ThemeToggle } from "@/components/ThemeToggle";
+import {
+  getRouteLocaleFromPathname,
+  isProjectDetailPath,
+  isProjectSectionPath,
+  localizePath,
+} from "@/lib/i18n/routing";
 import { NAV_ITEMS } from "@/lib/nav";
 import { SCRAMBLE_CHARS } from "@/lib/scrambleChars";
 import {
@@ -228,7 +234,9 @@ export function SiteHeader({
 
   const isNavInteractive = !isPreloading;
 
-  const workChromeDifference = /^\/project(\/|$)/.test(currentPath);
+  const routeLocale = getRouteLocaleFromPathname(currentPath);
+  const homeHref = localizePath("/", routeLocale);
+  const workChromeDifference = isProjectSectionPath(currentPath);
 
   const pointerNavigationLockRef = useRef<string | null>(null);
 
@@ -285,8 +293,7 @@ export function SiteHeader({
   }, [currentPath]);
 
   useLayoutEffect(() => {
-    const onWork = /^\/project(\/|$)/.test(currentPath);
-    if (onWork) {
+    if (isProjectSectionPath(currentPath)) {
       setWorkChrome(true);
       return;
     }
@@ -362,7 +369,7 @@ export function SiteHeader({
   useLayoutEffect(() => {
     if (!workProjectLoading || workLoadingFadeOutActiveRef.current) return;
     const el = pickWorkLoadingEl(workLoadingRef, workLoadingMobileRef);
-    if (!el || !/^\/project\/[^/]+$/.test(currentPath)) return;
+    if (!el || !isProjectDetailPath(currentPath)) return;
 
     // Already faded in this loading session (route changed mid-load on a
     // project→project switch): hold at target opacity, never re-fade — re-running
@@ -397,7 +404,7 @@ export function SiteHeader({
   }, [currentPath, workProjectLoading]);
 
   useEffect(() => {
-    if (!/^\/project\/[^/]+$/.test(currentPath)) {
+    if (!isProjectDetailPath(currentPath)) {
       setWorkProjectLoading(false);
     }
   }, [currentPath]);
@@ -764,8 +771,8 @@ export function SiteHeader({
           <div className="siteWideGrid site-header-grid items-center">
             <button
               type="button"
-              onPointerDown={handleNavPointerDown("/")}
-              onClick={handleNavClick("/")}
+              onPointerDown={handleNavPointerDown(homeHref)}
+              onClick={handleNavClick(homeHref)}
               className={`nav-link site-chrome-text w-fit shrink-0 cursor-auto whitespace-nowrap leading-none transition md:col-start-1 md:justify-self-end ${
                 isNavInteractive ? "pointer-events-auto" : "pointer-events-none"
               }`}
@@ -796,15 +803,16 @@ export function SiteHeader({
               aria-label={messages.a11y.mainNav}
             >
               {navItems.map((item) => {
+                const itemHref = localizePath(item.href, routeLocale);
                 const isCurrent =
-                  currentPath === item.href ||
-                  currentPath.startsWith(`${item.href}/`);
+                  currentPath === itemHref ||
+                  currentPath.startsWith(`${itemHref}/`);
                 return (
                   <button
                     key={item.href}
                     type="button"
-                    onPointerDown={handleNavPointerDown(item.href)}
-                    onClick={handleNavClick(item.href)}
+                    onPointerDown={handleNavPointerDown(itemHref)}
+                    onClick={handleNavClick(itemHref)}
                     aria-label={messages.nav[item.key]}
                     aria-current={isCurrent ? "page" : undefined}
                     aria-disabled={!isNavInteractive}
