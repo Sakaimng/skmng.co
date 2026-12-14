@@ -9,53 +9,91 @@ import {
   useMemo,
   useState,
 } from "react";
+import { usePathname } from "next/navigation";
 
 import { getMessages, type Messages } from "@/lib/i18n/messages";
 import {
+  getRouteLocaleFromPathname,
+  type RouteLocale,
+} from "@/lib/i18n/routing";
+import {
   LOCALE_CHANGED_EVENT,
+  LOCALE_STORAGE_KEY,
   applyLocale,
+  isLocale,
+  isOverlayLocale,
   readLocale,
   setLocale as persistLocale,
   type Locale,
 } from "@/lib/locale";
+import { safeLocalStorage } from "@/lib/safeStorage";
 
 type LocaleContextValue = {
   locale: Locale;
+  routeLocale: RouteLocale;
   messages: Messages;
   setLocale: (locale: Locale) => void;
 };
 
 const LocaleContext = createContext<LocaleContextValue | null>(null);
 
+function readEnglishUrlLocale(): Locale {
+  if (typeof window === "undefined") return "en";
+  const stored = readLocale();
+  if (!isLocale(stored) || stored === "ja") return "en";
+  return stored;
+}
+
 export function LocaleProvider({ children }: { children: React.ReactNode }) {
-  const [locale, setLocaleState] = useState<Locale>(() =>
-    typeof window !== "undefined" ? readLocale() : "en",
+  const pathname = usePathname() ?? "/";
+  const routeLocale = getRouteLocaleFromPathname(pathname);
+  const [englishUiLocale, setEnglishUiLocale] = useState<Locale>(() =>
+    readEnglishUrlLocale(),
   );
 
   useEffect(() => {
-    const syncLocale = () => setLocaleState(readLocale());
+    const syncLocale = () => {
+      if (routeLocale === "ja") return;
+      setEnglishUiLocale(readEnglishUrlLocale());
+    };
     window.addEventListener(LOCALE_CHANGED_EVENT, syncLocale);
     return () => window.removeEventListener(LOCALE_CHANGED_EVENT, syncLocale);
-  }, []);
+  }, [routeLocale]);
 
-  // Hydration rewrites <html lang> from the server tree. Put the active
-  // locale back on the document before paint so type scales match the copy.
+  // Path is source of truth for ja; English URLs keep overlay locales (zh/ko/fr).
+  const locale: Locale =
+    routeLocale === "ja"
+      ? "ja"
+      : englishUiLocale === "ja"
+        ? "en"
+        : englishUiLocale;
+
   useLayoutEffect(() => {
     applyLocale(locale);
-  }, [locale]);
+    if (routeLocale === "ja") {
+      try {
+        safeLocalStorage.setItem(LOCALE_STORAGE_KEY, "ja");
+      } catch {
+        /* ignore */
+      }
+    }
+  }, [locale, routeLocale]);
 
   const setLocale = useCallback((next: Locale) => {
     persistLocale(next);
-    setLocaleState(next);
+    if (next !== "ja") {
+      setEnglishUiLocale(next);
+    }
   }, []);
 
   const value = useMemo(
     () => ({
       locale,
+      routeLocale,
       messages: getMessages(locale),
       setLocale,
     }),
-    [locale, setLocale],
+    [locale, routeLocale, setLocale],
   );
 
   return (
@@ -69,4 +107,10 @@ export function useLocale() {
     throw new Error("useLocale must be used within LocaleProvider");
   }
   return context;
+}
+
+/** True when the active UI language is an overlay on the English URL. */
+export function useIsOverlayLocale() {
+  const { locale } = useLocale();
+  return isOverlayLocale(locale);
 }

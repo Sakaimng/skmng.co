@@ -1,3 +1,4 @@
+import { localizePath } from "@/lib/i18n/routing";
 import { profile } from "@/lib/site";
 
 /**
@@ -8,14 +9,24 @@ import { profile } from "@/lib/site";
  * headings, descriptive prose, and followable internal links. The copy is
  * truthful (taken from the site's own bio), so this is legitimate accessibility
  * markup, not cloaking.
+ *
+ * Both English and Japanese public URLs are listed so crawlers discover `/ja`.
  */
 
-const NAV_LINKS = [
-  { href: "/", label: "Home — photography archive" },
-  { href: "/project", label: "Project" },
-  { href: "/graph", label: "Graph" },
-  { href: "/journal", label: "Journal" },
-  { href: "/info-contact", label: "Info & contact" },
+const NAV_LINK_DEFS = [
+  {
+    englishPath: "/",
+    en: "Home — photography archive",
+    ja: "ホーム——写真アーカイブ",
+  },
+  { englishPath: "/project", en: "Project", ja: "プロジェクト" },
+  { englishPath: "/graph", en: "Graph", ja: "グラフィック" },
+  { englishPath: "/journal", en: "Journal", ja: "ジャーナル" },
+  {
+    englishPath: "/info-contact",
+    en: "Info & contact",
+    ja: "インフォとコンタクト",
+  },
 ] as const;
 
 /**
@@ -28,13 +39,25 @@ export function SrSiteNav() {
   return (
     <nav aria-label="SKMNG site navigation" className="sr-only">
       <ul>
-        {NAV_LINKS.map((link) => (
-          <li key={link.href}>
-            <a href={link.href} tabIndex={-1}>
-              {link.label}
-            </a>
-          </li>
-        ))}
+        {NAV_LINK_DEFS.map((link) => {
+          const enHref = localizePath(link.englishPath, "en");
+          const jaHref = localizePath(link.englishPath, "ja");
+          return (
+            <li key={link.englishPath}>
+              <a href={enHref} tabIndex={-1} hrefLang="en">
+                {link.en}
+              </a>
+              {link.englishPath === "/journal" ? null : (
+                <>
+                  {" · "}
+                  <a href={jaHref} tabIndex={-1} hrefLang="ja">
+                    {link.ja}
+                  </a>
+                </>
+              )}
+            </li>
+          );
+        })}
       </ul>
       <p>
         Contact SKMNG by email at{" "}
@@ -50,6 +73,21 @@ export function SrSiteNav() {
           {profile.bookTitle}
         </a>
         .
+      </p>
+      <p>
+        SKMNGへの連絡はメール（
+        <a href={`mailto:${profile.email}`} tabIndex={-1}>
+          {profile.email}
+        </a>
+        ）または Threads（
+        <a href={profile.threads} rel="me" tabIndex={-1}>
+          @{profile.threadsHandle}
+        </a>
+        ）まで。写真集：
+        <a href={profile.book} tabIndex={-1}>
+          {profile.bookTitle}
+        </a>
+        。
       </p>
     </nav>
   );

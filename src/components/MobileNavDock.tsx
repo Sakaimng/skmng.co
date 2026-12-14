@@ -16,6 +16,11 @@ import { LanguageToggle } from "@/components/LanguageToggle";
 import { useLocale } from "@/components/LocaleProvider";
 import { usePageTransition } from "@/components/PageTransitionProvider";
 import { ThemeToggle } from "@/components/ThemeToggle";
+import {
+  getRouteLocaleFromPathname,
+  localizePath,
+  stripLocalePrefix,
+} from "@/lib/i18n/routing";
 import { closeLanguageMenus } from "@/lib/languageMenu";
 import { NAV_ITEMS, getActiveNavItem } from "@/lib/nav";
 import { profile } from "@/lib/site";
@@ -315,10 +320,18 @@ export function MobileNavDock({
 
   if (hidden) return null;
 
+  const routeLocale = getRouteLocaleFromPathname(currentPath);
+  const barePath = stripLocalePrefix(currentPath);
   const menuLinks = [
-    { href: "/", label: messages.mobileNav.home, index: "00" },
+    {
+      href: localizePath("/", routeLocale),
+      bare: "/",
+      label: messages.mobileNav.home,
+      index: "00",
+    },
     ...NAV_ITEMS.map((item) => ({
-      href: item.href,
+      href: localizePath(item.href, routeLocale),
+      bare: item.href,
       label: messages.nav[item.key],
       index: item.index,
     })),
@@ -377,13 +390,13 @@ export function MobileNavDock({
                   <ul className="mobile-nav-dock__links">
                     {menuLinks.map((item, index) => {
                       const isCurrent =
-                        item.href === "/"
-                          ? currentPath === "/"
-                          : currentPath === item.href ||
-                            currentPath.startsWith(`${item.href}/`);
+                        item.bare === "/"
+                          ? barePath === "/"
+                          : barePath === item.bare ||
+                            barePath.startsWith(`${item.bare}/`);
                       return (
                         <li
-                          key={item.href}
+                          key={item.bare}
                           className="mobile-nav-dock__mask"
                           style={{ "--i": index + 1 } as CSSProperties}
                         >

@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { useLayoutEffect, useSyncExternalStore } from "react";
 
 import { COVER_IMAGE_QUALITY } from "@/lib/imageQuality";
+import { isProjectDetailPath } from "@/lib/i18n/routing";
 import {
   clearWorkEntryCover,
   getWorkEntryCoverSnapshot,
@@ -18,7 +19,7 @@ import {
  */
 export function WorkEntryBridge() {
   const pathname = usePathname();
-  const onProjectDetail = /^\/project\/[^/]+$/.test(pathname);
+  const onProjectDetail = isProjectDetailPath(pathname);
   const coverUrl = useSyncExternalStore(
     subscribeWorkEntryCover,
     getWorkEntryCoverSnapshot,
