@@ -22,6 +22,10 @@ import {
   isReloadKeyboardEvent,
   runHardRefreshOutro,
 } from "@/lib/hardRefreshOutro";
+import {
+  beginSoftNavChromeHandoff,
+  flushSoftNavChromeHandoff,
+} from "@/lib/chromeHandoff";
 import { hideSiteChrome } from "@/lib/siteChrome";
 import {
   WORK_RETURN_DIRECTORY_EVENT,
@@ -100,7 +104,17 @@ export function PageTransitionProvider({
 
     currentPathRef.current = pathname;
 
-    if (!navigatingRef.current) return;
+    if (!navigatingRef.current) {
+      // Hard navigations / back-forward still need a pending chrome flush if
+      // something left the soft-nav lock on (should be rare).
+      flushSoftNavChromeHandoff();
+      return;
+    }
+
+    // Destination layout effects (SiteHeader work chrome, page archive bright)
+    // have already run (children before parent). Flush deferred clears so we
+    // never sit a frame with mix-blend snapped off, then back on.
+    flushSoftNavChromeHandoff();
 
     const targets = getPageTargets();
     if (!targets.length) {
@@ -289,6 +303,8 @@ export function PageTransitionProvider({
     (href: string) => {
       if (href === currentPathRef.current || navigatingRef.current) return;
       navigatingRef.current = true;
+      // Hold light-mode chrome blend flags across the route swap (no one-frame snap).
+      beginSoftNavChromeHandoff();
       // Soft-nav into /graph: provider owns enter — GraphExperience peeks this flag.
       if (href === "/graph") {
         markGraphSoftEnter();
@@ -299,6 +315,7 @@ export function PageTransitionProvider({
 
       if (!targets.length) {
         clearGraphSoftEnter();
+        flushSoftNavChromeHandoff();
         navigatingRef.current = false;
         router.push(href);
         return;

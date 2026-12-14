@@ -276,8 +276,18 @@ html:not(.dark) body[data-home-gallery-over-imagery="1"] header[data-preloading]
    no glass plate. The language cluster stays normal-blend so its clear-glass
    plate does not invert; its label glyphs use difference instead. */
 html:not(.dark) body[data-home-gallery-over-imagery="1"] :is(header.fixed:not([data-preloading]), .live-indicator-wrap, .theme-toggle-wrap, .scroll-hint-wrap),
-html:not(.dark) body[data-archive-chrome-bright="1"] :is(header.fixed:not([data-preloading]), .live-indicator-wrap, .theme-toggle-wrap, .scroll-hint-wrap) {
+html:not(.dark) body[data-archive-chrome-bright="1"] :is(header.fixed:not([data-preloading]), .live-indicator-wrap, .theme-toggle-wrap, .scroll-hint-wrap),
+html:not(.dark) body[data-chrome-blend-freeze="1"] :is(header.fixed:not([data-preloading]), .live-indicator-wrap, .theme-toggle-wrap, .scroll-hint-wrap) {
   mix-blend-mode: difference;
+}
+
+/* Soft-nav freeze: keep white chrome tokens while route attrs swap. */
+html:not(.dark) body[data-chrome-blend-freeze="1"] {
+  --site-chrome-text: var(--color-white);
+}
+
+html:not(.dark) body[data-chrome-blend-freeze="1"] .chrome-toggles-wrap {
+  mix-blend-mode: normal;
 }
 
 /* Dense desktop language cluster — frosted plate behind trigger + open list.

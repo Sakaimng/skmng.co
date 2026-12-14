@@ -456,6 +456,8 @@ export function SiteHeader({
   }, [currentPath, isPreloading, playLandingReveal, isNavInteractive]);
 
   // ── Link hover — soft opacity fade (header chrome only; not contact links) ─
+  // Stable deps: rebinding on every route change + clearProps caused a one-frame
+  // nav label flicker on the first soft navigations.
   useEffect(() => {
     const header = headerRef.current;
     if (!header) return;
@@ -509,14 +511,14 @@ export function SiteHeader({
         triggerEl.addEventListener("pointerleave", onLeave);
         cleanups.push(() => {
           gsap.killTweensOf(spanEl);
-          gsap.set(spanEl, { clearProps: "opacity,transform" });
+          gsap.set(spanEl, { opacity: 1, y: 0 });
           triggerEl.removeEventListener("pointerenter", onEnter);
           triggerEl.removeEventListener("pointerleave", onLeave);
         });
       });
 
     return () => cleanups.forEach((fn) => fn());
-  }, [currentPath]);
+  }, []);
 
   // Home → archive lightbox: keep chrome hidden across route change until the
   // archive lightbox fade brings it back (prevents one-frame nav flash).
