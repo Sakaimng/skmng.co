@@ -55,6 +55,15 @@ export function SoundToggle({ className = "" }: { className?: string }) {
           {soundOn ? messages.chrome.soundOnShort : messages.chrome.soundOffShort}
         </span>
       </span>
+      <span
+        className={`sound-toggle-wave${soundOn ? " is-on" : ""}`}
+        aria-hidden
+      >
+        <span />
+        <span />
+        <span />
+        <span />
+      </span>
     </button>
   );
 }
