@@ -147,11 +147,14 @@ function GradientBackgroundInner() {
     const fallback = fallbackRef.current;
     if (fallback) {
       fallback.style.backgroundImage = cssFallbackBackground(theme, runtime);
-      fallback.style.opacity = String(
-        clampOpacity(runtime.params.opacity * opacityFactorRef.current),
-      );
+      // Only show the CSS plate when WebGL is unavailable or still booting —
+      // never fight the canvas opacity after init.
+      const showFallback = useFallback || !ready;
+      fallback.style.opacity = showFallback
+        ? String(clampOpacity(runtime.params.opacity * opacityFactorRef.current))
+        : "0";
     }
-  }, [theme, pathname, revision, reducedMotion, runtime]);
+  }, [theme, pathname, revision, reducedMotion, runtime, ready, useFallback]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
