@@ -105,7 +105,9 @@ const nextConfig: NextConfig = {
     return [
       { source: "/assets/:path*", headers: immutablePhotoCache },
       { source: "/derived/:path*", headers: immutablePhotoCache },
-      { source: "/graph/:path*", headers: immutablePhotoCache },
+      // `:path+` requires at least one segment so `/graph` (the HTML page) is
+      // not stamped with a year-long immutable cache meant for poster JPEGs.
+      { source: "/graph/:path+", headers: immutablePhotoCache },
     ];
   },
 };
