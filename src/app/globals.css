@@ -5297,11 +5297,28 @@ html[data-book-popup-open="1"] .site-header-grid {
   min-height: 12rem;
 }
 
+.shop-embed-shell {
+  position: relative;
+  width: 100%;
+  min-height: 8rem;
+}
+
 .shop-embed {
   width: 100%;
   /* Let INPRNT inherit site ink / paper; avoid fighting its own layout. */
   color: var(--foreground);
   scroll-margin-top: calc(var(--site-page-pad-top) + 0.5rem);
+}
+
+.shop-embed-status {
+  margin: 1rem 0 0;
+  font-family: var(--site-font-family);
+  font-size: var(--shop-meta, 0.68rem);
+  font-weight: var(--site-font-weight);
+  letter-spacing: var(--type-micro-tracking);
+  line-height: 1.35;
+  color: color-mix(in srgb, var(--foreground) 48%, transparent);
+  text-wrap: pretty;
 }
 
 .shop-page__footer {

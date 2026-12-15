@@ -31,6 +31,8 @@ export const messages = {
       intro: "Browse prints on this page. Checkout is handled on INPRNT.",
       credit: "Prints printed and shipped by INPRNT.",
       galleryLink: "View the full shop on INPRNT",
+      embedUnavailable:
+        "The on-site shop could not load here. Use the INPRNT link below.",
     },
     info: {
       pageTitle: "INFO",
@@ -155,6 +157,8 @@ export const messages = {
       intro: "このページでプリントをご覧ください。決済はINPRNTで行います。",
       credit: "プリントの印刷・配送はINPRNTが行います。",
       galleryLink: "INPRNTでショップを見る",
+      embedUnavailable:
+        "このページでショップを読み込めませんでした。下のINPRNTリンクをご利用ください。",
     },
     info: {
       pageTitle: "INFO",
@@ -279,6 +283,7 @@ export const messages = {
       intro: "請在此頁瀏覽作品。結帳於 INPRNT 完成。",
       credit: "印刷與寄送由 INPRNT 負責。",
       galleryLink: "在 INPRNT 查看完整商店",
+      embedUnavailable: "此頁無法載入商店。請使用下方的 INPRNT 連結。",
     },
     info: {
       pageTitle: "INFO",
@@ -403,6 +408,8 @@ export const messages = {
       intro: "이 페이지에서 프린트를 둘러보세요. 결제는 INPRNT에서 진행됩니다.",
       credit: "프린트 인쇄와 배송은 INPRNT가 담당합니다.",
       galleryLink: "INPRNT에서 숍 보기",
+      embedUnavailable:
+        "이 페이지에서 숍을 불러올 수 없습니다. 아래 INPRNT 링크를 이용해 주세요.",
     },
     info: {
       pageTitle: "INFO",
@@ -527,6 +534,8 @@ export const messages = {
       intro: "Parcourez les tirages sur cette page. Le paiement se fait sur INPRNT.",
       credit: "Tirages imprimés et expédiés par INPRNT.",
       galleryLink: "Voir la boutique complète sur INPRNT",
+      embedUnavailable:
+        "La boutique n’a pas pu se charger ici. Utilisez le lien INPRNT ci-dessous.",
     },
     info: {
       pageTitle: "INFO",
