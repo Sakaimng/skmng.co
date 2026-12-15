@@ -7,6 +7,7 @@ import { usePageTransition } from "@/components/PageTransitionProvider";
 import { LanguageToggle } from "@/components/LanguageToggle";
 import { useLocale } from "@/components/LocaleProvider";
 import { MobileNavDock } from "@/components/MobileNavDock";
+import { SoundToggle } from "@/components/SoundToggle";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { NAV_ITEMS } from "@/lib/nav";
 import { SCRAMBLE_CHARS } from "@/lib/scrambleChars";
@@ -716,12 +717,13 @@ export function SiteHeader({
         </span>
       </div>
 
-      {/* Light / dark — bottom right */}
+      {/* Sound + light / dark — bottom right */}
       <div
         className={`theme-toggle-wrap fixed z-[70] pointer-events-none select-none ${
           workChromeDifference ? "work-chrome-difference" : ""
         } ${isPreloading ? "opacity-0" : "opacity-100"}`}
       >
+        <SoundToggle />
         <ThemeToggle />
       </div>
 

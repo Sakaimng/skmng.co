@@ -130,6 +130,7 @@ export const workAssetManifest: Record<
   ],
   "TSUKASA": [
     ["DSCN1058.jpg", 2400, 3200],
+    ["DSCN1068.jpg", 2400, 3200],
     ["L1000582.jpg", 2400, 3606],
     ["L1061159-2.jpg", 1829, 2439],
     ["L1061187.jpg", 2400, 3200],
