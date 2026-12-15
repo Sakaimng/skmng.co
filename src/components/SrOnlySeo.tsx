@@ -15,6 +15,7 @@ const NAV_LINKS = [
   { href: "/project", label: "Project" },
   { href: "/graph", label: "Graph" },
   { href: "/journal", label: "Journal" },
+  { href: "/shop", label: "Shop" },
   { href: "/info-contact", label: "Info & contact" },
 ] as const;
 

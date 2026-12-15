@@ -5239,3 +5239,101 @@ html[data-book-popup-open="1"] .site-header-grid {
     transition: none;
   }
 }
+
+/* —— Shop (/shop) — scrollable print catalogue; INPRNT embed inherits type —— */
+.shop-page-main {
+  /* Leave room for the floating mobile dock under the embed. */
+  padding-bottom: max(var(--site-page-pad-bottom), var(--mobile-dock-clearance));
+}
+
+.shop-page {
+  --shop-title: clamp(0.78rem, 1.35vh + 0.2rem, 0.95rem);
+  --shop-lead: clamp(0.72rem, 1.2vh + 0.18rem, 0.88rem);
+  --shop-meta: clamp(0.58rem, 1.05vh + 0.18rem, 0.68rem);
+  position: relative;
+  z-index: 10;
+  width: 100%;
+  max-width: 72rem;
+  margin-inline: auto;
+  padding-top: var(--site-page-pad-top);
+  padding-left: var(--site-gutter-left);
+  padding-right: var(--site-gutter-right);
+  padding-bottom: max(3rem, calc(var(--site-chrome-bottom) + 2rem));
+  display: flex;
+  flex-direction: column;
+  gap: var(--site-section-gap);
+}
+
+.shop-page__intro {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  max-width: 36rem;
+}
+
+.shop-page__title {
+  margin: 0;
+  font-family: var(--site-font-family);
+  font-size: var(--shop-title);
+  font-weight: var(--site-font-weight);
+  letter-spacing: 0.01em;
+  line-height: 1.2;
+  color: var(--foreground);
+}
+
+.shop-page__lead {
+  margin: 0;
+  font-family: var(--site-font-family);
+  font-size: var(--shop-lead);
+  font-weight: var(--type-support-weight);
+  letter-spacing: 0;
+  line-height: 1.45;
+  color: color-mix(in srgb, var(--foreground) 72%, transparent);
+  text-wrap: pretty;
+}
+
+.shop-page__embed {
+  width: 100%;
+  min-height: 12rem;
+}
+
+.shop-embed {
+  width: 100%;
+  /* Let INPRNT inherit site ink / paper; avoid fighting its own layout. */
+  color: var(--foreground);
+  scroll-margin-top: calc(var(--site-page-pad-top) + 0.5rem);
+}
+
+.shop-page__footer {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  padding-top: 0.25rem;
+  border-top: 1px solid var(--site-rule);
+}
+
+.shop-page__credit,
+.shop-page__gallery {
+  margin: 0;
+  font-family: var(--site-font-family);
+  font-size: var(--shop-meta);
+  font-weight: var(--site-font-weight);
+  letter-spacing: var(--type-micro-tracking);
+  line-height: 1.35;
+  color: color-mix(in srgb, var(--foreground) 42%, transparent);
+}
+
+.shop-page__gallery .contact-link,
+.shop-page__gallery .contact-link * {
+  font-size: inherit;
+  font-weight: inherit;
+  letter-spacing: inherit;
+  line-height: inherit;
+  text-transform: none;
+  color: var(--foreground) !important;
+}
+
+.shop-page__gallery .contact-link:hover,
+.shop-page__gallery .contact-link:hover * {
+  color: color-mix(in srgb, var(--foreground) 55%, transparent) !important;
+}
