@@ -6,6 +6,7 @@ export const messages = {
       project: "Project",
       graph: "Graph",
       journal: "Journal",
+      shop: "Shop",
       info: "Info",
     },
     chrome: {
@@ -24,6 +25,14 @@ export const messages = {
       openProject: "Open project",
       list: "List",
       slider: "Slider",
+    },
+    shop: {
+      pageTitle: "Shop",
+      intro: "Browse prints on this page. Checkout is handled on INPRNT.",
+      credit: "Prints printed and shipped by INPRNT.",
+      galleryLink: "View the full shop on INPRNT",
+      embedUnavailable:
+        "The on-site shop could not load here. Use the INPRNT link below.",
     },
     info: {
       pageTitle: "INFO",
@@ -96,6 +105,8 @@ export const messages = {
       graphGoTo: "View poster {n}, {title}",
       graphOpenLightbox: "Open detail view of {title}",
       closeBookPopup: "Close book announcement",
+      shopEmbed: "INPRNT print shop",
+      openInprntShop: "View the full shop on INPRNT",
     },
     bookPopup: {
       eyebrow: "Photobook",
@@ -121,6 +132,7 @@ export const messages = {
       project: "プロジェクト",
       graph: "グラフィック",
       journal: "ジャーナル",
+      shop: "ショップ",
       info: "インフォ",
     },
     chrome: {
@@ -139,6 +151,14 @@ export const messages = {
       openProject: "プロジェクトを開く",
       list: "リスト",
       slider: "スライダー",
+    },
+    shop: {
+      pageTitle: "ショップ",
+      intro: "このページでプリントをご覧ください。決済はINPRNTで行います。",
+      credit: "プリントの印刷・配送はINPRNTが行います。",
+      galleryLink: "INPRNTでショップを見る",
+      embedUnavailable:
+        "このページでショップを読み込めませんでした。下のINPRNTリンクをご利用ください。",
     },
     info: {
       pageTitle: "INFO",
@@ -211,6 +231,8 @@ export const messages = {
       graphGoTo: "ポスター{n}「{title}」を表示",
       graphOpenLightbox: "{title}の詳細を開く",
       closeBookPopup: "写真集の案内を閉じる",
+      shopEmbed: "INPRNTプリントショップ",
+      openInprntShop: "INPRNTでショップを見る",
     },
     bookPopup: {
       eyebrow: "写真集",
@@ -236,6 +258,7 @@ export const messages = {
       project: "作品",
       graph: "平面",
       journal: "日誌",
+      shop: "商店",
       info: "資訊",
     },
     chrome: {
@@ -254,6 +277,13 @@ export const messages = {
       openProject: "開啟作品",
       list: "列表",
       slider: "滑動",
+    },
+    shop: {
+      pageTitle: "商店",
+      intro: "請在此頁瀏覽作品。結帳於 INPRNT 完成。",
+      credit: "印刷與寄送由 INPRNT 負責。",
+      galleryLink: "在 INPRNT 查看完整商店",
+      embedUnavailable: "此頁無法載入商店。請使用下方的 INPRNT 連結。",
     },
     info: {
       pageTitle: "INFO",
@@ -326,6 +356,8 @@ export const messages = {
       graphGoTo: "檢視海報 {n}，{title}",
       graphOpenLightbox: "開啟{title}的詳細檢視",
       closeBookPopup: "關閉攝影集公告",
+      shopEmbed: "INPRNT 印刷商店",
+      openInprntShop: "在 INPRNT 查看完整商店",
     },
     bookPopup: {
       eyebrow: "攝影集",
@@ -351,6 +383,7 @@ export const messages = {
       project: "프로젝트",
       graph: "그래픽",
       journal: "저널",
+      shop: "숍",
       info: "인포",
     },
     chrome: {
@@ -369,6 +402,14 @@ export const messages = {
       openProject: "프로젝트 열기",
       list: "리스트",
       slider: "슬라이더",
+    },
+    shop: {
+      pageTitle: "숍",
+      intro: "이 페이지에서 프린트를 둘러보세요. 결제는 INPRNT에서 진행됩니다.",
+      credit: "프린트 인쇄와 배송은 INPRNT가 담당합니다.",
+      galleryLink: "INPRNT에서 숍 보기",
+      embedUnavailable:
+        "이 페이지에서 숍을 불러올 수 없습니다. 아래 INPRNT 링크를 이용해 주세요.",
     },
     info: {
       pageTitle: "INFO",
@@ -441,6 +482,8 @@ export const messages = {
       graphGoTo: "포스터 {n}, {title} 보기",
       graphOpenLightbox: "{title} 상세 보기 열기",
       closeBookPopup: "사진집 안내 닫기",
+      shopEmbed: "INPRNT 프린트 숍",
+      openInprntShop: "INPRNT에서 숍 보기",
     },
     bookPopup: {
       eyebrow: "사진집",
@@ -466,6 +509,7 @@ export const messages = {
       project: "Projet",
       graph: "Graph",
       journal: "Journal",
+      shop: "Boutique",
       info: "Infos",
     },
     chrome: {
@@ -484,6 +528,14 @@ export const messages = {
       openProject: "Ouvrir le projet",
       list: "Liste",
       slider: "Défilement",
+    },
+    shop: {
+      pageTitle: "Boutique",
+      intro: "Parcourez les tirages sur cette page. Le paiement se fait sur INPRNT.",
+      credit: "Tirages imprimés et expédiés par INPRNT.",
+      galleryLink: "Voir la boutique complète sur INPRNT",
+      embedUnavailable:
+        "La boutique n’a pas pu se charger ici. Utilisez le lien INPRNT ci-dessous.",
     },
     info: {
       pageTitle: "INFO",
@@ -556,6 +608,8 @@ export const messages = {
       graphGoTo: "Voir l'affiche {n}, {title}",
       graphOpenLightbox: "Ouvrir le détail de {title}",
       closeBookPopup: "Fermer l'annonce du livre",
+      shopEmbed: "Boutique d'impressions INPRNT",
+      openInprntShop: "Voir la boutique complète sur INPRNT",
     },
     bookPopup: {
       eyebrow: "Livre photo",
