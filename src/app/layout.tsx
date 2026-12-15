@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Analytics } from "@vercel/analytics/next";
+import { BackgroundAudioProvider } from "@/components/BackgroundAudioProvider";
 import { DeferredGlobalSiteHeader } from "@/components/DeferredGlobalSiteHeader";
 import { LocaleProvider } from "@/components/LocaleProvider";
 import { PageTransitionProvider } from "@/components/PageTransitionProvider";
@@ -123,6 +124,7 @@ export default function RootLayout({
         <SrSiteNav />
         <PageTransitionProvider>
           <LocaleProvider>
+            <BackgroundAudioProvider />
             <DeferredGlobalSiteHeader />
             <div id="page-content">{children}</div>
           </LocaleProvider>

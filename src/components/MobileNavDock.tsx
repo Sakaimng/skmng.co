@@ -15,6 +15,7 @@ import Link from "next/link";
 import { LanguageToggle } from "@/components/LanguageToggle";
 import { useLocale } from "@/components/LocaleProvider";
 import { usePageTransition } from "@/components/PageTransitionProvider";
+import { SoundToggle } from "@/components/SoundToggle";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { closeLanguageMenus } from "@/lib/languageMenu";
 import { NAV_ITEMS, getActiveNavItem } from "@/lib/nav";
@@ -87,6 +88,7 @@ export function MobileNavDock({
   const openerRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const themeRef = useRef<HTMLDivElement>(null);
+  const langBarRef = useRef<HTMLDivElement>(null);
   const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const isExpanded = phase === "opening" || phase === "open";
@@ -276,7 +278,16 @@ export function MobileNavDock({
           'a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])',
         ),
         openerRef.current,
-        themeRef.current?.querySelector<HTMLElement>("button") ?? null,
+        ...(langBarRef.current
+          ? Array.from(
+              langBarRef.current.querySelectorAll<HTMLElement>("button"),
+            )
+          : []),
+        ...(themeRef.current
+          ? Array.from(
+              themeRef.current.querySelectorAll<HTMLElement>("button"),
+            )
+          : []),
       ].filter(Boolean) as HTMLElement[];
       if (focusables.length === 0) return;
 
@@ -533,10 +544,11 @@ export function MobileNavDock({
         </button>
         {/* Siblings of the bar button (buttons can't nest): language at its left
             end, light / dark at its right end, the menu button between them. */}
-        <div className="mobile-nav-dock__langbar">
+        <div ref={langBarRef} className="mobile-nav-dock__langbar">
           <LanguageToggle className="mobile-nav-dock__lang-toggle" placement="up" />
         </div>
         <div ref={themeRef} className="mobile-nav-dock__theme">
+          <SoundToggle />
           <ThemeToggle />
         </div>
       </div>
