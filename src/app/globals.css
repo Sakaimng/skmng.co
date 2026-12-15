@@ -3388,24 +3388,22 @@ html[data-locale="fr"] .mobile-nav-dock__bar-word[data-fit="close"] { font-size:
   transform: translateY(0);
 }
 
-/* Sound + light / dark switches — right end of the bar. */
+/* Light / dark alone — right end of the bar (SOUND lives with language). */
 .mobile-nav-dock__theme {
   position: absolute;
   z-index: 3;
   top: 0;
-  right: 0.15rem;
+  right: max(0.45rem, env(safe-area-inset-right, 0px));
   display: flex;
   align-items: center;
-  gap: 0;
   height: var(--mobile-dock-bar);
   pointer-events: auto;
 }
 
-.mobile-nav-dock .mobile-nav-dock__theme .theme-toggle,
-.mobile-nav-dock .mobile-nav-dock__theme .sound-toggle {
+.mobile-nav-dock .mobile-nav-dock__theme .theme-toggle {
   height: var(--mobile-dock-bar);
-  min-width: 40px;
-  padding: 0 0.45rem;
+  min-width: 44px;
+  padding: 0 0.7rem;
   color: var(--foreground) !important;
   font-size: 13px;
   font-weight: 500;
@@ -3415,76 +3413,32 @@ html[data-locale="fr"] .mobile-nav-dock__bar-word[data-fit="close"] { font-size:
   -webkit-tap-highlight-color: transparent;
 }
 
-.mobile-nav-dock .mobile-nav-dock__theme .theme-toggle {
-  min-width: 44px;
-  padding: 0 0.55rem;
-}
-
-.mobile-nav-dock .mobile-nav-dock__theme .theme-toggle *,
-.mobile-nav-dock .mobile-nav-dock__theme .sound-toggle * {
+.mobile-nav-dock .mobile-nav-dock__theme .theme-toggle * {
   color: inherit !important;
 }
 
-.mobile-nav-dock .mobile-nav-dock__theme .theme-toggle::after,
-.mobile-nav-dock .mobile-nav-dock__theme .sound-toggle::after {
+.mobile-nav-dock .mobile-nav-dock__theme .theme-toggle::after {
   display: none;
 }
 
-.mobile-nav-dock .mobile-nav-dock__theme .theme-toggle:focus-visible,
-.mobile-nav-dock .mobile-nav-dock__theme .sound-toggle:focus-visible {
+.mobile-nav-dock .mobile-nav-dock__theme .theme-toggle:focus-visible {
   outline-offset: -4px;
   border-radius: var(--mobile-dock-radius-bar);
 }
 
-/* Short ON/OFF labels + no leading dot — keeps SOUND beside LIGHT on narrow docks. */
-.mobile-nav-dock .mobile-nav-dock__theme .sound-toggle-label__full {
-  display: none;
-}
-
-.mobile-nav-dock .mobile-nav-dock__theme .sound-toggle-label__short {
-  display: inline;
-}
-
-.mobile-nav-dock .mobile-nav-dock__theme .sound-toggle-dot-slot {
-  display: none;
-}
-
 html[lang="zh-Hant"] .mobile-nav-dock__theme .theme-toggle,
-html[data-locale="zh-Hant"] .mobile-nav-dock__theme .theme-toggle,
-html[lang="zh-Hant"] .mobile-nav-dock__theme .sound-toggle,
-html[data-locale="zh-Hant"] .mobile-nav-dock__theme .sound-toggle {
+html[data-locale="zh-Hant"] .mobile-nav-dock__theme .theme-toggle {
   font-size: calc(13px * 1.52);
 }
 
 html[lang="ko"] .mobile-nav-dock__theme .theme-toggle,
-html[data-locale="ko"] .mobile-nav-dock__theme .theme-toggle,
-html[lang="ko"] .mobile-nav-dock__theme .sound-toggle,
-html[data-locale="ko"] .mobile-nav-dock__theme .sound-toggle {
+html[data-locale="ko"] .mobile-nav-dock__theme .theme-toggle {
   font-size: calc(13px * 1.16);
 }
 
 html[lang="fr"] .mobile-nav-dock__theme .theme-toggle,
-html[data-locale="fr"] .mobile-nav-dock__theme .theme-toggle,
-html[lang="fr"] .mobile-nav-dock__theme .sound-toggle,
-html[data-locale="fr"] .mobile-nav-dock__theme .sound-toggle {
+html[data-locale="fr"] .mobile-nav-dock__theme .theme-toggle {
   font-size: calc(13px * 0.9);
-}
-
-/* Give ON/OFF + LIGHT room beside the centred MENU pill on small phones. */
-@media (max-width: 400px) {
-  .mobile-nav-dock {
-    --mobile-dock-pill-width: 5.35rem;
-  }
-
-  :root {
-    --mobile-dock-inset-x: 4.5%;
-  }
-
-  .mobile-nav-dock .mobile-nav-dock__theme .theme-toggle,
-  .mobile-nav-dock .mobile-nav-dock__theme .sound-toggle {
-    padding: 0 0.32rem;
-    letter-spacing: 0.04em;
-  }
 }
 
 
@@ -3730,9 +3684,9 @@ html[data-locale="fr"] .mobile-nav-dock__theme .sound-toggle {
   padding: 0.05rem 0;
 }
 
-/* Language — left end of the bar, mirroring the light / dark switch. The cell
-   spans the bar so the list can open upward at the full width of the nav
-   menu; only the trigger takes pointer events. */
+/* Language + sound — left of MENU (EN · ON/OFF · MENU). The cell spans the
+   bar so the language list can open upward at full width; only controls
+   take pointer events. */
 .mobile-nav-dock__langbar {
   position: absolute;
   z-index: 3;
@@ -3740,9 +3694,10 @@ html[data-locale="fr"] .mobile-nav-dock__theme .sound-toggle {
   right: 0;
   left: 0;
   height: var(--mobile-dock-bar);
-  padding-left: 0.45rem;
+  padding-left: max(0.45rem, env(safe-area-inset-left, 0px));
   display: flex;
   align-items: center;
+  gap: 0.05rem;
   pointer-events: none;
 }
 
@@ -3754,7 +3709,7 @@ html[data-locale="fr"] .mobile-nav-dock__theme .sound-toggle {
 .mobile-nav-dock .mobile-nav-dock__langbar .language-menu__trigger {
   height: var(--mobile-dock-bar);
   min-width: 44px;
-  padding: 0 0.7rem;
+  padding: 0 0.55rem;
   justify-content: center;
   font-size: 1rem;
   font-weight: 500;
@@ -3767,6 +3722,77 @@ html[data-locale="fr"] .mobile-nav-dock__theme .sound-toggle {
 
 .mobile-nav-dock .mobile-nav-dock__langbar .language-menu__trigger::after {
   display: none;
+}
+
+/* SOUND — short ON/OFF between language and the centred MENU pill. */
+.mobile-nav-dock .mobile-nav-dock__langbar .sound-toggle {
+  height: var(--mobile-dock-bar);
+  min-width: 44px;
+  padding: 0 0.5rem;
+  color: var(--foreground) !important;
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  text-transform: none;
+  cursor: pointer;
+  pointer-events: auto;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.mobile-nav-dock .mobile-nav-dock__langbar .sound-toggle * {
+  color: inherit !important;
+}
+
+.mobile-nav-dock .mobile-nav-dock__langbar .sound-toggle::after {
+  display: none;
+}
+
+.mobile-nav-dock .mobile-nav-dock__langbar .sound-toggle:focus-visible {
+  outline-offset: -4px;
+  border-radius: var(--mobile-dock-radius-bar);
+}
+
+.mobile-nav-dock .mobile-nav-dock__langbar .sound-toggle-label__full {
+  display: none;
+}
+
+.mobile-nav-dock .mobile-nav-dock__langbar .sound-toggle-label__short {
+  display: inline;
+}
+
+.mobile-nav-dock .mobile-nav-dock__langbar .sound-toggle-dot-slot {
+  display: none;
+}
+
+html[lang="zh-Hant"] .mobile-nav-dock__langbar .sound-toggle,
+html[data-locale="zh-Hant"] .mobile-nav-dock__langbar .sound-toggle {
+  font-size: calc(13px * 1.52);
+}
+
+html[lang="ko"] .mobile-nav-dock__langbar .sound-toggle,
+html[data-locale="ko"] .mobile-nav-dock__langbar .sound-toggle {
+  font-size: calc(13px * 1.16);
+}
+
+html[lang="fr"] .mobile-nav-dock__langbar .sound-toggle,
+html[data-locale="fr"] .mobile-nav-dock__langbar .sound-toggle {
+  font-size: calc(13px * 0.9);
+}
+
+/* At ≤360px, give EN + ON/OFF a little more runway before the centred MENU. */
+@media (max-width: 360px) {
+  :root {
+    --mobile-dock-inset-x: 6%;
+  }
+
+  .mobile-nav-dock {
+    --mobile-dock-pill-width: 5.25rem;
+  }
+
+  .mobile-nav-dock .mobile-nav-dock__langbar .language-menu__trigger,
+  .mobile-nav-dock .mobile-nav-dock__langbar .sound-toggle {
+    padding: 0 0.4rem;
+  }
 }
 
 /* The list opens over the page and the nav menu, as wide as the nav menu.
