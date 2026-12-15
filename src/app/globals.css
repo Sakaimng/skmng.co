@@ -3779,19 +3779,27 @@ html[data-locale="fr"] .mobile-nav-dock__langbar .sound-toggle {
   font-size: calc(13px * 0.9);
 }
 
-/* At ≤360px, give EN + ON/OFF a little more runway before the centred MENU. */
-@media (max-width: 360px) {
+/* Mid phones: slightly wider bar + shorter MENU so EN + ON/OFF clear the pill
+   (Kai’s wave bars add a few px beside the short label). */
+@media (max-width: 390px) {
   :root {
     --mobile-dock-inset-x: 6%;
   }
 
   .mobile-nav-dock {
-    --mobile-dock-pill-width: 5.25rem;
+    --mobile-dock-pill-width: 5.5rem;
   }
 
   .mobile-nav-dock .mobile-nav-dock__langbar .language-menu__trigger,
   .mobile-nav-dock .mobile-nav-dock__langbar .sound-toggle {
     padding: 0 0.4rem;
+    gap: 0.35rem;
+  }
+}
+
+@media (max-width: 360px) {
+  .mobile-nav-dock {
+    --mobile-dock-pill-width: 5.25rem;
   }
 }
 
