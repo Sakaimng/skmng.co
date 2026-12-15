@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Analytics } from "@vercel/analytics/next";
 import { DeferredGlobalSiteHeader } from "@/components/DeferredGlobalSiteHeader";
+import { GradientBackground } from "@/components/GradientBackground";
 import { LocaleProvider } from "@/components/LocaleProvider";
 import { PageTransitionProvider } from "@/components/PageTransitionProvider";
 import { SeoJsonLd } from "@/components/SeoJsonLd";
@@ -121,6 +122,7 @@ export default function RootLayout({
           Skip to content
         </a>
         <SrSiteNav />
+        <GradientBackground />
         <PageTransitionProvider>
           <LocaleProvider>
             <DeferredGlobalSiteHeader />

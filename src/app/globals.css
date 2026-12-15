@@ -5239,3 +5239,265 @@ html[data-book-popup-open="1"] .site-header-grid {
     transition: none;
   }
 }
+
+/* -------------------------------------------------------------------------- */
+/* Atmospheric gradient background (WebGL + CSS fallback)                     */
+/* Tunables live in src/lib/gradient/config.ts — keep this layer passive.     */
+/* -------------------------------------------------------------------------- */
+
+.skmng-gradient-canvas,
+.skmng-gradient-fallback {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  contain: strict;
+  /* Avoid layout shift: reserved full-viewport layer, no size animation. */
+  transform: translateZ(0);
+}
+
+.skmng-gradient-canvas {
+  display: block;
+  /* Upscale the low-res buffer with a soft filter — matches the blurred look. */
+  image-rendering: auto;
+}
+
+.skmng-gradient-fallback {
+  background-color: var(--background);
+  background-repeat: no-repeat;
+  background-size: cover;
+  transition: opacity 0.45s var(--ease-standard);
+}
+
+/* Content stacks above the fixed field; shells go transparent so it reads. */
+html[data-skmng-gradient="1"] [data-page-shell] {
+  position: relative;
+  z-index: 1;
+}
+
+html[data-skmng-gradient="1"] body {
+  background-color: transparent;
+}
+
+/* Dark: fully clear so the ribbon reads in the gaps. */
+html.dark[data-skmng-gradient="1"] .sb-archive,
+html.dark[data-skmng-gradient="1"] .info-about,
+html.dark[data-skmng-gradient="1"] .project-gallery,
+html.dark[data-skmng-gradient="1"] .project-case {
+  background: transparent;
+}
+
+html.dark[data-skmng-gradient="1"] :is(
+  main.bg-background,
+  .graph-page.bg-background,
+  [data-work-root].bg-background
+) {
+  background-color: transparent !important;
+}
+
+/*
+  Light: thin paper wash so the pale ribbon still reads, without relying on
+  difference-blend chrome (white-on-wash was washing out the header).
+*/
+/* Archive keeps a clear plate — difference-blend chrome expects photo contrast. */
+html[data-skmng-gradient="1"]:not(.dark) .sb-archive {
+  background: transparent;
+}
+
+html[data-skmng-gradient="1"]:not(.dark) .info-about,
+html[data-skmng-gradient="1"]:not(.dark) .project-gallery,
+html[data-skmng-gradient="1"]:not(.dark) .project-case {
+  background: color-mix(in srgb, var(--background) 22%, transparent);
+}
+
+html[data-skmng-gradient="1"]:not(.dark) :is(
+  main.bg-background,
+  .graph-page.bg-background,
+  [data-work-root].bg-background
+) {
+  background-color: color-mix(in srgb, var(--background) 22%, transparent) !important;
+}
+
+/* Work light chrome: drop difference blend while the atmospheric field is on. */
+html[data-skmng-gradient="1"]:not(.dark) :is(html, body)[data-work-chrome="1"] {
+  --site-chrome-text: var(--foreground);
+}
+
+html[data-skmng-gradient="1"]:not(.dark)
+  :is(html, body)[data-work-chrome="1"]
+  .work-chrome-difference {
+  mix-blend-mode: normal;
+  color: var(--foreground);
+}
+
+html[data-skmng-gradient="1"]:not(.dark)
+  :is(html, body)[data-work-chrome="1"]
+  .work-chrome-difference
+  :is(.site-chrome-text, .site-chrome-text *) {
+  color: var(--foreground);
+}
+
+html[data-skmng-gradient="1"]:not(.dark)
+  :is(html, body)[data-work-chrome="1"]
+  .work-chrome-difference
+  .work-next-project-label,
+html[data-skmng-gradient="1"]:not(.dark)
+  :is(html, body)[data-work-chrome="1"]
+  .work-chrome-difference
+  .work-next-project-label-fill {
+  color: var(--foreground);
+}
+
+/* Keep solid plates where photography / copy must not wash through. */
+html[data-skmng-gradient="1"] :is(
+  [data-preloader-root],
+  .sb-viewer-layer,
+  .work-transition-veil,
+  .work-project-transition-overlay,
+  [data-hard-refresh-overlay]
+) {
+  background-color: var(--background);
+}
+
+/* Soft editorial scrim on text-led pages — keeps contrast without hiding the field. */
+html[data-skmng-gradient="1"][data-gradient-scrim="1"] #page-content::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background: color-mix(in srgb, var(--background) 42%, transparent);
+}
+
+html[data-skmng-gradient="1"]:not(.dark)[data-gradient-scrim="1"] #page-content::before {
+  background: color-mix(in srgb, var(--background) 28%, transparent);
+}
+
+html[data-skmng-gradient="1"][data-gradient-scrim="1"] #page-content > * {
+  position: relative;
+  z-index: 1;
+}
+
+.skmng-gradient-debug-launch,
+.skmng-gradient-debug {
+  position: fixed;
+  z-index: 200;
+  font-family: var(--site-font-family);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--foreground);
+  background: color-mix(in srgb, var(--background) 88%, transparent);
+  border: 1px solid var(--glass-border);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  box-shadow: var(--glass-shadow);
+}
+
+.skmng-gradient-debug-launch {
+  right: max(0.75rem, env(safe-area-inset-right));
+  bottom: max(4.5rem, env(safe-area-inset-bottom));
+  padding: 0.45rem 0.65rem;
+  border-radius: 8px;
+  text-transform: uppercase;
+}
+
+.skmng-gradient-debug {
+  right: max(0.75rem, env(safe-area-inset-right));
+  bottom: max(4.5rem, env(safe-area-inset-bottom));
+  width: min(20rem, calc(100vw - 1.5rem));
+  max-height: min(70dvh, 32rem);
+  overflow: auto;
+  padding: 0.75rem 0.85rem 0.9rem;
+  border-radius: 12px;
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+.skmng-gradient-debug__head {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.65rem;
+}
+
+.skmng-gradient-debug__head strong {
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.skmng-gradient-debug__head span {
+  opacity: 0.65;
+  margin-right: auto;
+}
+
+.skmng-gradient-debug__head button {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  padding: 0.1rem 0.35rem;
+  cursor: pointer;
+}
+
+.skmng-gradient-debug__row {
+  display: grid;
+  gap: 0.2rem;
+  margin-bottom: 0.45rem;
+}
+
+.skmng-gradient-debug__row span {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.skmng-gradient-debug__row em {
+  font-style: normal;
+  opacity: 0.6;
+  font-variant-numeric: tabular-nums;
+}
+
+.skmng-gradient-debug__row select,
+.skmng-gradient-debug__row input[type="range"] {
+  width: 100%;
+}
+
+.skmng-gradient-debug__blurb,
+.skmng-gradient-debug__hint {
+  margin: 0 0 0.65rem;
+  opacity: 0.7;
+  line-height: 1.35;
+}
+
+.skmng-gradient-debug__hint code {
+  font-size: 0.95em;
+}
+
+.skmng-gradient-debug__swatches {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 0.35rem;
+  margin: 0.55rem 0 0.65rem;
+}
+
+.skmng-gradient-debug__swatch {
+  display: grid;
+  gap: 0.2rem;
+  justify-items: center;
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  opacity: 0.85;
+}
+
+.skmng-gradient-debug__swatch input[type="color"] {
+  width: 100%;
+  height: 1.6rem;
+  padding: 0;
+  border: 1px solid var(--glass-border);
+  border-radius: 6px;
+  background: transparent;
+}

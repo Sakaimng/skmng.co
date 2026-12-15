@@ -757,6 +757,7 @@ export function WorkExperience({ projects, selectedSlug }: WorkExperienceProps) 
       <div
         ref={rootRef}
         data-page-content
+        data-work-root
         className={[
           "relative min-h-[100dvh] bg-background",
           selectedSlug && !returningToDirectory
