@@ -1,3 +1,4 @@
+import { SHOP_PUBLIC } from "@/lib/nav";
 import { profile } from "@/lib/site";
 
 /**
@@ -10,13 +11,14 @@ import { profile } from "@/lib/site";
  * markup, not cloaking.
  */
 
-const NAV_LINKS = [
+const NAV_LINKS: readonly { href: string; label: string }[] = [
   { href: "/", label: "Home — photography archive" },
   { href: "/project", label: "Project" },
   { href: "/graph", label: "Graph" },
   { href: "/journal", label: "Journal" },
+  ...(SHOP_PUBLIC ? [{ href: "/shop", label: "Shop" }] : []),
   { href: "/info-contact", label: "Info & contact" },
-] as const;
+];
 
 /**
  * Real `<a href>` links so internal pages are discoverable by crawlers. They stay

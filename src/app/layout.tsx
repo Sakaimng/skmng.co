@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Analytics } from "@vercel/analytics/next";
+import { BackgroundAudioProvider } from "@/components/BackgroundAudioProvider";
 import { DeferredGlobalSiteHeader } from "@/components/DeferredGlobalSiteHeader";
 import { LocaleProvider } from "@/components/LocaleProvider";
 import { PageTransitionProvider } from "@/components/PageTransitionProvider";
@@ -84,6 +85,9 @@ export const metadata: Metadata = {
       "Tokyo based visual storyteller — photography archive and visual portfolio.",
     images: [defaultOgImagePath],
   },
+  other: {
+    "p:domain_verify": "4783b5e8e0c07df3a8cb10535cf48683",
+  },
 };
 
 export default function RootLayout({
@@ -123,6 +127,7 @@ export default function RootLayout({
         <SrSiteNav />
         <PageTransitionProvider>
           <LocaleProvider>
+            <BackgroundAudioProvider />
             <DeferredGlobalSiteHeader />
             <div id="page-content">{children}</div>
           </LocaleProvider>

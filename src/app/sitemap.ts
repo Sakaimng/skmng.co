@@ -1,4 +1,5 @@
 import type { MetadataRoute } from "next";
+import { SHOP_PUBLIC } from "@/lib/nav";
 import { siteUrl } from "@/lib/site";
 import { getWorkProjects } from "@/lib/works.server";
 
@@ -32,6 +33,16 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       changeFrequency: "weekly",
       priority: 0.8,
     },
+    ...(SHOP_PUBLIC
+      ? [
+          {
+            url: `${base}/shop`,
+            lastModified: now,
+            changeFrequency: "weekly" as const,
+            priority: 0.75,
+          },
+        ]
+      : []),
     {
       url: `${base}/info-contact`,
       lastModified: now,

@@ -15,6 +15,7 @@ import Link from "next/link";
 import { LanguageToggle } from "@/components/LanguageToggle";
 import { useLocale } from "@/components/LocaleProvider";
 import { usePageTransition } from "@/components/PageTransitionProvider";
+import { SoundToggle } from "@/components/SoundToggle";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { closeLanguageMenus } from "@/lib/languageMenu";
 import { NAV_ITEMS, getActiveNavItem } from "@/lib/nav";
@@ -531,10 +532,11 @@ export function MobileNavDock({
             </span>
           </span>
         </button>
-        {/* Siblings of the bar button (buttons can't nest): language at its left
-            end, light / dark at its right end, the menu button between them. */}
+        {/* Siblings of the bar button (buttons can't nest): language + sound on
+            the left (EN · SOUND · MENU), light / dark alone on the right. */}
         <div className="mobile-nav-dock__langbar">
           <LanguageToggle className="mobile-nav-dock__lang-toggle" placement="up" />
+          <SoundToggle />
         </div>
         <div ref={themeRef} className="mobile-nav-dock__theme">
           <ThemeToggle />

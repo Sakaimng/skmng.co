@@ -34,7 +34,14 @@ export function useNavBand(
       const rootRect = root.getBoundingClientRect();
       const header = document.querySelector<HTMLElement>(".site-header-grid");
       const headerRect = header?.getBoundingClientRect();
-      const headerReady = Boolean(headerRect && headerRect.height > 0);
+      // Ignore the desktop mid-nav while it is hidden (mobile dock layout).
+      const headerReady = Boolean(
+        header &&
+          headerRect &&
+          headerRect.height > 0 &&
+          headerRect.width > 0 &&
+          getComputedStyle(header).display !== "none",
+      );
 
       const navTop = headerReady
         ? headerRect!.top
@@ -68,7 +75,10 @@ export function useNavBand(
       if (header) ro.observe(header);
     };
     watchHeader();
+
     window.addEventListener("resize", measure);
+    window.visualViewport?.addEventListener("resize", measure);
+    window.visualViewport?.addEventListener("scroll", measure);
 
     const mo = new MutationObserver(() => {
       const header = document.querySelector(".site-header-grid");
@@ -89,6 +99,8 @@ export function useNavBand(
       mo.disconnect();
       ro.disconnect();
       window.removeEventListener("resize", measure);
+      window.visualViewport?.removeEventListener("resize", measure);
+      window.visualViewport?.removeEventListener("scroll", measure);
     };
   }, [clearancePx, rootRef]);
 
