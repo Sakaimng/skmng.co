@@ -17,6 +17,7 @@ import { useLocale } from "@/components/LocaleProvider";
 import { usePageTransition } from "@/components/PageTransitionProvider";
 import { SoundToggle } from "@/components/SoundToggle";
 import { ThemeToggle } from "@/components/ThemeToggle";
+import { syncBackgroundAudioPlayback } from "@/lib/backgroundAudio";
 import { closeLanguageMenus } from "@/lib/languageMenu";
 import { NAV_ITEMS, getActiveNavItem } from "@/lib/nav";
 import { profile } from "@/lib/site";
@@ -310,6 +311,8 @@ export function MobileNavDock({
       setPhase("closed");
       unlockBodyScroll();
       navigate(href);
+      // Body scroll-lock (position:fixed) can pause <audio> on iOS; heal ASAP.
+      requestAnimationFrame(() => syncBackgroundAudioPlayback());
     },
     [interactive, navigate],
   );

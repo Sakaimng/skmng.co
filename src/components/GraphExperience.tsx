@@ -3,10 +3,18 @@
 import { useEffect, useLayoutEffect, useRef } from "react";
 import { gsap } from "gsap";
 
-import { GraphPosterGallery } from "@/components/GraphPosterGallery";
+import dynamic from "next/dynamic";
 import { GRAPH_LEAVE_OUTRO_EVENT } from "@/components/PageTransitionProvider";
 import type { GraphPoster } from "@/lib/graph";
 import { clearGraphSoftEnter, peekGraphSoftEnter } from "@/lib/graphNav";
+
+const GraphPosterGallery = dynamic(
+  () =>
+    import("@/components/GraphPosterGallery").then(
+      (m) => m.GraphPosterGallery,
+    ),
+  { ssr: false },
+);
 
 const GRAPH_LEAVE_OUTRO_S = 0.4;
 const GRAPH_LEAVE_BLUR_PX = 14;

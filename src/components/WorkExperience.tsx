@@ -11,13 +11,27 @@ import {
 import { useRouter } from "next/navigation";
 import { gsap } from "gsap";
 
+import dynamic from "next/dynamic";
 import {
   WorkHoverBackground,
   type WorkHoverBackgroundHandle,
 } from "@/components/WorkHoverBackground";
-import { ProjectGallery } from "@/components/ProjectGallery";
-import { WorkProjectScroll } from "@/components/WorkProjectScroll";
 import { WORK_LEAVE_OUTRO_EVENT } from "@/components/PageTransitionProvider";
+
+const ProjectGallery = dynamic(
+  () =>
+    import("@/components/ProjectGallery").then((m) => m.ProjectGallery),
+  { ssr: false },
+);
+
+const WorkProjectScroll = dynamic(
+  () =>
+    import("@/components/WorkProjectScroll").then(
+      (m) => m.WorkProjectScroll,
+    ),
+  { ssr: false },
+);
+
 import {
   clearWorkTitlePins,
   readWorkTitlePins,

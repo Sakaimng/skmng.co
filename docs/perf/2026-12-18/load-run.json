@@ -1,0 +1,410 @@
+[
+ {
+  "engine": "chromium",
+  "profile": "desktop-1440",
+  "route": "home",
+  "path": "/",
+  "cache": "cold",
+  "runs": 1,
+  "ttfb": 21,
+  "fcp": 516,
+  "lcp": 516,
+  "cls": 0,
+  "tbt": 0,
+  "load": 51,
+  "lcpEl": "P",
+  "shiftSources": [],
+  "requests": 8,
+  "kb": {
+   "document": 12,
+   "script": 0,
+   "stylesheet": 0,
+   "image": 71,
+   "font": 0,
+   "other": 1
+  },
+  "transferKB": 0,
+  "failed": [
+   "500 tp://127.0.0.1:3020/_next/static/media/skmng.coFaviconDarkMode.0k9h4z~oya.2x.png",
+   "500 p://127.0.0.1:3020/_next/static/media/skmng.coFaviconLightMode.0idjgzzwxsieo.png"
+  ],
+  "errors": [
+   "console.error: Failed to load resource: the server responded with a status of 500 (Internal Server Error)"
+  ],
+  "runErrors": []
+ },
+ {
+  "engine": "chromium",
+  "profile": "desktop-1440",
+  "route": "home",
+  "path": "/",
+  "cache": "warm",
+  "runs": 1,
+  "ttfb": 7,
+  "fcp": 136,
+  "lcp": 136,
+  "cls": 0,
+  "tbt": 0,
+  "load": 32,
+  "lcpEl": "P",
+  "shiftSources": [],
+  "requests": 8,
+  "kb": {
+   "document": 12,
+   "script": 0,
+   "stylesheet": 0,
+   "image": 0,
+   "font": 0,
+   "other": 1
+  },
+  "transferKB": 0,
+  "failed": [
+   "500 tp://127.0.0.1:3020/_next/static/media/skmng.coFaviconDarkMode.0k9h4z~oya.2x.png",
+   "500 p://127.0.0.1:3020/_next/static/media/skmng.coFaviconLightMode.0idjgzzwxsieo.png"
+  ],
+  "errors": [
+   "console.error: Failed to load resource: the server responded with a status of 500 (Internal Server Error)"
+  ],
+  "runErrors": []
+ },
+ {
+  "engine": "chromium",
+  "profile": "desktop-1440",
+  "route": "project-index",
+  "path": "/project",
+  "cache": "cold",
+  "runs": 1,
+  "ttfb": 3,
+  "fcp": 72,
+  "lcp": 72,
+  "cls": 0,
+  "tbt": 0,
+  "load": 33,
+  "lcpEl": "P",
+  "shiftSources": [],
+  "requests": 3,
+  "kb": {
+   "document": 9,
+   "script": 0,
+   "stylesheet": 0,
+   "image": 0,
+   "font": 0,
+   "other": 1
+  },
+  "transferKB": 0,
+  "failed": [
+   "500 tp://127.0.0.1:3020/_next/static/media/skmng.coFaviconDarkMode.0k9h4z~oya.2x.png",
+   "500 p://127.0.0.1:3020/_next/static/media/skmng.coFaviconLightMode.0idjgzzwxsieo.png"
+  ],
+  "errors": [
+   "console.error: Failed to load resource: the server responded with a status of 500 (Internal Server Error)"
+  ],
+  "runErrors": []
+ },
+ {
+  "engine": "chromium",
+  "profile": "desktop-1440",
+  "route": "project-index",
+  "path": "/project",
+  "cache": "warm",
+  "runs": 1,
+  "ttfb": 3,
+  "fcp": 80,
+  "lcp": 80,
+  "cls": 0,
+  "tbt": 0,
+  "load": 33,
+  "lcpEl": "P",
+  "shiftSources": [],
+  "requests": 3,
+  "kb": {
+   "document": 0,
+   "script": 0,
+   "stylesheet": 0,
+   "image": 0,
+   "font": 0,
+   "other": 1
+  },
+  "transferKB": 0,
+  "failed": [
+   "500 tp://127.0.0.1:3020/_next/static/media/skmng.coFaviconDarkMode.0k9h4z~oya.2x.png",
+   "500 p://127.0.0.1:3020/_next/static/media/skmng.coFaviconLightMode.0idjgzzwxsieo.png"
+  ],
+  "errors": [
+   "console.error: Failed to load resource: the server responded with a status of 500 (Internal Server Error)"
+  ],
+  "runErrors": []
+ },
+ {
+  "engine": "chromium",
+  "profile": "desktop-1440",
+  "route": "info",
+  "path": "/info-contact",
+  "cache": "cold",
+  "runs": 1,
+  "ttfb": 3,
+  "fcp": 52,
+  "lcp": 52,
+  "cls": 0,
+  "tbt": 0,
+  "load": 26,
+  "lcpEl": "P.info-about__para",
+  "shiftSources": [],
+  "requests": 3,
+  "kb": {
+   "document": 7,
+   "script": 0,
+   "stylesheet": 0,
+   "image": 0,
+   "font": 0,
+   "other": 1
+  },
+  "transferKB": 0,
+  "failed": [
+   "500 tp://127.0.0.1:3020/_next/static/media/skmng.coFaviconDarkMode.0k9h4z~oya.2x.png",
+   "500 p://127.0.0.1:3020/_next/static/media/skmng.coFaviconLightMode.0idjgzzwxsieo.png"
+  ],
+  "errors": [
+   "console.error: Failed to load resource: the server responded with a status of 500 (Internal Server Error)"
+  ],
+  "runErrors": []
+ },
+ {
+  "engine": "chromium",
+  "profile": "desktop-1440",
+  "route": "info",
+  "path": "/info-contact",
+  "cache": "warm",
+  "runs": 1,
+  "ttfb": 2,
+  "fcp": 32,
+  "lcp": 32,
+  "cls": 0,
+  "tbt": 0,
+  "load": 24,
+  "lcpEl": "P.info-about__para",
+  "shiftSources": [],
+  "requests": 3,
+  "kb": {
+   "document": 0,
+   "script": 0,
+   "stylesheet": 0,
+   "image": 0,
+   "font": 0,
+   "other": 1
+  },
+  "transferKB": 0,
+  "failed": [
+   "500 tp://127.0.0.1:3020/_next/static/media/skmng.coFaviconDarkMode.0k9h4z~oya.2x.png",
+   "500 p://127.0.0.1:3020/_next/static/media/skmng.coFaviconLightMode.0idjgzzwxsieo.png"
+  ],
+  "errors": [
+   "console.error: Failed to load resource: the server responded with a status of 500 (Internal Server Error)"
+  ],
+  "runErrors": []
+ },
+ {
+  "engine": "chromium",
+  "profile": "mobile-390-throttled",
+  "route": "home",
+  "path": "/",
+  "cache": "cold",
+  "runs": 1,
+  "ttfb": 564,
+  "fcp": 1408,
+  "lcp": 1408,
+  "cls": 0,
+  "tbt": 0,
+  "load": 3534,
+  "lcpEl": "P",
+  "shiftSources": [],
+  "requests": 8,
+  "kb": {
+   "document": 12,
+   "script": 0,
+   "stylesheet": 0,
+   "image": 71,
+   "font": 0,
+   "other": 1
+  },
+  "transferKB": 0,
+  "failed": [
+   "500 tp://127.0.0.1:3020/_next/static/media/skmng.coFaviconDarkMode.0k9h4z~oya.2x.png",
+   "500 p://127.0.0.1:3020/_next/static/media/skmng.coFaviconLightMode.0idjgzzwxsieo.png"
+  ],
+  "errors": [
+   "console.error: Failed to load resource: the server responded with a status of 500 (Internal Server Error)"
+  ],
+  "runErrors": []
+ },
+ {
+  "engine": "chromium",
+  "profile": "mobile-390-throttled",
+  "route": "home",
+  "path": "/",
+  "cache": "warm",
+  "runs": 1,
+  "ttfb": 566,
+  "fcp": 1380,
+  "lcp": 1380,
+  "cls": 0,
+  "tbt": 0,
+  "load": 3297,
+  "lcpEl": "P",
+  "shiftSources": [],
+  "requests": 8,
+  "kb": {
+   "document": 12,
+   "script": 0,
+   "stylesheet": 0,
+   "image": 0,
+   "font": 0,
+   "other": 1
+  },
+  "transferKB": 0,
+  "failed": [
+   "500 tp://127.0.0.1:3020/_next/static/media/skmng.coFaviconDarkMode.0k9h4z~oya.2x.png",
+   "500 p://127.0.0.1:3020/_next/static/media/skmng.coFaviconLightMode.0idjgzzwxsieo.png"
+  ],
+  "errors": [
+   "console.error: Failed to load resource: the server responded with a status of 500 (Internal Server Error)"
+  ],
+  "runErrors": []
+ },
+ {
+  "engine": "chromium",
+  "profile": "mobile-390-throttled",
+  "route": "project-index",
+  "path": "/project",
+  "cache": "cold",
+  "runs": 1,
+  "ttfb": 564,
+  "fcp": 1452,
+  "lcp": 1452,
+  "cls": 0,
+  "tbt": 0,
+  "load": 3335,
+  "lcpEl": "P",
+  "shiftSources": [],
+  "requests": 3,
+  "kb": {
+   "document": 9,
+   "script": 0,
+   "stylesheet": 0,
+   "image": 0,
+   "font": 0,
+   "other": 1
+  },
+  "transferKB": 0,
+  "failed": [
+   "500 tp://127.0.0.1:3020/_next/static/media/skmng.coFaviconDarkMode.0k9h4z~oya.2x.png",
+   "500 p://127.0.0.1:3020/_next/static/media/skmng.coFaviconLightMode.0idjgzzwxsieo.png"
+  ],
+  "errors": [
+   "console.error: Failed to load resource: the server responded with a status of 500 (Internal Server Error)"
+  ],
+  "runErrors": []
+ },
+ {
+  "engine": "chromium",
+  "profile": "mobile-390-throttled",
+  "route": "project-index",
+  "path": "/project",
+  "cache": "warm",
+  "runs": 1,
+  "ttfb": 565,
+  "fcp": 1436,
+  "lcp": 1436,
+  "cls": 0,
+  "tbt": 0,
+  "load": 3388,
+  "lcpEl": "P",
+  "shiftSources": [],
+  "requests": 3,
+  "kb": {
+   "document": 0,
+   "script": 0,
+   "stylesheet": 0,
+   "image": 0,
+   "font": 0,
+   "other": 1
+  },
+  "transferKB": 0,
+  "failed": [
+   "500 tp://127.0.0.1:3020/_next/static/media/skmng.coFaviconDarkMode.0k9h4z~oya.2x.png",
+   "500 p://127.0.0.1:3020/_next/static/media/skmng.coFaviconLightMode.0idjgzzwxsieo.png"
+  ],
+  "errors": [
+   "console.error: Failed to load resource: the server responded with a status of 500 (Internal Server Error)"
+  ],
+  "runErrors": []
+ },
+ {
+  "engine": "chromium",
+  "profile": "mobile-390-throttled",
+  "route": "info",
+  "path": "/info-contact",
+  "cache": "cold",
+  "runs": 1,
+  "ttfb": 564,
+  "fcp": 1444,
+  "lcp": 1444,
+  "cls": 0,
+  "tbt": 0,
+  "load": 3337,
+  "lcpEl": "P.info-about__para",
+  "shiftSources": [],
+  "requests": 3,
+  "kb": {
+   "document": 7,
+   "script": 0,
+   "stylesheet": 0,
+   "image": 0,
+   "font": 0,
+   "other": 1
+  },
+  "transferKB": 0,
+  "failed": [
+   "500 tp://127.0.0.1:3020/_next/static/media/skmng.coFaviconDarkMode.0k9h4z~oya.2x.png",
+   "500 p://127.0.0.1:3020/_next/static/media/skmng.coFaviconLightMode.0idjgzzwxsieo.png"
+  ],
+  "errors": [
+   "console.error: Failed to load resource: the server responded with a status of 500 (Internal Server Error)"
+  ],
+  "runErrors": []
+ },
+ {
+  "engine": "chromium",
+  "profile": "mobile-390-throttled",
+  "route": "info",
+  "path": "/info-contact",
+  "cache": "warm",
+  "runs": 1,
+  "ttfb": 564,
+  "fcp": 1408,
+  "lcp": 1408,
+  "cls": 0,
+  "tbt": 0,
+  "load": 3305,
+  "lcpEl": "P.info-about__para",
+  "shiftSources": [],
+  "requests": 3,
+  "kb": {
+   "document": 0,
+   "script": 0,
+   "stylesheet": 0,
+   "image": 0,
+   "font": 0,
+   "other": 1
+  },
+  "transferKB": 0,
+  "failed": [
+   "500 tp://127.0.0.1:3020/_next/static/media/skmng.coFaviconDarkMode.0k9h4z~oya.2x.png",
+   "500 p://127.0.0.1:3020/_next/static/media/skmng.coFaviconLightMode.0idjgzzwxsieo.png"
+  ],
+  "errors": [
+   "console.error: Failed to load resource: the server responded with a status of 500 (Internal Server Error)"
+  ],
+  "runErrors": []
+ }
+]

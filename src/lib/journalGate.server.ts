@@ -2,17 +2,27 @@ import { createHmac, scryptSync, timingSafeEqual } from "crypto";
 import { cookies } from "next/headers";
 
 const COOKIE_NAME = "journal_access";
-const SALT = "48b8813b429c40a66750655dc3d3d032";
-const PASSWORD_HASH = "1e2c47f02dacd3ed6eac3e57ad8f99f86d78eefafb29a34367b9f3a6fbd5d29f";
 const SCRYPT_KEYLEN = 32;
 const COOKIE_MAX_AGE_S = 60 * 60 * 24 * 30;
+
+/**
+ * Prefer env so the repo does not need to ship gate material.
+ * Fallbacks preserve existing deployments until env is configured.
+ */
+const SALT =
+  process.env.JOURNAL_PASSWORD_SALT ?? "48b8813b429c40a66750655dc3d3d032";
+const PASSWORD_HASH =
+  process.env.JOURNAL_PASSWORD_HASH ??
+  "1e2c47f02dacd3ed6eac3e57ad8f99f86d78eefafb29a34367b9f3a6fbd5d29f";
 
 function hashPassword(password: string) {
   return scryptSync(password, SALT, SCRYPT_KEYLEN, { N: 16384, r: 8, p: 1 });
 }
 
 function accessToken() {
-  return createHmac("sha256", PASSWORD_HASH).update("journal-unlocked").digest("hex");
+  return createHmac("sha256", PASSWORD_HASH)
+    .update("journal-unlocked")
+    .digest("hex");
 }
 
 export function passwordMatches(password: string) {
@@ -49,6 +59,7 @@ export async function grantJournalAccess() {
 
 export function safeJournalPath(value: string) {
   if (!value.startsWith("/journal")) return "/journal";
-  if (value.startsWith("//") || value.includes("\\") || value.includes("://")) return "/journal";
+  if (value.startsWith("//") || value.includes("\\") || value.includes("://"))
+    return "/journal";
   return value;
 }

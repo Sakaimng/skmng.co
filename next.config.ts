@@ -4,7 +4,13 @@ import { fileURLToPath } from "node:url";
 
 const projectRoot = path.dirname(fileURLToPath(import.meta.url));
 
+const useVercelImageOptimization =
+  process.env.NEXT_PUBLIC_VERCEL_IMAGE_OPTIMIZATION === "1";
+
 const nextConfig: NextConfig = {
+  // React Compiler (stable in Next 16). Auto-memoizes where safe; GSAP/imperative
+  // trees still need careful cleanup. Disable with REACT_COMPILER=0 if needed.
+  reactCompiler: process.env.REACT_COMPILER !== "0",
   turbopack: {
     root: projectRoot,
   },
@@ -30,9 +36,9 @@ const nextConfig: NextConfig = {
     "/graph": ["./raw-graph/**/*", "./raw-assets/**/*", "./public/assets/**/*"],
   },
   images: {
-    // Bypass Vercel Image Optimization.
+    // Default: bypass Vercel Image Optimization.
     //
-    // Production was returning HTTP 402
+    // Production returned HTTP 402
     // `OPTIMIZED_IMAGE_REQUEST_PAYMENT_REQUIRED` for uncached `/_next/image`
     // transformations once the team's monthly allowance was exhausted. Cached
     // variants still worked, so pages looked half-broken — especially on iPhone
@@ -43,9 +49,10 @@ const nextConfig: NextConfig = {
     // next/image with `unoptimized` preserves layout (`fill` / `sizes` / CSS
     // object-fit) without billing a transformation per viewport.
     //
-    // Re-enable optimization only after Image Optimization quota / billing is
-    // confirmed healthy; keep `ImageOptimizerFallback` as a safety net.
-    unoptimized: true,
+    // Opt in only after Image Optimization quota / billing is confirmed healthy:
+    //   NEXT_PUBLIC_VERCEL_IMAGE_OPTIMIZATION=1
+    // Keep `ImageOptimizerFallback` as a safety net either way.
+    unoptimized: !useVercelImageOptimization,
     formats: ["image/avif", "image/webp"],
     minimumCacheTTL: 2678400, // 31 days — source photos change infrequently
     localPatterns: [

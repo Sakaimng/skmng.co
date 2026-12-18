@@ -1,0 +1,740 @@
+/* ─── Mobile navigation dock (Liquid Glass flagship) ─────────────────────── */
+.mobile-nav-dock {
+  --mobile-dock-bar-bg: var(--glass-tint);
+  --mobile-dock-glass: var(--glass-tint-thick);
+  --mobile-dock-pill: var(--foreground);
+  --mobile-dock-pill-fg: var(--background);
+  --mobile-dock-radius-bar: 26px;
+  --mobile-dock-radius-panel: var(--glass-radius-panel) var(--glass-radius-panel) 29px 29px;
+  --mobile-dock-pill-width: 6.75rem;
+  --mobile-dock-ease: var(--ease-enter);
+  --mobile-dock-panel-ease: cubic-bezier(0.32, 0.72, 0, 1);
+  --mobile-dock-glass-blur: var(--glass-blur-thick);
+  --mobile-dock-glass-saturate: var(--glass-saturate);
+  /* Fluid sheet metrics — keep full menu on-screen with no internal scroll. */
+  --dock-sheet-max: min(
+    calc(100dvh - var(--mobile-dock-bottom) - 0.35rem),
+    36rem
+  );
+  --dock-pad-x: clamp(1rem, 3.6vw, 1.35rem);
+  --dock-pad-top: clamp(0.55rem, 1.8dvh, 1.2rem);
+  --dock-pad-bottom: calc(
+    var(--mobile-dock-bar) + clamp(0.55rem, 1.6dvh, 1.1rem)
+  );
+  --dock-label-size: clamp(0.62rem, 1.45dvh, 0.75rem);
+  --dock-link-size: clamp(1.05rem, 2.6dvh + 0.45rem, 1.5rem);
+  --dock-link-leading: 1.28;
+  --dock-link-gap: clamp(0.08rem, 0.55dvh, 0.4rem);
+  --dock-link-pad-y: clamp(0.02rem, 0.25dvh, 0.15rem);
+  --dock-links-mt: clamp(0.3rem, 1.1dvh, 0.7rem);
+  --dock-rule-mt: clamp(0.45rem, 1.5dvh, 1.05rem);
+  --dock-rule-mb: clamp(0.35rem, 1.15dvh, 0.85rem);
+  --dock-social-size: clamp(0.72rem, 1.7dvh, 0.875rem);
+  --dock-social-leading: 1.55;
+  --dock-social-gap-y: clamp(0.05rem, 0.35dvh, 0.25rem);
+  --dock-social-gap-x: 1.25rem;
+  --dock-section-gap: clamp(0.05rem, 0.35dvh, 0.2rem);
+  --dock-lang-mt: clamp(0.25rem, 1dvh, 0.7rem);
+  --dock-lang-min-h: clamp(1.5rem, 3.6dvh, 2.25rem);
+  --dock-mask-pad-y: clamp(0.12em, 0.4dvh, 0.28em);
+  --dock-mask-pad-bottom: clamp(0.2em, 0.55dvh, 0.45em);
+  pointer-events: none;
+  letter-spacing: 0;
+  font-family: var(--site-font-family);
+}
+
+.mobile-nav-dock,
+.mobile-nav-dock * {
+  text-transform: none;
+}
+
+.mobile-nav-dock__veil {
+  position: fixed;
+  inset: 0;
+  z-index: 65;
+  margin: 0;
+  border: 0;
+  padding: 0;
+  background: rgba(0, 0, 0, 0.35);
+  opacity: 0;
+  pointer-events: auto;
+  cursor: pointer;
+  transition: opacity 0.32s var(--mobile-dock-ease);
+}
+
+.mobile-nav-dock[data-phase="open"] .mobile-nav-dock__veil,
+.mobile-nav-dock[data-phase="opening"] .mobile-nav-dock__veil {
+  opacity: 1;
+}
+
+.mobile-nav-dock[data-phase="closing"] .mobile-nav-dock__veil {
+  opacity: 0;
+}
+
+.mobile-nav-dock__anchor {
+  position: fixed;
+  z-index: 70;
+  left: var(--mobile-dock-inset-x);
+  right: var(--mobile-dock-inset-x);
+  bottom: var(--mobile-dock-bottom);
+  width: auto;
+}
+
+.mobile-nav-dock__bar {
+  --bar-pill-width: var(--mobile-dock-pill-width);
+  /* The pill is the menu button; it sits centred in the bar. */
+  --bar-pill-left: calc(50% - var(--bar-pill-width) / 2);
+  position: relative;
+  z-index: 2;
+  display: block;
+  width: 100%;
+  height: var(--mobile-dock-bar);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--mobile-dock-radius-bar);
+  background: var(--mobile-dock-bar-bg);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-shadow);
+  color: var(--foreground);
+  text-align: left;
+  cursor: pointer;
+  -webkit-backdrop-filter: blur(var(--mobile-dock-glass-blur)) saturate(var(--mobile-dock-glass-saturate));
+  backdrop-filter: blur(var(--mobile-dock-glass-blur)) saturate(var(--mobile-dock-glass-saturate));
+  transition:
+    transform var(--duration-press) var(--ease-standard),
+    box-shadow var(--duration-glass) var(--ease-fluid),
+    background-color var(--duration-glass) var(--ease-fluid);
+}
+
+.mobile-nav-dock__bar:active {
+  transform: scale(0.985);
+  box-shadow:
+    0 4px 18px color-mix(in srgb, var(--color-black) 10%, transparent),
+    inset 0 1px 0 var(--glass-highlight);
+}
+
+.mobile-nav-dock__bar:focus-visible {
+  outline: 1px solid var(--foreground);
+  outline-offset: 3px;
+}
+
+.mobile-nav-dock__bar-pill {
+  position: absolute;
+  top: 7px;
+  left: var(--bar-pill-left);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  width: var(--bar-pill-width);
+  height: 38px;
+  border-radius: 19px;
+  background: var(--mobile-dock-pill);
+  color: var(--mobile-dock-pill-fg);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1;
+  pointer-events: none;
+}
+
+.mobile-nav-dock__bar-pill,
+.mobile-nav-dock__bar-pill span,
+.mobile-nav-dock__bar-word {
+  color: var(--mobile-dock-pill-fg) !important;
+  -webkit-text-fill-color: var(--mobile-dock-pill-fg) !important;
+}
+
+/* Beats the dock-wide `text-transform: none`. */
+.mobile-nav-dock .mobile-nav-dock__bar-word {
+  text-transform: uppercase;
+}
+
+.mobile-nav-dock__bar-word {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 0.65rem;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  transition: transform 0.5s var(--mobile-dock-ease);
+}
+
+/* Each pill word meets its translation at one width, and stays inside the pill. */
+html[lang="en"] .mobile-nav-dock__bar-word[data-fit="home"],
+html[data-locale="en"] .mobile-nav-dock__bar-word[data-fit="home"] { font-size: calc(13px * 0.992); }
+html[lang="ja"] .mobile-nav-dock__bar-word[data-fit="home"],
+html[data-locale="ja"] .mobile-nav-dock__bar-word[data-fit="home"] { font-size: calc(13px * 1.008); }
+html[lang="en"] .mobile-nav-dock__bar-word[data-fit="project"],
+html[data-locale="en"] .mobile-nav-dock__bar-word[data-fit="project"] { font-size: calc(13px * 1.1); }
+html[lang="ja"] .mobile-nav-dock__bar-word[data-fit="project"],
+html[data-locale="ja"] .mobile-nav-dock__bar-word[data-fit="project"] { font-size: calc(13px * 0.851); }
+html[lang="en"] .mobile-nav-dock__bar-word[data-fit="graph"],
+html[data-locale="en"] .mobile-nav-dock__bar-word[data-fit="graph"] { font-size: calc(13px * 1.15); }
+html[lang="ja"] .mobile-nav-dock__bar-word[data-fit="graph"],
+html[data-locale="ja"] .mobile-nav-dock__bar-word[data-fit="graph"] { font-size: calc(13px * 0.78); }
+html[lang="en"] .mobile-nav-dock__bar-word[data-fit="journal"],
+html[data-locale="en"] .mobile-nav-dock__bar-word[data-fit="journal"] { font-size: calc(13px * 1.028); }
+html[lang="ja"] .mobile-nav-dock__bar-word[data-fit="journal"],
+html[data-locale="ja"] .mobile-nav-dock__bar-word[data-fit="journal"] { font-size: calc(13px * 0.972); }
+html[lang="en"] .mobile-nav-dock__bar-word[data-fit="info"],
+html[data-locale="en"] .mobile-nav-dock__bar-word[data-fit="info"] { font-size: calc(13px * 1.304); }
+html[lang="ja"] .mobile-nav-dock__bar-word[data-fit="info"],
+html[data-locale="ja"] .mobile-nav-dock__bar-word[data-fit="info"] { font-size: calc(13px * 0.767); }
+html[lang="en"] .mobile-nav-dock__bar-word[data-fit="close"],
+html[data-locale="en"] .mobile-nav-dock__bar-word[data-fit="close"] { font-size: calc(13px * 0.949); }
+html[lang="ja"] .mobile-nav-dock__bar-word[data-fit="close"],
+html[data-locale="ja"] .mobile-nav-dock__bar-word[data-fit="close"] { font-size: calc(13px * 1.054); }
+html[lang="zh-Hant"] .mobile-nav-dock__bar-word[data-fit="home"],
+html[data-locale="zh-Hant"] .mobile-nav-dock__bar-word[data-fit="home"] { font-size: calc(13px * 1.488); }
+html[lang="zh-Hant"] .mobile-nav-dock__bar-word[data-fit="project"],
+html[data-locale="zh-Hant"] .mobile-nav-dock__bar-word[data-fit="project"] { font-size: calc(13px * 2.05); }
+html[lang="zh-Hant"] .mobile-nav-dock__bar-word[data-fit="graph"],
+html[data-locale="zh-Hant"] .mobile-nav-dock__bar-word[data-fit="graph"] { font-size: calc(13px * 2.05); }
+html[lang="zh-Hant"] .mobile-nav-dock__bar-word[data-fit="journal"],
+html[data-locale="zh-Hant"] .mobile-nav-dock__bar-word[data-fit="journal"] { font-size: calc(13px * 2.05); }
+html[lang="zh-Hant"] .mobile-nav-dock__bar-word[data-fit="info"],
+html[data-locale="zh-Hant"] .mobile-nav-dock__bar-word[data-fit="info"] { font-size: calc(13px * 1.535); }
+html[lang="zh-Hant"] .mobile-nav-dock__bar-word[data-fit="close"],
+html[data-locale="zh-Hant"] .mobile-nav-dock__bar-word[data-fit="close"] { font-size: calc(13px * 1.58); }
+html[lang="ko"] .mobile-nav-dock__bar-word[data-fit="home"],
+html[data-locale="ko"] .mobile-nav-dock__bar-word[data-fit="home"] { font-size: calc(13px * 2.15); }
+html[lang="ko"] .mobile-nav-dock__bar-word[data-fit="project"],
+html[data-locale="ko"] .mobile-nav-dock__bar-word[data-fit="project"] { font-size: calc(13px * 1.467); }
+html[lang="ko"] .mobile-nav-dock__bar-word[data-fit="graph"],
+html[data-locale="ko"] .mobile-nav-dock__bar-word[data-fit="graph"] { font-size: calc(13px * 1.55); }
+html[lang="ko"] .mobile-nav-dock__bar-word[data-fit="journal"],
+html[data-locale="ko"] .mobile-nav-dock__bar-word[data-fit="journal"] { font-size: calc(13px * 1.6); }
+html[lang="ko"] .mobile-nav-dock__bar-word[data-fit="info"],
+html[data-locale="ko"] .mobile-nav-dock__bar-word[data-fit="info"] { font-size: calc(13px * 1.6); }
+html[lang="ko"] .mobile-nav-dock__bar-word[data-fit="close"],
+html[data-locale="ko"] .mobile-nav-dock__bar-word[data-fit="close"] { font-size: calc(13px * 1.6); }
+html[lang="fr"] .mobile-nav-dock__bar-word[data-fit="home"],
+html[data-locale="fr"] .mobile-nav-dock__bar-word[data-fit="home"] { font-size: calc(13px * 0.69); }
+html[lang="fr"] .mobile-nav-dock__bar-word[data-fit="project"],
+html[data-locale="fr"] .mobile-nav-dock__bar-word[data-fit="project"] { font-size: calc(13px * 1.304); }
+html[lang="fr"] .mobile-nav-dock__bar-word[data-fit="graph"],
+html[data-locale="fr"] .mobile-nav-dock__bar-word[data-fit="graph"] { font-size: calc(13px * 1.2); }
+html[lang="fr"] .mobile-nav-dock__bar-word[data-fit="journal"],
+html[data-locale="fr"] .mobile-nav-dock__bar-word[data-fit="journal"] { font-size: calc(13px * 1.028); }
+html[lang="fr"] .mobile-nav-dock__bar-word[data-fit="info"],
+html[data-locale="fr"] .mobile-nav-dock__bar-word[data-fit="info"] { font-size: calc(13px * 1.023); }
+html[lang="fr"] .mobile-nav-dock__bar-word[data-fit="close"],
+html[data-locale="fr"] .mobile-nav-dock__bar-word[data-fit="close"] { font-size: calc(13px * 0.761); }
+
+.mobile-nav-dock__bar-word--active {
+  transform: translateY(100%);
+}
+
+/* Route change: the new name rises into the pill, the old one leaves upward. */
+.mobile-nav-dock__bar-word--from-below {
+  transform: translateY(100%);
+}
+
+.mobile-nav-dock__bar-word--leave {
+  transform: translateY(-100%);
+}
+
+.mobile-nav-dock__bar.is-active .mobile-nav-dock__bar-word--rest,
+.mobile-nav-dock__bar.is-active .mobile-nav-dock__bar-word--leave,
+.mobile-nav-dock__bar.is-active .mobile-nav-dock__bar-word--from-below {
+  transform: translateY(-100%);
+}
+
+.mobile-nav-dock__bar.is-active .mobile-nav-dock__bar-word--active {
+  transform: translateY(0);
+}
+
+/* Light / dark alone — right end of the bar (SOUND lives with language). */
+.mobile-nav-dock__theme {
+  position: absolute;
+  z-index: 3;
+  top: 0;
+  right: max(0.45rem, env(safe-area-inset-right, 0px));
+  display: flex;
+  align-items: center;
+  height: var(--mobile-dock-bar);
+  pointer-events: auto;
+}
+
+.mobile-nav-dock .mobile-nav-dock__theme .theme-toggle {
+  height: var(--mobile-dock-bar);
+  min-width: 44px;
+  padding: 0 0.7rem;
+  color: var(--foreground) !important;
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  text-transform: none;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.mobile-nav-dock .mobile-nav-dock__theme .theme-toggle * {
+  color: inherit !important;
+}
+
+.mobile-nav-dock .mobile-nav-dock__theme .theme-toggle::after {
+  display: none;
+}
+
+.mobile-nav-dock .mobile-nav-dock__theme .theme-toggle:focus-visible {
+  outline-offset: -4px;
+  border-radius: var(--mobile-dock-radius-bar);
+}
+
+html[lang="zh-Hant"] .mobile-nav-dock__theme .theme-toggle,
+html[data-locale="zh-Hant"] .mobile-nav-dock__theme .theme-toggle {
+  font-size: calc(13px * 1.52);
+}
+
+html[lang="ko"] .mobile-nav-dock__theme .theme-toggle,
+html[data-locale="ko"] .mobile-nav-dock__theme .theme-toggle {
+  font-size: calc(13px * 1.16);
+}
+
+html[lang="fr"] .mobile-nav-dock__theme .theme-toggle,
+html[data-locale="fr"] .mobile-nav-dock__theme .theme-toggle {
+  font-size: calc(13px * 0.9);
+}
+
+/* Sibling of the clipped sheet — never place backdrop-filter under clip-path. */
+.mobile-nav-dock__glass {
+  position: absolute;
+  z-index: 0;
+  right: -3px;
+  bottom: -3px;
+  left: -3px;
+  height: calc(var(--mobile-dock-bar) + 6px);
+  border-radius: var(--mobile-dock-radius-panel);
+  background: var(--mobile-dock-glass);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-shadow);
+  -webkit-backdrop-filter: blur(var(--mobile-dock-glass-blur)) saturate(var(--mobile-dock-glass-saturate));
+  backdrop-filter: blur(var(--mobile-dock-glass-blur)) saturate(var(--mobile-dock-glass-saturate));
+  overflow: hidden;
+  pointer-events: none;
+  transition: height 0.64s var(--mobile-dock-panel-ease);
+}
+
+.mobile-nav-dock__glass[data-phase="opening"],
+.mobile-nav-dock__glass[data-phase="open"] {
+  height: var(--dock-sheet-height, var(--dock-sheet-max));
+}
+
+/* The glass is 3px larger than the bar on every side; fade that rim out as the
+   fold lands instead of letting it vanish when the glass unmounts. */
+.mobile-nav-dock__glass[data-phase="closing"] {
+  height: calc(var(--mobile-dock-bar) + 6px);
+  opacity: 0;
+  transition:
+    height 0.32s var(--mobile-dock-panel-ease) 0.05s,
+    opacity 0.16s ease 0.21s;
+}
+
+.mobile-nav-dock__sheet {
+  position: absolute;
+  z-index: 1;
+  right: -3px;
+  bottom: -3px;
+  left: -3px;
+  display: flex;
+  flex-direction: column;
+  width: auto;
+  max-height: var(--dock-sheet-max);
+  padding: var(--dock-pad-top) var(--dock-pad-x) var(--dock-pad-bottom);
+  border-radius: var(--mobile-dock-radius-panel);
+  background: transparent;
+  color: var(--foreground);
+  pointer-events: auto;
+  overflow: hidden;
+  clip-path: inset(
+    calc(100% - var(--mobile-dock-bar) - 6px) 0 0
+      round 22px 22px 29px 29px
+  );
+  transition: clip-path 0.64s var(--mobile-dock-panel-ease);
+}
+
+.mobile-nav-dock__sheet[data-phase="open"] {
+  clip-path: inset(0 round 22px 22px 29px 29px);
+}
+
+.mobile-nav-dock__sheet[data-phase="closing"] {
+  clip-path: inset(
+    calc(100% - var(--mobile-dock-bar) - 6px) 0 0
+      round 22px 22px 29px 29px
+  );
+  transition-duration: 0.32s;
+  transition-delay: 0.05s;
+}
+
+.mobile-nav-dock__content {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  /* Menu must fit the sheet — never introduce an inner scroller. */
+  overflow: hidden;
+  transition:
+    transform 0.64s var(--mobile-dock-panel-ease),
+    opacity 0.2s ease;
+}
+
+.mobile-nav-dock[data-phase="opening"] .mobile-nav-dock__content,
+.mobile-nav-dock[data-phase="closing"] .mobile-nav-dock__content {
+  transform: translateY(25%);
+}
+
+.mobile-nav-dock[data-phase="open"] .mobile-nav-dock__content {
+  transform: translateY(0);
+}
+
+/* Type blurs out almost at once, before the (delayed) sheet starts folding
+   into the bar, so nothing lingers just above the dock while the clip closes. */
+.mobile-nav-dock[data-phase="closing"] .mobile-nav-dock__content {
+  opacity: 0;
+  filter: blur(8px);
+  transition:
+    transform 0.32s var(--mobile-dock-panel-ease),
+    opacity 0.09s cubic-bezier(0.33, 1, 0.68, 1),
+    filter 0.09s cubic-bezier(0.33, 1, 0.68, 1);
+}
+
+/* Beats the dock-wide `text-transform: none`, including the inner span that
+   actually draws the word. */
+.mobile-nav-dock .mobile-nav-dock__label,
+.mobile-nav-dock .mobile-nav-dock__label *,
+.mobile-nav-dock .mobile-nav-dock__social-label,
+.mobile-nav-dock .mobile-nav-dock__social-label *,
+.mobile-nav-dock .language-menu,
+.mobile-nav-dock .language-menu * {
+  text-transform: uppercase;
+}
+
+.mobile-nav-dock__label,
+.mobile-nav-dock__social-label {
+  margin: 0;
+  font-size: var(--dock-label-size);
+  font-weight: 400;
+  line-height: 1.3;
+  letter-spacing: 0.01em;
+  opacity: 0.5;
+}
+
+.mobile-nav-dock__social-label {
+  margin-top: var(--dock-section-gap);
+}
+
+.mobile-nav-dock__links {
+  list-style: none;
+  margin: var(--dock-links-mt) 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--dock-link-gap);
+}
+
+.mobile-nav-dock__mask {
+  overflow: hidden;
+  line-height: normal;
+  /* Keep ascent/descent + current underline inside the reveal mask. */
+  padding-block: var(--dock-mask-pad-y);
+}
+
+.mobile-nav-dock__links .mobile-nav-dock__mask {
+  padding-bottom: var(--dock-mask-pad-bottom);
+}
+
+.mobile-nav-dock__rise {
+  display: block;
+  transform: translateY(calc(100% + 0.5em));
+  transition:
+    transform 0.8s var(--mobile-dock-ease)
+      calc(0.2s + (var(--i, 0) * 50ms));
+}
+
+.mobile-nav-dock[data-phase="open"] .mobile-nav-dock__rise {
+  transform: translateY(0);
+}
+
+.mobile-nav-dock[data-phase="closing"] .mobile-nav-dock__rise {
+  transform: translateY(calc(100% + 0.3em));
+  transition-duration: 0.18s;
+  transition-timing-function: cubic-bezier(0.65, 0, 0.35, 1);
+  transition-delay: calc(var(--i, 0) * 8ms);
+}
+
+.mobile-nav-dock__link,
+.mobile-nav-dock__social {
+  display: block;
+  color: inherit;
+  text-decoration: none;
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  cursor: pointer;
+}
+
+.mobile-nav-dock__link {
+  font-size: var(--dock-link-size);
+  font-weight: 400;
+  letter-spacing: -0.02em;
+  line-height: var(--dock-link-leading);
+  padding: var(--dock-link-pad-y) 0;
+  color: var(--foreground);
+}
+
+.mobile-nav-dock__link[aria-current="page"] {
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+  text-decoration-thickness: 1px;
+}
+
+.mobile-nav-dock__link:focus-visible,
+.mobile-nav-dock__social:focus-visible {
+  outline: 1px solid var(--foreground);
+  outline-offset: 3px;
+}
+
+.mobile-nav-dock__rule {
+  width: 100%;
+  height: 0;
+  margin: var(--dock-rule-mt) 0 var(--dock-rule-mb);
+  border: 0;
+  border-top: 1px solid color-mix(in srgb, var(--foreground) 22%, transparent);
+  transform: scaleX(0);
+  transform-origin: 0 center;
+  transition:
+    transform 1.1s var(--mobile-dock-ease)
+      calc(0.2s + (var(--i, 0) * 50ms));
+}
+
+.mobile-nav-dock[data-phase="open"] .mobile-nav-dock__rule {
+  transform: scaleX(1);
+}
+
+.mobile-nav-dock[data-phase="closing"] .mobile-nav-dock__rule {
+  transform: scaleX(0);
+  transition-duration: 0.18s;
+  transition-delay: calc(var(--i, 0) * 8ms);
+}
+
+.mobile-nav-dock__socials {
+  list-style: none;
+  margin: var(--dock-section-gap) 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: var(--dock-social-gap-y) var(--dock-social-gap-x);
+}
+
+.mobile-nav-dock__social {
+  font-size: var(--dock-social-size);
+  font-weight: 400;
+  line-height: var(--dock-social-leading);
+  letter-spacing: 0;
+  color: var(--foreground);
+  padding: 0.05rem 0;
+}
+
+/* Language + sound — left of MENU (EN · ON/OFF · MENU). The cell spans the
+   bar so the language list can open upward at full width; only controls
+   take pointer events. */
+.mobile-nav-dock__langbar {
+  position: absolute;
+  z-index: 3;
+  top: 0;
+  right: 0;
+  left: 0;
+  height: var(--mobile-dock-bar);
+  padding-left: max(0.45rem, env(safe-area-inset-left, 0px));
+  display: flex;
+  align-items: center;
+  gap: 0.05rem;
+  pointer-events: none;
+}
+
+.mobile-nav-dock .mobile-nav-dock__langbar .language-menu {
+  position: static;
+  width: max-content;
+}
+
+.mobile-nav-dock .mobile-nav-dock__langbar .language-menu__trigger {
+  height: var(--mobile-dock-bar);
+  min-width: 44px;
+  padding: 0 0.55rem;
+  justify-content: center;
+  font-size: 1rem;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  text-transform: none;
+  cursor: pointer;
+  pointer-events: auto;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.mobile-nav-dock .mobile-nav-dock__langbar .language-menu__trigger::after {
+  display: none;
+}
+
+/* SOUND — short ON/OFF between language and the centred MENU pill. */
+.mobile-nav-dock .mobile-nav-dock__langbar .sound-toggle {
+  height: var(--mobile-dock-bar);
+  min-width: 44px;
+  padding: 0 0.5rem;
+  color: var(--foreground) !important;
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  text-transform: none;
+  cursor: pointer;
+  pointer-events: auto;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.mobile-nav-dock .mobile-nav-dock__langbar .sound-toggle * {
+  color: inherit !important;
+}
+
+.mobile-nav-dock .mobile-nav-dock__langbar .sound-toggle::after {
+  display: none;
+}
+
+.mobile-nav-dock .mobile-nav-dock__langbar .sound-toggle:focus-visible {
+  outline-offset: -4px;
+  border-radius: var(--mobile-dock-radius-bar);
+}
+
+.mobile-nav-dock .mobile-nav-dock__langbar .sound-toggle-dot-slot {
+  display: none;
+}
+
+/* Short ON/OFF in the dock — one ::before string, never both. */
+.mobile-nav-dock .mobile-nav-dock__langbar .sound-toggle-label::before {
+  content: attr(data-short);
+}
+
+/* Keep the wave visible next to the short ON/OFF label in the dock. */
+.mobile-nav-dock .mobile-nav-dock__langbar .sound-toggle-wave {
+  height: 0.75em;
+  margin-left: 0;
+}
+
+.mobile-nav-dock .mobile-nav-dock__langbar .sound-toggle-wave > span {
+  height: 0.75em;
+  width: 1.5px;
+}
+
+html[lang="zh-Hant"] .mobile-nav-dock__langbar .sound-toggle,
+html[data-locale="zh-Hant"] .mobile-nav-dock__langbar .sound-toggle {
+  font-size: calc(13px * 1.52);
+}
+
+html[lang="ko"] .mobile-nav-dock__langbar .sound-toggle,
+html[data-locale="ko"] .mobile-nav-dock__langbar .sound-toggle {
+  font-size: calc(13px * 1.16);
+}
+
+html[lang="fr"] .mobile-nav-dock__langbar .sound-toggle,
+html[data-locale="fr"] .mobile-nav-dock__langbar .sound-toggle {
+  font-size: calc(13px * 0.9);
+}
+
+/* Mid phones: slightly wider bar + shorter MENU so EN + ON/OFF clear the pill
+   (Kai’s wave bars add a few px beside the short label). */
+@media (max-width: 390px) {
+  :root {
+    --mobile-dock-inset-x: 6%;
+  }
+
+  .mobile-nav-dock {
+    --mobile-dock-pill-width: 5.5rem;
+  }
+
+  .mobile-nav-dock .mobile-nav-dock__langbar .language-menu__trigger,
+  .mobile-nav-dock .mobile-nav-dock__langbar .sound-toggle {
+    padding: 0 0.4rem;
+    gap: 0.35rem;
+  }
+}
+
+@media (max-width: 360px) {
+  .mobile-nav-dock {
+    --mobile-dock-pill-width: 5.25rem;
+  }
+}
+
+/* The list opens over the page and the nav menu.
+   Same material family as the dock glass. */
+.mobile-nav-dock .language-menu[data-placement="up"] .language-menu__list {
+  right: -3px;
+  bottom: 100%;
+  left: -3px;
+  width: auto;
+  box-sizing: border-box;
+  align-items: stretch;
+  margin-bottom: 0.35rem;
+  padding: 0.65rem calc(var(--dock-pad-x) + 3px) 0.6rem;
+  border-radius: var(--glass-radius-control);
+  pointer-events: auto;
+  background: var(--glass-opaque);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-shadow);
+  -webkit-backdrop-filter: blur(var(--glass-blur-thick)) saturate(var(--glass-saturate));
+  backdrop-filter: blur(var(--glass-blur-thick)) saturate(var(--glass-saturate));
+}
+
+.mobile-nav-dock .language-menu__option {
+  width: 100%;
+}
+
+.mobile-nav-dock__lang-toggle .language-toggle,
+.mobile-nav-dock__lang-toggle button,
+.mobile-nav-dock__lang-toggle .site-chrome-text,
+.mobile-nav-dock__lang-toggle .site-chrome-text * {
+  color: var(--foreground) !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mobile-nav-dock__veil,
+  .mobile-nav-dock__glass,
+  .mobile-nav-dock__sheet,
+  .mobile-nav-dock__content,
+  .mobile-nav-dock__rise,
+  .mobile-nav-dock__rule,
+  .mobile-nav-dock__bar-word {
+    transition-duration: 0.01ms !important;
+    transition-delay: 0ms !important;
+  }
+
+  .mobile-nav-dock__sheet[data-phase="opening"],
+  .mobile-nav-dock__sheet[data-phase="closing"],
+  .mobile-nav-dock__glass[data-phase="opening"],
+  .mobile-nav-dock__glass[data-phase="closing"] {
+    opacity: 0;
+  }
+
+  .mobile-nav-dock__sheet[data-phase="open"],
+  .mobile-nav-dock__glass[data-phase="open"] {
+    opacity: 1;
+  }
+
+  .mobile-nav-dock__sheet[data-phase="opening"],
+  .mobile-nav-dock__sheet[data-phase="closing"] {
+    clip-path: inset(0 round 22px 22px 29px 29px);
+  }
+
+  .mobile-nav-dock__rise,
+  .mobile-nav-dock[data-phase="opening"] .mobile-nav-dock__content,
+  .mobile-nav-dock[data-phase="closing"] .mobile-nav-dock__content {
+    transform: none !important;
+  }
+}
+

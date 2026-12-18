@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Build lightweight JPEG derivatives under public/derived/{grid,mid}/.
+ * Build lightweight derivatives under public/derived/{grid,mid}/.
  *
  * Kept outside public/assets/ so work-project discovery never treats these
  * caches as client projects.
@@ -12,6 +12,9 @@
  *
  *   grid — max edge 512  (archive cards, rail thumbs)
  *   mid  — max edge 1440 (project planes, case-study columns)
+ *
+ * Formats: JPEG (always) + WebP + AVIF siblings (same basename, .webp / .avif).
+ * Set SKIP_MODERN_FORMATS=1 to JPEG-only. FORCE_DERIVATIVES=1 rewrites all.
  *
  * Walks root archive JPGs and project subdirs under public/assets/.
  * Idempotent: skips outputs newer than their source.
@@ -30,9 +33,12 @@ const PUBLIC_DERIVED = path.join(ROOT, "public", "derived");
 const SKIP_ASSET_DIRS = new Set(["portrait", "grid", "mid", "derived"]);
 
 const TIERS = [
-  { name: "grid", maxEdge: 512, quality: 62 },
-  { name: "mid", maxEdge: 1440, quality: 68 },
+  { name: "grid", maxEdge: 512, quality: 62, webpQuality: 68, avifQuality: 45 },
+  { name: "mid", maxEdge: 1440, quality: 68, webpQuality: 72, avifQuality: 48 },
 ];
+
+const WRITE_MODERN = process.env.SKIP_MODERN_FORMATS !== "1";
+const FORCE = process.env.FORCE_DERIVATIVES === "1";
 
 function isJpg(name) {
   const ext = path.extname(name).toLowerCase();
@@ -59,31 +65,70 @@ async function* walkJpgs(dir, relBase = "") {
   }
 }
 
-async function writeDerivative(srcPath, outPath, maxEdge, quality) {
-  await fs.mkdir(path.dirname(outPath), { recursive: true });
+async function needsWrite(srcPath, outPath) {
+  if (FORCE) return true;
   try {
     const [srcStat, outStat] = await Promise.all([
       fs.stat(srcPath),
       fs.stat(outPath).catch(() => null),
     ]);
-    if (outStat && outStat.mtimeMs >= srcStat.mtimeMs) return "skip";
+    if (outStat && outStat.mtimeMs >= srcStat.mtimeMs) return false;
   } catch {
     // fall through
   }
+  return true;
+}
 
-  const buf = await sharp(srcPath, { failOn: "none" })
-    .rotate()
-    .resize({
-      width: maxEdge,
-      height: maxEdge,
-      fit: "inside",
-      withoutEnlargement: true,
-    })
-    .jpeg({ quality, mozjpeg: true, progressive: true })
+function stemRel(rel) {
+  const ext = path.extname(rel);
+  return ext ? rel.slice(0, -ext.length) : rel;
+}
+
+async function encodeTier(pipeline, tier, format) {
+  if (format === "jpeg") {
+    return pipeline
+      .jpeg({ quality: tier.quality, mozjpeg: true, progressive: true })
+      .toBuffer();
+  }
+  if (format === "webp") {
+    return pipeline.webp({ quality: tier.webpQuality, effort: 4 }).toBuffer();
+  }
+  return pipeline
+    .avif({ quality: tier.avifQuality, effort: 4 })
     .toBuffer();
+}
 
-  await fs.writeFile(outPath, buf);
-  return buf.length;
+async function writeDerivative(srcPath, rel, tier) {
+  const baseDir = path.join(PUBLIC_DERIVED, tier.name);
+  const stem = stemRel(rel);
+  const formats = WRITE_MODERN
+    ? [
+        { format: "jpeg", outPath: path.join(baseDir, rel) },
+        { format: "webp", outPath: path.join(baseDir, `${stem}.webp`) },
+        { format: "avif", outPath: path.join(baseDir, `${stem}.avif`) },
+      ]
+    : [{ format: "jpeg", outPath: path.join(baseDir, rel) }];
+
+  const results = [];
+  for (const { format, outPath } of formats) {
+    if (!(await needsWrite(srcPath, outPath))) {
+      results.push({ format, status: "skip", bytes: 0 });
+      continue;
+    }
+    await fs.mkdir(path.dirname(outPath), { recursive: true });
+    const pipeline = sharp(srcPath, { failOn: "none" })
+      .rotate()
+      .resize({
+        width: tier.maxEdge,
+        height: tier.maxEdge,
+        fit: "inside",
+        withoutEnlargement: true,
+      });
+    const buf = await encodeTier(pipeline, tier, format);
+    await fs.writeFile(outPath, buf);
+    results.push({ format, status: "write", bytes: buf.length });
+  }
+  return results;
 }
 
 async function main() {
@@ -100,36 +145,44 @@ async function main() {
   }
 
   const counts = Object.fromEntries(
-    TIERS.map((t) => [t.name, { written: 0, skipped: 0, bytes: 0 }]),
+    TIERS.map((t) => [
+      t.name,
+      {
+        jpeg: { written: 0, skipped: 0, bytes: 0 },
+        webp: { written: 0, skipped: 0, bytes: 0 },
+        avif: { written: 0, skipped: 0, bytes: 0 },
+      },
+    ]),
   );
 
   for await (const { full, rel } of walkJpgs(PUBLIC_ASSETS)) {
     for (const tier of TIERS) {
-      const outPath = path.join(PUBLIC_DERIVED, tier.name, rel);
-      const result = await writeDerivative(
-        full,
-        outPath,
-        tier.maxEdge,
-        tier.quality,
-      );
-      const bucket = counts[tier.name];
-      if (result === "skip") {
-        bucket.skipped += 1;
-      } else {
-        bucket.written += 1;
-        bucket.bytes += result;
-        console.log(
-          `${tier.name} ${rel}: ${(result / 1024).toFixed(0)}KB`,
-        );
+      const results = await writeDerivative(full, rel, tier);
+      for (const r of results) {
+        const bucket = counts[tier.name][r.format];
+        if (r.status === "skip") {
+          bucket.skipped += 1;
+        } else {
+          bucket.written += 1;
+          bucket.bytes += r.bytes;
+          console.log(
+            `${tier.name}/${r.format} ${rel}: ${(r.bytes / 1024).toFixed(0)}KB`,
+          );
+        }
       }
     }
   }
 
   for (const tier of TIERS) {
-    const { written, skipped, bytes } = counts[tier.name];
-    console.log(
-      `\n${tier.name}: ${written} written (${(bytes / 1024 / 1024).toFixed(1)}MB), ${skipped} up-to-date → public/derived/${tier.name}/`,
+    const c = counts[tier.name];
+    const parts = Object.entries(c).map(
+      ([fmt, { written, skipped, bytes }]) =>
+        `${fmt} ${written}w/${skipped}skip (${(bytes / 1024 / 1024).toFixed(1)}MB)`,
     );
+    console.log(`\n${tier.name}: ${parts.join(" · ")} → public/derived/${tier.name}/`);
+  }
+  if (!WRITE_MODERN) {
+    console.log("(SKIP_MODERN_FORMATS=1 — JPEG only)");
   }
 }
 

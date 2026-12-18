@@ -10,6 +10,10 @@ export const SOUND_MAX_VOLUME = 0.55;
 const FADE_IN_MS = 1750;
 const FADE_OUT_MS = 1600;
 const HIDE_FADE_MS = 220;
+/** Ignore brief visibility flickers (soft-nav / iOS chrome) before pausing. */
+const VISIBILITY_HIDE_DELAY_MS = 360;
+/** Resume after an unexpected pause (iOS soft-nav, body scroll-lock, etc.). */
+const UNEXPECTED_PAUSE_RESUME_MS = 80;
 
 const AUDIO_SOURCES: ReadonlyArray<{ src: string; type: string }> = [
   { src: "/audio/hommage-loop.webm", type: "audio/webm; codecs=opus" },
@@ -21,10 +25,15 @@ type Listener = () => void;
 
 let preferredOn = false;
 let audioEl: HTMLAudioElement | null = null;
+let audioHost: HTMLElement | null = null;
 let fadeRaf: number | null = null;
 let fadeToken = 0;
 let pausedForHidden = false;
+/** True only while we intentionally pause (toggle off / real tab hide). */
+let intentionalPause = false;
 let unlockCleanups: Array<() => void> = [];
+let visibilityHideTimer: ReturnType<typeof setTimeout> | null = null;
+let unexpectedPauseTimer: ReturnType<typeof setTimeout> | null = null;
 const listeners = new Set<Listener>();
 
 function notify() {
@@ -48,6 +57,20 @@ function cancelFade() {
   if (fadeRaf != null) {
     cancelAnimationFrame(fadeRaf);
     fadeRaf = null;
+  }
+}
+
+function clearUnexpectedPauseTimer() {
+  if (unexpectedPauseTimer != null) {
+    clearTimeout(unexpectedPauseTimer);
+    unexpectedPauseTimer = null;
+  }
+}
+
+function clearVisibilityHideTimer() {
+  if (visibilityHideTimer != null) {
+    clearTimeout(visibilityHideTimer);
+    visibilityHideTimer = null;
   }
 }
 
@@ -91,6 +114,19 @@ function pickSource(audio: HTMLAudioElement): { src: string; type: string } {
   return AUDIO_SOURCES[0]!;
 }
 
+function onAudioPause() {
+  // Toggle-off / tab-hide set intentionalPause. Everything else (iOS soft-nav,
+  // body position:fixed scroll lock, WebKit media interruptions) should resume.
+  if (intentionalPause || pausedForHidden || !preferredOn) return;
+  clearUnexpectedPauseTimer();
+  unexpectedPauseTimer = setTimeout(() => {
+    unexpectedPauseTimer = null;
+    if (!preferredOn || intentionalPause || pausedForHidden) return;
+    if (!audioEl || !audioEl.paused) return;
+    void fadeInAndPlay();
+  }, UNEXPECTED_PAUSE_RESUME_MS);
+}
+
 /** Create the element only when sound is first requested (lazy download). */
 function ensureAudio(): HTMLAudioElement {
   if (audioEl) return audioEl;
@@ -100,6 +136,7 @@ function ensureAudio(): HTMLAudioElement {
   audio.loop = true;
   audio.controls = false;
   audio.setAttribute("playsinline", "");
+  audio.setAttribute("webkit-playsinline", "");
   audio.setAttribute("aria-hidden", "true");
   audio.volume = 0;
 
@@ -117,8 +154,18 @@ function ensureAudio(): HTMLAudioElement {
     }
   }
 
+  // Host under <html>, not <body> — mobile menu scroll-lock sets body to
+  // position:fixed, which can interrupt media on iOS when the element lives
+  // under body.
+  audioHost = document.createElement("div");
+  audioHost.setAttribute("data-background-audio-host", "");
+  audioHost.style.cssText =
+    "position:fixed;width:0;height:0;overflow:hidden;pointer-events:none;";
   audio.style.display = "none";
-  document.body.appendChild(audio);
+  audioHost.appendChild(audio);
+  document.documentElement.appendChild(audioHost);
+
+  audio.addEventListener("pause", onAudioPause);
   audioEl = audio;
   return audio;
 }
@@ -165,12 +212,17 @@ function tweenVolume(
 async function fadeInAndPlay(): Promise<void> {
   const audio = ensureAudio();
   pausedForHidden = false;
+  intentionalPause = false;
+  clearUnexpectedPauseTimer();
   try {
     if (audio.paused) {
-      audio.volume = 0;
+      // Resume from the same timeline — do not reset currentTime.
+      if (audio.volume < 0.01) audio.volume = 0;
       await audio.play();
     }
-    await tweenVolume(audio, SOUND_MAX_VOLUME, FADE_IN_MS);
+    if (audio.volume < SOUND_MAX_VOLUME - 0.01) {
+      await tweenVolume(audio, SOUND_MAX_VOLUME, FADE_IN_MS);
+    }
   } catch {
     /* Autoplay / gesture failures leave preference intact for the next gesture. */
   }
@@ -179,9 +231,14 @@ async function fadeInAndPlay(): Promise<void> {
 async function fadeOutAndPause(durationMs = FADE_OUT_MS): Promise<void> {
   if (!audioEl) return;
   const audio = audioEl;
+  intentionalPause = true;
+  clearUnexpectedPauseTimer();
   await tweenVolume(audio, 0, durationMs);
-  if (!preferredOn || pausedForHidden || audio.volume === 0) {
+  // Still the intentional close (toggle off or confirmed tab hide).
+  if (!preferredOn || pausedForHidden) {
     audio.pause();
+  } else {
+    intentionalPause = false;
   }
 }
 
@@ -269,30 +326,67 @@ export function toggleSoundPreferred() {
   setSoundPreferred(!preferredOn);
 }
 
-/** Tab hide/show — quick fade when leaving; resume only if still preferred on. */
-export function handleSoundVisibilityChange() {
-  if (typeof document === "undefined") return;
-  if (document.visibilityState === "hidden") {
-    if (!audioEl || audioEl.paused || !preferredOn) return;
-    pausedForHidden = true;
-    void fadeOutAndPause(HIDE_FADE_MS);
+/**
+ * Soft-nav / scroll-lock can pause the element while preference stays ON.
+ * Call after route changes (and similar) so playback continues without a
+ * second tap. Safe no-op when sound is off or already playing.
+ */
+export function syncBackgroundAudioPlayback() {
+  if (!preferredOn) return;
+  if (typeof document !== "undefined" && document.visibilityState === "hidden") {
     return;
   }
+  if (audioEl && !audioEl.paused && audioEl.volume >= SOUND_MAX_VOLUME - 0.02) {
+    return;
+  }
+  // Soft-nav pointerdown already counts as a user gesture on most engines;
+  // still try — if autoplay blocks, preference stays ON for the next gesture.
+  void fadeInAndPlay();
+}
+
+/** Tab hide/show — debounce hide so soft-nav flickers do not cut the loop. */
+export function handleSoundVisibilityChange() {
+  if (typeof document === "undefined") return;
+
+  if (document.visibilityState === "hidden") {
+    clearVisibilityHideTimer();
+    visibilityHideTimer = setTimeout(() => {
+      visibilityHideTimer = null;
+      if (document.visibilityState !== "hidden") return;
+      if (!audioEl || audioEl.paused || !preferredOn) return;
+      pausedForHidden = true;
+      void fadeOutAndPause(HIDE_FADE_MS);
+    }, VISIBILITY_HIDE_DELAY_MS);
+    return;
+  }
+
+  clearVisibilityHideTimer();
   if (pausedForHidden && preferredOn) {
     pausedForHidden = false;
+    void fadeInAndPlay();
+  } else if (preferredOn && audioEl?.paused) {
+    // Visible again after an interruption that skipped our hide path.
     void fadeInAndPlay();
   }
 }
 
 export function disposeBackgroundAudio() {
   clearUnlockListeners();
+  clearUnexpectedPauseTimer();
+  clearVisibilityHideTimer();
   cancelFade();
+  intentionalPause = true;
   if (audioEl) {
+    audioEl.removeEventListener("pause", onAudioPause);
     audioEl.pause();
     audioEl.removeAttribute("src");
     audioEl.load();
     audioEl.remove();
     audioEl = null;
+  }
+  if (audioHost) {
+    audioHost.remove();
+    audioHost = null;
   }
   pausedForHidden = false;
 }

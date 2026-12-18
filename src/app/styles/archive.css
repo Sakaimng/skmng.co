@@ -1,0 +1,1696 @@
+/* ─── Archive / Studio Blunt–style Grid ───────────────────────────────────── */
+body[data-archive-page="1"] {
+  background: var(--background);
+}
+
+body[data-archive-page="1"] .scroll-hint-wrap {
+  display: none !important;
+}
+
+/* Archive cards stay inert while the lightbox owns pointer / wheel input,
+   and for a short guard after close so the dismiss tap cannot reopen a card. */
+body[data-archive-lightbox-open="1"] .sb-archive,
+body[data-archive-lightbox-guard="1"] .sb-archive {
+  pointer-events: none;
+}
+
+.sb-archive {
+  --sb-bg: var(--background);
+  --sb-fg: var(--foreground);
+  --sb-muted: color-mix(in srgb, var(--foreground) 55%, transparent);
+  --sb-line: color-mix(in srgb, var(--foreground) 22%, transparent);
+  --sb-radius: 12px;
+  --sb-gutter: clamp(0.65rem, 1.4vw, 1.1rem);
+  --sb-margin: clamp(1rem, 3.2vw, 2.75rem);
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  width: 100%;
+  height: 100dvh;
+  max-height: 100dvh;
+  overflow: hidden;
+  background: var(--sb-bg);
+  color: var(--sb-fg);
+  font-family: var(--site-font-family);
+  font-weight: 500;
+}
+
+/* Internal scroller — same model as Studio Blunt `section.matrix` */
+.sb-archive__scroller {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
+  scrollbar-width: none;
+}
+
+.sb-archive__scroller::-webkit-scrollbar {
+  display: none;
+}
+
+.sb-archive__view-btn,
+.sb-order__pill,
+.sb-list__hit,
+.sb-tile__hit,
+.sb-viewer__icon-btn {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: uppercase;
+  cursor: pointer;
+  padding: 0;
+}
+
+.sb-archive__views {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.45rem 0.65rem;
+  margin-bottom: clamp(1.25rem, 3vh, 2rem);
+  font-size: 0.72rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.sb-archive__views-label,
+.sb-archive__index {
+  color: var(--sb-muted);
+}
+
+.sb-archive__index {
+  margin-left: 0.35rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.sb-archive__view-btn {
+  min-height: 44px;
+  padding-inline: 0.15rem;
+  color: var(--sb-muted);
+  position: relative;
+}
+
+.sb-archive__view-btn[aria-pressed="true"],
+.sb-archive__view-btn[aria-current="true"] {
+  color: var(--sb-fg);
+}
+
+.sb-archive__view-btn[aria-pressed="true"]::after,
+.sb-archive__view-btn[aria-current="true"]::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0.7rem;
+  height: 1px;
+  background: currentColor;
+}
+
+.sb-archive__layer {
+  position: absolute;
+  inset: 0;
+}
+
+.sb-archive__main {
+  position: relative;
+  padding:
+    max(5.5rem, calc(env(safe-area-inset-top) + 4rem))
+    var(--sb-margin)
+    calc(var(--site-chrome-bottom) + 4rem);
+}
+
+.sb-archive__main--list {
+  padding-top: max(6.5rem, calc(env(safe-area-inset-top) + 5rem));
+}
+
+/* Studio Blunt–style infinite 2D world stage */
+.sb-stage {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  overflow: hidden;
+  cursor: default;
+  /* Custom touch pan owns gestures — browser pan would no-op on overflow:hidden. */
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  transform-style: preserve-3d;
+  /* Stage keeps wheel/touch pan; nested scaffolding is none so only card buttons steal hits. */
+  pointer-events: auto;
+}
+
+.sb-stage[data-intro="running"] {
+  pointer-events: none;
+}
+
+/* Radial intro — hide frames until GSAP opacity takes over (inline wins). */
+.sb-stage[data-intro="running"] .sb-world-card__visual,
+.sb-stage[data-intro="running"] .sb-world-card__meta,
+.sb-stage[data-intro="running"] .sb-world-plus {
+  opacity: 0;
+}
+
+.sb-stage[data-intro="done"] {
+  filter: none;
+}
+
+.sb-scaler {
+  /* Keep a fixed viewport-sized layout while the camera scales. JS offsets
+     the centered transform so the world origin remains at the top-left;
+     changing these dimensions during zoom would trigger repeated layout. */
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 100%;
+  height: 100%;
+  transform: translate3d(-50%, -50%, 0) scale3d(1, 1, calc(1 / 0.56));
+  transform-origin: 50% 50%;
+  transform-style: preserve-3d;
+  pointer-events: none;
+}
+
+/* Promote camera layers only while moving — permanent will-change on every
+   idle frame kept hundreds of compositor surfaces alive. */
+.sb-stage[data-intro="running"] .sb-scaler,
+.sb-stage[data-intro="running"] .sb-world,
+.sb-stage[data-moving="1"] .sb-scaler,
+.sb-stage[data-moving="1"] .sb-world {
+  will-change: transform;
+}
+
+.sb-globe-rig {
+  position: absolute;
+  inset: 0;
+  /* Perspective lives here so the vanishing point is the viewport center. */
+  perspective: 1800px;
+  perspective-origin: 50% 50%;
+  transform-style: preserve-3d;
+  pointer-events: none;
+}
+
+.sb-world {
+  /* World layout factor — matches LAYOUT_K in ArchiveInfiniteWorld. Lengths
+     inside the world are multiplied by it so on-screen sizes stay the same. */
+  --sb-world-k: 0.56;
+  --sb-world-radius: calc(var(--sb-radius) * var(--sb-world-k));
+  position: absolute;
+  inset: 0;
+  transform-style: preserve-3d;
+  transform: translate3d(0, 0, 0);
+  /* No CSS contain — it flattens preserve-3d and kills the globe depth. */
+  pointer-events: none;
+}
+
+.sb-world-card {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: center center;
+  transform-style: preserve-3d;
+  border-radius: var(--sb-world-radius);
+  pointer-events: none;
+}
+
+.sb-world-card__hit {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: uppercase;
+  cursor: pointer;
+  padding: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  position: relative;
+  text-align: left;
+  border-radius: var(--sb-world-radius);
+  transform-style: preserve-3d;
+  pointer-events: auto;
+}
+
+.sb-world-card__visual {
+  display: block;
+  width: 100%;
+  height: 100%;
+  transform-origin: center center;
+  transform-style: preserve-3d;
+  transform: translate3d(0, 0, 0);
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  pointer-events: none;
+  border-radius: var(--sb-world-radius);
+}
+
+/* Promote card globe layers only while the camera moves. Keeping will-change
+   on every card for the full intro opacity wave created dozens of empty
+   compositor surfaces before any transform ran. */
+.sb-stage[data-moving="1"] .sb-world-card__visual {
+  will-change: transform;
+}
+
+/*
+ * Hover / keyboard dim — desktop fine-pointer only (same idea as the old
+ * archive grid). Disabled on touch / coarse pointers and narrow viewports so
+ * a tap cannot leave sticky dimmed peers.
+ */
+@media (hover: hover) and (pointer: fine) and (min-width: 768px) {
+  .sb-stage[data-intro="done"]:not([data-moving="1"]) .sb-world-card__visual,
+  .sb-stage[data-intro="done"]:not([data-moving="1"]) .sb-world-card__meta,
+  .sb-stage[data-intro="done"]:not([data-moving="1"]) .sb-world-plus {
+    transition: opacity 0.28s var(--ease-fluid, ease);
+  }
+
+  .sb-stage[data-intro="done"]:not([data-moving="1"]):has(.sb-world-card__hit:hover) .sb-world-card__visual,
+  .sb-stage[data-intro="done"]:not([data-moving="1"]):has(.sb-world-card__hit:hover) .sb-world-card__meta,
+  .sb-stage[data-intro="done"]:not([data-moving="1"]):has(.sb-world-card__hit:hover) .sb-world-plus {
+    opacity: 0.16;
+    transition-duration: 0.12s;
+  }
+
+  .sb-stage[data-intro="done"]:not([data-moving="1"]) .sb-world-card:has(> .sb-world-card__hit:hover) .sb-world-card__visual,
+  .sb-stage[data-intro="done"]:not([data-moving="1"]) .sb-world-card:has(> .sb-world-card__hit:hover) .sb-world-card__meta {
+    opacity: 1;
+    transition-duration: 0.12s;
+  }
+
+  /* Keyboard: dim peers while a card hit is focus-visible (no pointer hover). */
+  .sb-stage[data-intro="done"]:not([data-moving="1"]):focus-within:not(:has(.sb-world-card__hit:hover)) .sb-world-card__visual,
+  .sb-stage[data-intro="done"]:not([data-moving="1"]):focus-within:not(:has(.sb-world-card__hit:hover)) .sb-world-card__meta,
+  .sb-stage[data-intro="done"]:not([data-moving="1"]):focus-within:not(:has(.sb-world-card__hit:hover)) .sb-world-plus {
+    opacity: 0.16;
+    transition: opacity 0.12s var(--ease-fluid, ease);
+  }
+
+  .sb-stage[data-intro="done"]:not([data-moving="1"]):focus-within:not(:has(.sb-world-card__hit:hover)) .sb-world-card:has(> .sb-world-card__hit:focus-visible) .sb-world-card__visual,
+  .sb-stage[data-intro="done"]:not([data-moving="1"]):focus-within:not(:has(.sb-world-card__hit:hover)) .sb-world-card:has(> .sb-world-card__hit:focus-visible) .sb-world-card__meta {
+    opacity: 1;
+    transition: opacity 0.12s var(--ease-fluid, ease);
+  }
+}
+
+@media (hover: none), (pointer: coarse), (max-width: 767px) {
+  .sb-stage .sb-world-card__visual,
+  .sb-stage .sb-world-card__meta,
+  .sb-stage .sb-world-plus {
+    transition: none;
+  }
+
+  .sb-stage[data-intro="done"] .sb-world-card__visual,
+  .sb-stage[data-intro="done"] .sb-world-card__meta,
+  .sb-stage[data-intro="done"] .sb-world-plus {
+    opacity: 1;
+  }
+}
+
+.sb-world-card__hit:focus-visible {
+  outline: calc(1px * var(--sb-world-k)) solid var(--sb-fg);
+  outline-offset: calc(4px * var(--sb-world-k));
+}
+
+/* No rounded clip on the frame: inside the 3D globe, a border-radius clip per
+   card halved frame rate in Firefox and Safari. The image paints its own
+   rounded corners, placeholder fill and hairline instead. */
+.sb-world-card__frame {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.sb-world-card__frame > span,
+.sb-world-card__frame > img {
+  position: absolute !important;
+  inset: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+}
+
+.sb-world-card__img {
+  object-fit: cover;
+  object-position: center;
+  pointer-events: none;
+  border-radius: var(--sb-world-radius);
+  background: color-mix(in srgb, var(--foreground) 7%, var(--background));
+  border: calc(1px * var(--sb-world-k)) solid
+    color-mix(in srgb, var(--foreground) 12%, transparent);
+}
+
+/* Labels and pluses get their own small layers so the card / world containers
+   paint nothing — otherwise WebKit backs each with a card- or world-sized
+   surface (hundreds of MB on iPhone while panning). */
+.sb-world-card__meta {
+  position: absolute;
+  left: calc(0.15rem * var(--sb-world-k));
+  top: calc(100% + 0.55rem * var(--sb-world-k));
+  /* Laid out at full size and scaled down — shrinking font-size instead would
+     hit the browsers' minimum font size and enlarge the labels. */
+  width: calc((100% - 0.3rem * var(--sb-world-k)) / var(--sb-world-k));
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
+  font-size: 0.72rem;
+  letter-spacing: 0.03em;
+  pointer-events: none;
+  transform: scale(var(--sb-world-k));
+  transform-origin: 0 0;
+}
+
+.sb-world-card__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.sb-world-card__year {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  flex-shrink: 0;
+  color: var(--sb-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.sb-world-plus {
+  position: absolute;
+  color: color-mix(in srgb, var(--foreground) 32%, transparent);
+  font-size: 0.62rem;
+  line-height: 1;
+  transform: translate(-50%, -50%) scale(var(--sb-world-k));
+  font-weight: 400;
+  user-select: none;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.sb-grid {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr;
+  column-gap: var(--sb-gutter);
+  row-gap: clamp(2.5rem, 6vh, 4.5rem);
+  align-items: start;
+}
+
+@media (min-width: 720px) {
+  .sb-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1100px) {
+  .sb-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    max-width: 1180px;
+    margin-inline: auto;
+  }
+}
+
+.sb-grid__pluses {
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  display: none;
+}
+
+@media (min-width: 1100px) {
+  .sb-grid__pluses {
+    display: block;
+  }
+
+  .sb-grid__plus {
+    position: absolute;
+    color: color-mix(in srgb, var(--foreground) 35%, transparent);
+    font-size: 0.62rem;
+    line-height: 1;
+    transform: translate(-50%, -50%);
+    font-weight: 400;
+    pointer-events: none;
+    user-select: none;
+  }
+}
+
+.sb-grid__cell {
+  position: relative;
+  z-index: 1;
+}
+
+.sb-tile {
+  width: 100%;
+  max-width: 360px;
+  margin-inline: auto;
+}
+
+.sb-tile__card {
+  position: relative;
+}
+
+.sb-tile[data-tilt="-1"] .sb-tile__card {
+  transform: rotate(-1.8deg);
+}
+
+.sb-tile[data-tilt="1"] .sb-tile__card {
+  transform: rotate(1.8deg);
+}
+
+.sb-tile__hit {
+  display: block;
+  width: 100%;
+  position: relative;
+  text-align: left;
+}
+
+.sb-tile__hit:focus-visible {
+  outline: 1px solid var(--sb-fg);
+  outline-offset: 4px;
+}
+
+.sb-tile__frame {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 360 / 640;
+  min-height: 12rem;
+  overflow: hidden;
+  border-radius: var(--sb-radius);
+  background: color-mix(in srgb, var(--foreground) 8%, var(--background));
+  border: 1px dotted color-mix(in srgb, var(--foreground) 18%, transparent);
+  isolation: isolate;
+}
+
+.sb-tile__frame.is-loaded {
+  border-style: solid;
+  border-color: color-mix(in srgb, var(--foreground) 10%, transparent);
+}
+
+.sb-tile__frame > span,
+.sb-tile__frame > img {
+  position: absolute !important;
+  inset: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+}
+
+.sb-tile__img {
+  object-fit: cover;
+  filter: brightness(0.96);
+  transition: transform 0.5s var(--site-ease), filter 0.5s var(--site-ease);
+  pointer-events: none;
+}
+
+.sb-tile__open {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  z-index: 2;
+  transform: translate(-50%, -50%);
+  padding: 0.45rem 0.7rem;
+  border-radius: 999px;
+  background: color-mix(in srgb, color-mix(in srgb, var(--foreground) 10%, var(--background)) 72%, transparent);
+  color: var(--sb-fg);
+  font-size: 0.68rem;
+  letter-spacing: 0.08em;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.25s var(--site-ease);
+}
+
+.sb-tile__meta {
+  margin-top: 0.7rem;
+  padding-inline: 0.15rem;
+}
+
+.sb-tile__meta-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
+  font-size: 0.72rem;
+  letter-spacing: 0.03em;
+}
+
+.sb-tile__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.sb-tile__year {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  flex-shrink: 0;
+  color: var(--sb-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.sb-tile__mark {
+  width: 0.42rem;
+  height: 0.42rem;
+  background: currentColor;
+  flex-shrink: 0;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .sb-tile__hit:hover .sb-tile__img,
+  .sb-tile__hit:focus-visible .sb-tile__img {
+    transform: scale(1.03);
+    filter: brightness(1.05);
+  }
+
+  .sb-tile__hit:hover .sb-tile__open,
+  .sb-tile__hit:focus-visible .sb-tile__open {
+    opacity: 1;
+  }
+}
+
+@media (hover: none) {
+  .sb-tile__open {
+    opacity: 0;
+  }
+
+  .sb-list__action {
+    opacity: 1 !important;
+  }
+}
+
+.sb-list {
+  list-style: none;
+  margin: 0 auto;
+  padding: 0;
+  max-width: 42rem;
+  display: flex;
+  flex-direction: column;
+}
+
+.sb-list__row {
+  border-top: 1px solid var(--sb-line);
+}
+
+.sb-list__row:last-child {
+  border-bottom: 1px solid var(--sb-line);
+}
+
+.sb-list__hit {
+  width: 100%;
+  min-height: 52px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 0.85rem;
+  text-align: left;
+  padding-block: 0.85rem;
+}
+
+.sb-list__hit:focus-visible {
+  outline: 1px solid var(--sb-fg);
+  outline-offset: 2px;
+}
+
+.sb-list__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sb-list__meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  color: var(--sb-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.sb-list__action {
+  color: var(--sb-muted);
+  opacity: 0;
+  transition: opacity 0.2s ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .sb-list__hit:hover .sb-list__action,
+  .sb-list__hit:focus-visible .sb-list__action {
+    opacity: 1;
+    color: var(--sb-fg);
+  }
+}
+
+.sb-order {
+  position: fixed;
+  right: max(1rem, env(safe-area-inset-right));
+  bottom: max(1rem, calc(env(safe-area-inset-bottom) + 0.75rem));
+  z-index: 45;
+}
+
+@media (max-width: 767px) {
+  .sb-order {
+    bottom: calc(var(--site-chrome-bottom) + 0.35rem);
+  }
+}
+
+.sb-order__pill {
+  min-height: 44px;
+  padding: 0.55rem 0.85rem;
+  border: 1px solid var(--sb-line);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--sb-bg) 82%, transparent);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  color: var(--sb-fg);
+  font-size: 0.7rem;
+  letter-spacing: 0.06em;
+}
+
+.sb-order__pill:focus-visible {
+  outline: 1px solid var(--sb-fg);
+  outline-offset: 3px;
+}
+
+.sb-viewer-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  pointer-events: auto;
+}
+
+.sb-viewer {
+  position: relative;
+  height: 100%;
+  min-height: 100dvh;
+  width: 100%;
+}
+
+.sb-viewer__backdrop {
+  position: absolute;
+  inset: 0;
+  /* Opacity must stay 1 — any opacity < 1 disables backdrop-filter. */
+  opacity: 1;
+  background: var(--glass-tint-thick);
+  backdrop-filter: blur(var(--glass-blur-regular));
+  -webkit-backdrop-filter: blur(var(--glass-blur-regular));
+  cursor: default;
+  /* Dim layer only — close via CLOSE / Escape, not backdrop click. */
+  pointer-events: none;
+}
+
+.sb-viewer__shell {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  max-width: calc(100vw - 1.5rem);
+  transform: translate(-50%, -50%);
+}
+
+/* Shared lightbox CLOSE — same type / corner as ONLINE across all overlays. */
+.lightbox-close {
+  position: absolute;
+  z-index: 5;
+  top: var(--site-chrome-edge);
+  right: var(--site-gutter-right);
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--foreground);
+  font-family: var(--site-font-family);
+  font-size: calc(1rem * var(--lang-ui-scale));
+  font-weight: 600;
+  letter-spacing: normal;
+  text-transform: uppercase;
+  line-height: 1;
+  padding: 0;
+  margin: 0;
+  cursor: pointer;
+  pointer-events: auto;
+  opacity: 0;
+  animation: lightbox-close-in 0.42s var(--ease-enter) 0.08s both;
+  transition: opacity 0.28s var(--ease-standard);
+}
+
+html[lang="zh-Hant"] .lightbox-close,
+html[data-locale="zh-Hant"] .lightbox-close {
+  font-size: 1rem;
+}
+
+.lightbox-close:hover,
+.lightbox-close:focus-visible {
+  opacity: 0.55;
+}
+
+.lightbox-close:focus-visible {
+  outline: 1px solid color-mix(in srgb, var(--foreground) 45%, transparent);
+  outline-offset: 3px;
+}
+
+.lightbox-close.is-leaving,
+.lightbox-close.is-leaving:hover,
+.lightbox-close.is-leaving:focus-visible {
+  animation: lightbox-close-out 0.28s var(--ease-standard) both;
+  pointer-events: none;
+  opacity: 0;
+}
+
+@keyframes lightbox-close-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes lightbox-close-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lightbox-close {
+    animation: none;
+    opacity: 1;
+  }
+
+  .lightbox-close.is-leaving,
+  .lightbox-close.is-leaving:hover,
+  .lightbox-close.is-leaving:focus-visible {
+    animation: none;
+    opacity: 0;
+  }
+}
+
+/* Shared lightbox progress ruler (replaces arrow nav). */
+.lightbox-progress {
+  position: absolute;
+  z-index: 4;
+  bottom: max(1.25rem, env(safe-area-inset-bottom));
+  left: max(var(--site-gutter-left), 1rem);
+  right: max(var(--site-gutter-right), 1rem);
+  display: flex;
+  align-items: center;
+  pointer-events: none;
+  color: var(--foreground);
+  padding: 0;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+}
+
+.lightbox-progress__bar {
+  flex: 1 1 auto;
+}
+
+.lightbox-progress__scrub {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  min-width: 4rem;
+  height: 44px;
+  margin-block: -9px;
+  pointer-events: auto;
+  cursor: pointer;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.lightbox-progress__scrub:focus-visible {
+  outline: 1px solid currentColor;
+  outline-offset: 2px;
+}
+
+.lightbox-progress__scrub[data-scrubbing] .tick-progress__head {
+  transition-duration: 0.08s;
+}
+
+.sb-viewer__frame {
+  position: relative;
+  z-index: 2;
+  width: min(360px, calc(100vw - 2rem));
+  height: min(640px, calc(100dvh - 2.5rem));
+  max-width: 100%;
+  max-height: calc(100dvh - 4.5rem);
+  background: transparent;
+  border-radius: 0;
+  overflow: hidden;
+  box-shadow: none;
+}
+
+/* Ruler-style progress (lightbox + next-project cue): fine ticks, one tall playhead. */
+.tick-progress {
+  --tp: 0;
+  --tick-h: 14px;
+  --head-h: 26px;
+  position: relative;
+  display: block;
+  flex: 1 1 auto;
+  min-width: 4rem;
+  height: var(--head-h);
+  pointer-events: none;
+}
+
+.tick-progress__ticks {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.tick-progress__ticks i {
+  display: block;
+  flex: none;
+  width: 1px;
+  height: var(--tick-h);
+  background: color-mix(in srgb, var(--foreground) 45%, transparent);
+}
+
+.tick-progress__head {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc((100% - 2px) * var(--tp));
+  width: 2px;
+  background: var(--foreground);
+  transition: left 0.3s var(--site-ease);
+}
+
+.sb-viewer__stage {
+  position: absolute;
+  inset: 0;
+  background: transparent;
+}
+
+.sb-viewer__chrome {
+  position: absolute;
+  left: 0.65rem;
+  right: 0.65rem;
+  bottom: 0.75rem;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.sb-viewer__icon-btn {
+  width: 42px;
+  height: 42px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--foreground) 35%, transparent);
+  color: var(--foreground);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.sb-viewer__icon-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.sb-viewer__icon-btn:focus-visible {
+  outline: 1px solid var(--foreground);
+  outline-offset: 3px;
+}
+
+.sb-viewer__info {
+  position: absolute;
+  left: 0.75rem;
+  right: 0.75rem;
+  bottom: 4rem;
+  z-index: 5;
+  padding: 0.85rem 0.9rem;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--background) 78%, transparent);
+  color: var(--foreground);
+}
+
+.sb-viewer__info-title,
+.sb-viewer__info-copy {
+  margin: 0;
+  font-size: 1rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.sb-viewer__info-copy {
+  margin-top: 0.45rem;
+  opacity: 0.72;
+  line-height: 1.35;
+}
+
+@media (max-width: 767px) {
+  .sb-viewer__shell {
+    max-width: calc(100vw - 1rem);
+  }
+
+  .sb-viewer .lightbox-progress {
+    bottom: max(1rem, env(safe-area-inset-bottom));
+    left: max(var(--site-gutter-left), 0.75rem);
+    right: max(var(--site-gutter-right), 0.75rem);
+  }
+
+  .sb-viewer__frame {
+    max-width: 100%;
+    max-height: calc(100dvh - 4rem);
+    border-radius: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sb-viewer__frame {
+    transition: none;
+  }
+
+  .sb-tile__img,
+  .sb-tile__open,
+  .tick-progress__head,
+  .sb-list__action {
+    transition: none !important;
+  }
+
+  .sb-tile[data-tilt="-1"] .sb-tile__card,
+  .sb-tile[data-tilt="1"] .sb-tile__card {
+    transform: none;
+  }
+}
+
+.preloader-char,
+.nav-char,
+.nav-split-word {
+  display: inline-block;
+  line-height: 1;
+}
+
+/* Info page paragraph fade-in */
+@keyframes info-para-in {
+  from { opacity: 0; transform: translateY(8px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+.info-para-fade {
+  opacity: 0;
+  animation: info-para-in var(--site-motion) var(--site-ease) forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .info-para-fade {
+    opacity: 1;
+    animation: none;
+    transform: none;
+  }
+}
+
+.info-bio-grid p {
+  text-transform: none;
+}
+
+.journal-entry,
+.journal-entry p {
+  text-transform: none;
+}
+
+/* The Enter button hangs below the field. It must leave the flow, or the field
+   sits above the viewport centre (`button.contact-link` forces position). */
+.journal-password-form .journal-password-submit {
+  position: absolute;
+  top: 100%;
+  margin-top: 0.75rem;
+}
+
+.journal-password-input {
+  text-transform: none;
+  caret-color: var(--foreground);
+}
+
+.journal-password-input[data-error="1"] {
+  caret-color: transparent;
+}
+
+.journal-password-error {
+  position: absolute;
+  inset: 0 0 0.25rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+  pointer-events: none;
+  line-height: 1;
+  white-space: nowrap;
+  color: var(--foreground);
+  opacity: 1;
+  animation: journal-password-error-in 0.2s ease;
+  transition: opacity 0.4s ease;
+}
+
+.journal-password-error[data-fade="out"] {
+  opacity: 0;
+}
+
+@keyframes journal-password-error-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .journal-password-error {
+    animation: none;
+    transition: none;
+  }
+}
+
+.journal-index-below {
+  scrollbar-width: none;
+}
+
+.journal-index-below::-webkit-scrollbar {
+  display: none;
+}
+
+.work-title-reveal {
+  clip-path: inset(0 0 100% 0);
+  animation: work-title-reveal var(--site-motion-fast) var(--site-ease) forwards;
+}
+
+@keyframes work-title-reveal {
+  to {
+    clip-path: inset(0 0 0 0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .work-title-reveal {
+    animation: none;
+    clip-path: inset(0 0 0 0);
+  }
+}
+
+.work-project-list.work-directory-reveal-pending .work-category-block,
+.work-project-list.work-directory-reveal-pending .work-category-label-row,
+.work-project-list.work-directory-reveal-pending
+  .work-project-row:not(.work-project-row-pinned) {
+  clip-path: inset(0% 0% 100% 0%);
+  overflow: hidden;
+}
+
+.work-project-list {
+  scrollbar-width: none;
+}
+
+.work-project-list::-webkit-scrollbar {
+  display: none;
+}
+
+.work-gallery-scroller {
+  scrollbar-width: none;
+}
+
+.work-gallery-scroller::-webkit-scrollbar {
+  display: none;
+}
+
+.work-project-page {
+  width: 100%;
+}
+
+.work-project-gallery {
+  width: 100%;
+  gap: 0;
+}
+
+.work-project-gallery img {
+  display: block;
+  width: 100%;
+}
+
+.work-category-label {
+  opacity: 0.72;
+}
+
+.work-project-title {
+  margin: 0;
+  font: inherit;
+  font-weight: inherit;
+  letter-spacing: inherit;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  button.work-project-title:hover,
+  button.work-project-title:hover * {
+    color: var(--site-indicator-red);
+  }
+}
+
+.work-nav-loading {
+  font-size: 1rem;
+  opacity: 0;
+}
+
+.work-transition-veil,
+.work-project-transition-overlay {
+  z-index: 48;
+  opacity: 0;
+  visibility: hidden;
+}
+
+.work-next-project-label {
+  display: inline-block;
+}
+
+/* Fixed label, hidden until the pull-up gesture fades it in (set via JS). */
+.work-next-project-zone {
+  opacity: 0;
+}
+
+[data-page-content][data-work-pull-ready="1"] {
+  overscroll-behavior-y: none;
+  touch-action: pan-y;
+}
+
+[data-page-content][data-work-pull-engaged="1"] {
+  touch-action: none;
+}
+
+/* Promote the pulled content to the GPU only while the pull is active — keeps
+   the translateY smooth without a permanent compositing-layer cost. (The fixed
+   label only fades, and manages its own will-change in JS.) */
+[data-page-content][data-work-pull-engaged="1"] .work-project-scroll-inner {
+  will-change: transform;
+}
+
+.work-next-project-label-base {
+  opacity: 0.28;
+}
+
+.work-next-project-label-fill {
+  position: absolute;
+  inset: 0;
+  opacity: 1;
+}
+
+html:not(.dark)
+  :is(html, body)[data-work-chrome="1"]
+  .work-chrome-difference
+  .work-next-project-label,
+html:not(.dark)
+  :is(html, body)[data-work-chrome="1"]
+  .work-chrome-difference
+  .work-next-project-label-fill {
+  color: var(--color-white);
+}
+
+/* Work section: difference-blend labels over imagery (light mode only) */
+html:not(.dark) :is(html, body)[data-work-chrome="1"] {
+  --site-chrome-text: var(--color-white);
+  background-color: transparent;
+}
+
+html:not(.dark) :is(html, body)[data-work-chrome="1"] .work-chrome-difference {
+  mix-blend-mode: difference;
+  color: var(--color-white);
+}
+
+html:not(.dark)
+  :is(html, body)[data-work-chrome="1"]
+  .work-chrome-difference
+  :is(.site-chrome-text, .site-chrome-text *) {
+  color: var(--color-white);
+}
+
+/* Language wrap keeps a normal-blend glass plate; desktop labels are solid
+   foreground on that plate (see glass cluster rules above). */
+html:not(.dark)
+  :is(html, body)[data-work-chrome="1"]
+  .chrome-toggles-wrap.work-chrome-difference {
+  mix-blend-mode: normal;
+}
+
+::selection {
+  background: var(--selection-bg);
+  color: var(--foreground);
+}
+
+/* Pause beam when bar is faded out (other routes) to save work */
+.scroll-hint-wrap:not([data-scroll-hint-active]) .scroll-hint-beam {
+  animation-play-state: paused;
+}
+
+/* Label aligns with first nav link via JS (`scrollHintWrapRef` in SiteHeader) */
+.scroll-hint-label {
+  font-size: 1rem;
+  text-transform: none;
+}
+
+/* Bottom-left scroll / swipe hint */
+.scroll-hint-track {
+  position: relative;
+  height: 1px;
+  width: 100%;
+  overflow: hidden;
+  background: var(--site-chrome-scroll-track);
+  border-radius: 1px;
+  transition: background-color 0.45s ease;
+}
+
+.scroll-hint-beam {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 38%;
+  background: var(--site-chrome-scroll-beam);
+  border-radius: 1px;
+  will-change: transform, opacity;
+  transition: background-color 0.45s ease;
+  /* Piecewise easing below: ease-in → coast → ease-out (scroll-like) */
+  animation: scroll-hint-sweep 3s infinite;
+}
+
+@keyframes scroll-hint-sweep {
+  0% {
+    transform: translate3d(-100%, 0, 0);
+    opacity: 0.72;
+    animation-timing-function: cubic-bezier(0,.91,1,.06);
+  }
+  18% {
+    opacity: 1;
+    animation-timing-function: cubic-bezier(0,.82,1,.12);
+  }
+  78% {
+    opacity: 1;
+    animation-timing-function: cubic-bezier(0,.91,1,.06);
+  }
+  100% {
+    transform: translate3d(263.1579%, 0, 0);
+    opacity: 0.72;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .scroll-hint-beam {
+    animation: none;
+    transform: translate3d(81.5789%, 0, 0);
+    width: 38%;
+    opacity: 1;
+  }
+}
+
+/* Top-right LIVE indicator */
+.live-indicator-dot {
+  position: relative;
+  width: 8px;
+  height: 8px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: var(--site-chrome-text, var(--foreground));
+  box-shadow: 0 0 10px color-mix(in srgb, var(--site-chrome-text, var(--foreground)) 70%, transparent);
+  animation: live-dot-beep 1.15s ease-in-out infinite;
+}
+
+@keyframes live-dot-beep {
+  0%,
+  65% {
+    opacity: 1;
+    transform: scale(1);
+    box-shadow: 0 0 10px color-mix(in srgb, var(--site-chrome-text, var(--foreground)) 70%, transparent);
+  }
+  72% {
+    opacity: 0.28;
+    transform: scale(0.88);
+    box-shadow: 0 0 4px color-mix(in srgb, var(--site-chrome-text, var(--foreground)) 35%, transparent);
+  }
+  80%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+    box-shadow: 0 0 10px color-mix(in srgb, var(--site-chrome-text, var(--foreground)) 70%, transparent);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .live-indicator-dot {
+    animation: none;
+    opacity: 1;
+  }
+}
+
+/* Sound + light / dark toggles — bottom right, sits on the scroll-hint label row. */
+.theme-toggle-wrap {
+  right: var(--site-gutter-right);
+  bottom: calc(var(--scroll-hint-bottom) + 0.55rem);
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+  font-size: 1rem;
+}
+
+@media (max-width: 767px) {
+  /* The switches live in the mobile dock below 768px. */
+  .theme-toggle-wrap {
+    display: none;
+  }
+}
+
+.theme-toggle:focus-visible,
+.sound-toggle:focus-visible {
+  outline: 1px solid currentColor;
+  outline-offset: 3px;
+}
+
+/* The 13px-tall chrome labels (theme + sound + language) get an invisible ≥36px touch area. */
+@media (pointer: coarse) {
+  .theme-toggle,
+  .sound-toggle {
+    position: relative;
+  }
+
+  .theme-toggle::after,
+  .sound-toggle::after {
+    content: "";
+    position: absolute;
+    inset: -12px -10px;
+  }
+}
+
+/* Mode toggle — dot slides in from left on hover (clipped slot) */
+.theme-toggle-dot-slot,
+.sound-toggle-dot-slot {
+  width: 8px;
+  height: 8px;
+  flex-shrink: 0;
+  overflow: hidden;
+}
+
+.theme-toggle-dot-slide,
+.sound-toggle-dot-slide {
+  display: block;
+  width: 8px;
+  height: 8px;
+  will-change: transform;
+}
+
+.theme-toggle-dot,
+.sound-toggle-dot {
+  display: block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+/* Desktop / default: full “SOUND ON/OFF”. Mobile dock swaps to short ON/OFF. */
+.sound-toggle {
+  align-items: center;
+  line-height: 1;
+}
+
+.sound-toggle-label {
+  display: inline-block;
+  line-height: 1;
+}
+
+.sound-toggle-label::before {
+  content: attr(data-full);
+}
+
+/* Compact bars beside the label — animate only while sound is preferred on.
+   Use an explicit bar height (not %) so empty flex children don’t collapse. */
+.sound-toggle-wave {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 0.85em;
+  margin-left: 0.1rem;
+  flex-shrink: 0;
+  overflow: visible;
+}
+
+.sound-toggle-wave > span {
+  display: block;
+  width: 1.75px;
+  height: 0.85em;
+  border-radius: 1px;
+  background: currentColor;
+  transform-origin: center bottom;
+  transform: scaleY(0.22);
+  opacity: 0.45;
+  transition: opacity 0.2s ease;
+  flex-shrink: 0;
+}
+
+.sound-toggle-wave.is-on > span {
+  opacity: 1;
+  animation: sound-wave-bar 0.9s ease-in-out infinite;
+}
+
+.sound-toggle-wave.is-on > span:nth-child(1) {
+  animation-delay: 0s;
+}
+
+.sound-toggle-wave.is-on > span:nth-child(2) {
+  animation-delay: 0.15s;
+}
+
+.sound-toggle-wave.is-on > span:nth-child(3) {
+  animation-delay: 0.32s;
+}
+
+.sound-toggle-wave.is-on > span:nth-child(4) {
+  animation-delay: 0.08s;
+}
+
+@keyframes sound-wave-bar {
+  0%,
+  100% {
+    transform: scaleY(0.28);
+  }
+  35% {
+    transform: scaleY(1);
+  }
+  65% {
+    transform: scaleY(0.45);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sound-toggle-wave.is-on > span {
+    animation: none;
+    transform: scaleY(0.65);
+  }
+
+  .sound-toggle-wave.is-on > span:nth-child(2),
+  .sound-toggle-wave.is-on > span:nth-child(3) {
+    transform: scaleY(1);
+  }
+
+  .sound-toggle-wave.is-on > span:nth-child(4) {
+    transform: scaleY(0.4);
+  }
+}
+
+/* Language list — hover on desktop, tap on mobile. The list padding is the
+   bridge so the pointer can move from the trigger onto an option. */
+.language-menu {
+  position: relative;
+  width: max-content;
+}
+
+.language-menu__trigger {
+  position: relative;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  color: inherit;
+}
+
+.language-menu__list {
+  position: absolute;
+  z-index: 5;
+  top: 100%;
+  left: 0;
+  margin: 0;
+  /* Top pad is the hover bridge; no side inset so names share EN's left edge. */
+  padding: 0.55rem 0 0.15rem;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.4rem;
+}
+
+@media (min-width: 768px) {
+  .chrome-toggles-wrap .language-menu__list {
+    padding: 0.55rem 0 0.1rem;
+    gap: 0.4rem;
+  }
+}
+
+.language-menu__list[hidden] {
+  display: none;
+}
+
+.language-menu[data-placement="up"] .language-menu__list {
+  top: auto;
+  bottom: 100%;
+  padding: 0.15rem 0.15rem 0.75rem;
+}
+
+/* Same rise / blur as the nav menu: lines slide up into a mask, then blur out. */
+.language-menu__mask {
+  overflow: hidden;
+  line-height: 1;
+  padding-block: 0.08em;
+}
+
+.language-menu__rise {
+  display: block;
+  opacity: 1;
+  filter: blur(0px);
+  transform: translateY(calc(100% + 0.45em));
+  transition:
+    transform 0.7s cubic-bezier(0.16, 1, 0.3, 1) calc(0.05s + (var(--i, 0) * 45ms)),
+    opacity 0.09s cubic-bezier(0.33, 1, 0.68, 1),
+    filter 0.09s cubic-bezier(0.33, 1, 0.68, 1);
+}
+
+.language-menu[data-phase="open"] .language-menu__rise {
+  transform: translateY(0);
+}
+
+.language-menu[data-phase="closing"] .language-menu__rise {
+  transform: translateY(calc(100% + 0.3em));
+  opacity: 0;
+  filter: blur(8px);
+  transition-duration: 0.18s, 0.09s, 0.09s;
+  transition-delay: calc(var(--i, 0) * 8ms), 0s, 0s;
+  transition-timing-function:
+    cubic-bezier(0.65, 0, 0.35, 1),
+    cubic-bezier(0.33, 1, 0.68, 1),
+    cubic-bezier(0.33, 1, 0.68, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .language-menu__rise {
+    transform: none;
+    filter: none;
+    opacity: 1;
+    transition: none;
+  }
+}
+
+.language-menu__option {
+  appearance: none;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  color: inherit;
+  font: inherit;
+  letter-spacing: 0.14em;
+  line-height: 1;
+  text-align: left;
+  text-transform: uppercase;
+  white-space: nowrap;
+  cursor: auto;
+  opacity: 0.55;
+}
+
+/* Desktop light mode: idle names were too pale on white / frost. */
+@media (min-width: 768px) {
+  html:not(.dark) .language-menu__option {
+    opacity: 0.88;
+  }
+}
+
+.language-menu__option[aria-selected="true"],
+.language-menu__option:hover,
+.language-menu__option:focus-visible {
+  opacity: 1;
+}
+
+@media (max-width: 767px) {
+  .language-menu__option {
+    padding-block: 0.28rem;
+  }
+
+  /* Plate transition on phones (the list lives in the nav dock). The plate
+     fades while a mask uncovers it from the trigger side; the rows keep their
+     own rise inside. LanguageToggle mounts the list in "opening" and moves it
+     to "open" two frames later, which drives the transition. */
+  .language-menu[data-placement="down"] .language-menu__list {
+    --lang-plate-hidden: inset(0 0 100% 0);
+  }
+
+  .language-menu[data-placement="up"] .language-menu__list {
+    --lang-plate-hidden: inset(100% 0 0 0);
+  }
+
+  .language-menu__list {
+    opacity: 1;
+    clip-path: inset(0);
+    transition:
+      opacity 0.28s cubic-bezier(0.33, 1, 0.68, 1),
+      clip-path 0.55s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  .language-menu[data-phase="opening"] .language-menu__list {
+    opacity: 0;
+    clip-path: var(--lang-plate-hidden);
+  }
+
+  .language-menu[data-phase="closing"] .language-menu__list {
+    opacity: 0;
+    clip-path: var(--lang-plate-hidden);
+    transition:
+      opacity 0.2s cubic-bezier(0.33, 1, 0.68, 1),
+      clip-path 0.22s cubic-bezier(0.65, 0, 0.35, 1);
+  }
+}
+
+@media (max-width: 767px) and (prefers-reduced-motion: reduce) {
+  .language-menu__list,
+  .language-menu[data-phase="closing"] .language-menu__list {
+    transition: none;
+  }
+}
+
+
+@media (pointer: coarse) {
+  .language-menu[data-phase="closed"] .language-menu__trigger::after {
+    content: "";
+    position: absolute;
+    inset: -12px -10px;
+  }
+}
+
+.theme-gate-option {
+  appearance: none;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+}
+
+.theme-gate-suffix {
+  will-change: transform;
+}
+

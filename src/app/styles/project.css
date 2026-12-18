@@ -1,0 +1,789 @@
+/* ─── Project gallery: static index + looping image strip ─────────────────── */
+/* Column spans are mirrored in SPANS (src/lib/projectGalleryEngine.ts). */
+.project-gallery {
+  --pg-span-1: 14.1778vw;
+  --pg-span-2: 30.4889vw;
+  --pg-gutter: 2.13333vw;
+  --pg-toggle-left: 32.6222vw;
+  /* Keep list titles clear of the fixed mid-page SKMNG / PROJECT nav. */
+  --pg-nav-gap: clamp(12rem, 26vw, 24rem);
+  position: fixed;
+  inset: 0;
+  z-index: 12;
+  overflow: hidden;
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--site-font-family);
+  font-size: 1rem;
+  font-weight: var(--site-font-weight);
+  line-height: 1;
+  letter-spacing: 0;
+  text-transform: uppercase;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+@media (min-width: 768px) {
+  .project-gallery {
+    --pg-span-1: 7.20486vw;
+    --pg-span-2: 15.45139vw;
+    --pg-gutter: 1.04167vw;
+    --pg-toggle-left: 16.49306vw;
+    --pg-nav-gap: clamp(13rem, 22vw, 22rem);
+  }
+}
+
+@media (min-width: 1024px) {
+  .project-gallery {
+    --pg-span-1: 7.73148vw;
+    --pg-span-2: 16.01852vw;
+    --pg-gutter: 0.555556vw;
+    --pg-toggle-left: 16.57407vw;
+    --pg-nav-gap: clamp(14rem, 20vw, 22rem);
+  }
+}
+
+.project-gallery__stage {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  overflow: hidden;
+  pointer-events: none;
+  visibility: hidden;
+}
+
+.project-gallery__plane {
+  position: absolute;
+  top: 0;
+  left: 0;
+  overflow: hidden;
+  backface-visibility: hidden;
+}
+
+.project-gallery__media {
+  position: absolute;
+  display: block;
+  max-width: none;
+  object-fit: cover;
+  backface-visibility: hidden;
+  -webkit-user-drag: none;
+}
+
+/* Promote planes only while the strip is moving. */
+.project-gallery[data-moving="1"] .project-gallery__plane,
+.project-gallery[data-moving="1"] .project-gallery__media {
+  will-change: transform;
+}
+
+.project-gallery__tint {
+  position: absolute;
+  inset: 0;
+  background: var(--foreground);
+}
+
+.project-gallery__loader {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  z-index: 5;
+  width: 8px;
+  height: 8px;
+  border: 1px solid var(--foreground);
+  box-sizing: border-box;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+.project-gallery__loader-bar {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: var(--foreground);
+  transform: scaleY(0);
+  transform-origin: 50% 100%;
+}
+
+.project-gallery__toggle {
+  position: absolute;
+  top: var(--site-chrome-edge);
+  left: calc(var(--pg-toggle-left) + var(--pg-gutter));
+  z-index: 3;
+  display: flex;
+  gap: 10px;
+  line-height: 1;
+}
+
+.project-gallery__toggle-button,
+.project-gallery__item {
+  appearance: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  cursor: pointer;
+}
+
+.project-gallery__toggle-button {
+  opacity: 0;
+  pointer-events: none;
+  font-size: calc(1rem * var(--lang-ui-scale));
+  padding: 0.4rem 0.7rem;
+  border-radius: var(--glass-radius-control);
+  background: var(--glass-tint-clear);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-shadow);
+  -webkit-backdrop-filter: blur(var(--glass-blur-thin)) saturate(var(--glass-saturate));
+  backdrop-filter: blur(var(--glass-blur-thin)) saturate(var(--glass-saturate));
+  transition:
+    transform var(--duration-press) var(--ease-standard),
+    background-color var(--duration-glass) var(--ease-fluid),
+    opacity var(--duration-glass) var(--ease-fluid);
+}
+
+.project-gallery__toggle-button:active {
+  transform: scale(0.97);
+}
+
+/* The French name is much longer than "Slider"; size only that control. */
+html[lang="fr"] .project-gallery__toggle-button[data-pg-toggle="slider"],
+html[data-locale="fr"] .project-gallery__toggle-button[data-pg-toggle="slider"] {
+  font-size: calc(1rem * 0.64);
+}
+
+/* List / Slider match the nav links (1rem) in Traditional Chinese. */
+html[lang="zh-Hant"] .project-gallery__toggle-button,
+html[data-locale="zh-Hant"] .project-gallery__toggle-button {
+  font-size: 1rem;
+}
+
+.project-gallery__crosshair-label,
+  .project-gallery__crosshair-label > span,
+.live-indicator > .site-chrome-text {
+  font-size: calc(1rem * var(--lang-ui-scale));
+}
+
+/* ONLINE matches the language toggle (1rem) in Traditional Chinese. */
+html[lang="zh-Hant"] .live-indicator > .site-chrome-text,
+html[data-locale="zh-Hant"] .live-indicator > .site-chrome-text {
+  font-size: 1rem;
+}
+
+.project-gallery__list {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  align-items: stretch;
+  justify-content: center;
+  margin-inline: var(--pg-span-1);
+  padding-inline: var(--pg-gutter);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.project-gallery__columns {
+  display: grid;
+  /* Empty center track keeps left/right title columns apart. */
+  grid-template-columns: minmax(0, 1fr) var(--pg-nav-gap) minmax(0, 1fr);
+  align-items: stretch;
+  column-gap: var(--pg-gutter);
+  width: 100%;
+  height: 100%;
+  max-height: 100dvh;
+  padding-block: 10vh;
+  box-sizing: border-box;
+}
+
+.project-gallery__column {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pg-gutter);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  min-width: 0;
+  height: 100%;
+  min-height: 0;
+}
+
+.project-gallery__column[data-side="start"] {
+  grid-column: 1;
+}
+
+.project-gallery__column[data-side="end"] {
+  grid-column: 3;
+}
+
+/* Flex hole so titles sit above/below the fixed mid-page nav + SKMNG. */
+.project-gallery__nav-clear {
+  flex: 1 1 auto;
+  min-height: var(--pg-nav-clear-min, 3.5rem);
+  pointer-events: none;
+}
+
+.project-gallery__row {
+  display: flex;
+  align-items: center;
+  flex: 0 0 auto;
+  height: 11vh;
+  padding-inline: var(--pg-gutter);
+  text-align: start;
+  min-width: 0;
+}
+
+.project-gallery__column[data-side="end"] .project-gallery__row {
+  justify-content: flex-end;
+  text-align: end;
+}
+
+.project-gallery__item {
+  display: flex;
+  gap: var(--pg-gutter);
+  width: fit-content;
+  max-width: 100%;
+  text-align: inherit;
+  will-change: opacity;
+}
+
+.project-gallery__index {
+  flex: none;
+  width: var(--pg-span-1);
+}
+
+.project-gallery__title {
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: var(--pg-span-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.project-gallery__toggle-button:focus-visible,
+.project-gallery__item:focus-visible {
+  outline: 1px solid currentColor;
+  outline-offset: 4px;
+}
+
+.project-gallery__crosshair {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  mix-blend-mode: difference;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.project-gallery__crosshair-box,
+.project-gallery__crosshair-fill {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  box-sizing: border-box;
+  transform: translate(-50%, -50%);
+  /* Beat global `span` foreground so cube + label share crosshair color. */
+  color: inherit;
+}
+
+.project-gallery__crosshair-box {
+  width: 8px;
+  height: 8px;
+  border: 1px solid currentColor;
+}
+
+.project-gallery__crosshair-fill {
+  width: 10px;
+  height: 10px;
+  background: currentColor;
+  clip-path: inset(100%);
+}
+
+.project-gallery__crosshair-label {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  margin: 0;
+  padding-left: 16px;
+  overflow: hidden;
+  white-space: nowrap;
+  transform: translateY(-50%);
+  /* Beat global `p`/`span` foreground so the label matches the cube. */
+  color: inherit;
+}
+
+.project-gallery__crosshair-label > span {
+  display: block;
+  color: inherit;
+}
+
+@media (max-width: 767px) {
+  .project-gallery__toggle,
+  .project-gallery__list {
+    display: none;
+  }
+
+  .project-gallery__crosshair-label > span {
+    opacity: 0;
+  }
+}
+
+/* ─── Project case study (Cathy Dolle project page) ───────────────────────── */
+.project-case {
+  --pc-gap: 2.13333vw;
+  --pc-span-1: 14.1778vw;
+  --pc-span-2: 30.4889vw;
+  --pc-span-3: 46.8vw;
+  --pc-span-4: 63.1111vw;
+  --pc-span-5: 79.4222vw;
+  --pc-span-7: 95.7333vw;
+  --pc-ml-2: 32.6222vw;
+  --pc-ml-2-wide: 34.7556vw;
+  --pc-mr-1-wide: 14.1778vw;
+  --pc-pad: 2.13333vw;
+  position: relative;
+  width: 100%;
+  min-height: 100%;
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--site-font-family);
+}
+
+@media (min-width: 768px) {
+  .project-case {
+    --pc-gap: 1.04167vw;
+    --pc-span-1: 7.20486vw;
+    --pc-span-2: 15.4514vw;
+    --pc-span-3: 23.6979vw;
+    --pc-span-4: 31.9444vw;
+    --pc-span-5: 40.191vw;
+    --pc-span-7: 56.684vw;
+    --pc-ml-2: 16.4931vw;
+    --pc-ml-2-wide: 17.5347vw;
+    --pc-mr-1-wide: 7.20486vw;
+    --pc-pad: 1.04167vw;
+  }
+}
+
+@media (min-width: 1024px) {
+  .project-case {
+    --pc-gap: 0.555556vw;
+    --pc-span-1: 7.73148vw;
+    --pc-span-2: 16.0185vw;
+    --pc-span-3: 24.3056vw;
+    --pc-span-4: 32.5926vw;
+    --pc-span-5: 40.8796vw;
+    --pc-span-7: 57.4537vw;
+    --pc-ml-2: 16.5741vw;
+    --pc-ml-2-wide: 17.1296vw;
+    --pc-mr-1-wide: 7.73148vw;
+    --pc-pad: 0.555556vw;
+  }
+}
+
+.project-case__column {
+  width: var(--pc-span-7);
+  margin-left: var(--pc-ml-2-wide);
+  padding-block: 10vh;
+}
+
+.project-case__intro {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--pc-gap);
+  line-height: 1.1;
+}
+
+.project-case__intro-main {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  width: var(--pc-span-4);
+}
+
+.project-case__title,
+.project-case__about,
+.project-case__progress,
+.project-case__cue-label,
+.project-case__mobile-nav button {
+  margin: 0;
+  color: var(--foreground);
+  font-size: 1rem;
+  font-weight: var(--site-font-weight);
+  letter-spacing: 0;
+  line-height: 1.1;
+  text-transform: uppercase;
+}
+
+.project-case__about {
+  width: var(--pc-span-2);
+  font-weight: 400;
+  opacity: 0.6;
+}
+
+.project-case__media {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pc-gap);
+  margin-block: 8vh;
+}
+
+.project-case__wide,
+.project-case__portrait,
+.project-case__pair {
+  overflow: hidden;
+}
+
+.project-case__wide {
+  width: 100%;
+}
+
+.project-case__wide,
+.project-case__portrait {
+  position: relative;
+  background: color-mix(in srgb, var(--foreground) 4%, transparent);
+}
+
+.project-case__zoom {
+  display: block;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  line-height: 0;
+  cursor: pointer;
+}
+
+.project-case__zoom:focus-visible {
+  outline: 1px solid var(--foreground);
+  outline-offset: 3px;
+}
+
+.project-case__photo,
+.project-case__thumb-photo {
+  display: block;
+  width: 100%;
+  height: auto;
+  object-fit: cover;
+}
+
+.project-case__wide .project-case__photo {
+  aspect-ratio: 16 / 9;
+}
+
+.project-case__portrait {
+  width: var(--pc-span-3);
+}
+
+.project-case__portrait .project-case__photo {
+  aspect-ratio: 11 / 16;
+}
+
+.project-case__portrait.is-single {
+  width: var(--pc-span-3);
+}
+
+.project-case__pair {
+  display: flex;
+  gap: var(--pc-gap);
+  margin-block: var(--pc-ml-2);
+}
+
+.project-case__pair.is-end {
+  justify-content: flex-end;
+}
+
+.project-case__rail {
+  position: fixed;
+  top: 50%;
+  right: 0;
+  z-index: 30;
+  display: flex;
+  width: var(--pc-span-1);
+  margin-right: var(--pc-mr-1-wide);
+  translate: 0 -50%;
+}
+
+.project-case__rail-inner {
+  position: relative;
+  display: flex;
+  width: 100%;
+  flex-direction: column;
+  gap: var(--pc-gap);
+  scale: 0.6;
+}
+
+.project-case__rail-frame {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 2;
+  width: 100%;
+  aspect-ratio: 16 / 19;
+  border: 1px solid var(--foreground);
+  pointer-events: none;
+  transform-origin: top left;
+}
+
+.project-case__thumb {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.project-case__thumb-photo {
+  aspect-ratio: 16 / 9;
+  transition: opacity 0.3s ease;
+}
+
+.project-case__thumb:hover .project-case__thumb-photo {
+  opacity: 0.8;
+}
+
+.project-case__progress {
+  position: fixed;
+  bottom: var(--pc-pad);
+  left: var(--pc-pad);
+  z-index: 40;
+  line-height: 1.2;
+  padding: 0.4rem 0.65rem;
+  border-radius: var(--glass-radius-control);
+  background: var(--glass-tint-clear);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-shadow);
+  -webkit-backdrop-filter: blur(var(--glass-blur-thin)) saturate(var(--glass-saturate));
+  backdrop-filter: blur(var(--glass-blur-thin)) saturate(var(--glass-saturate));
+}
+
+.project-case__veil {
+  position: fixed;
+  inset: 0;
+  z-index: 35;
+  background: var(--background);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.project-case__prev-cue,
+.project-case__next-cue {
+  position: fixed;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  gap: var(--pc-gap);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.project-case__prev-cue {
+  top: 0;
+  left: var(--pc-ml-2-wide);
+  width: var(--pc-span-5);
+  margin: var(--pc-pad);
+}
+
+.project-case__next-cue {
+  /* Stop short of the fixed thumbnail rail on the right. */
+  right: calc(var(--pc-mr-1-wide) + var(--pc-span-1) + var(--pc-gap));
+  bottom: 0;
+  left: 0;
+  width: auto;
+  max-width: none;
+  height: 18vh;
+  margin-inline: 0;
+  box-sizing: border-box;
+  /* Sit the label/track clearly above the fixed % pill. */
+  align-items: flex-end;
+  padding-left: calc(var(--pc-ml-2) + (100% - min(98.89vw, 100%)) / 2);
+  padding-right: 0;
+  padding-bottom: calc(var(--pc-pad) + 5.35rem);
+}
+
+.project-case__cue-label {
+  width: max-content;
+  max-width: 70vw;
+  flex: none;
+  white-space: nowrap;
+  padding: 0.35rem 0.6rem;
+  border-radius: var(--glass-radius-control);
+  background: var(--glass-tint-clear);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-shadow);
+  -webkit-backdrop-filter: blur(var(--glass-blur-thin)) saturate(var(--glass-saturate));
+  backdrop-filter: blur(var(--glass-blur-thin)) saturate(var(--glass-saturate));
+}
+
+.project-case__prev-cue .project-case__cue-label {
+  /* Keep the gradient-fill text treatment; no glass plate here. */
+  padding: 0;
+  border: 0;
+  box-shadow: none;
+  background: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  background-clip: text;
+  -webkit-background-clip: text;
+  color: transparent;
+}
+
+.project-case__cue-track {
+  flex: 1;
+}
+
+/* The playhead follows the finger / wheel, so no easing lag behind it. */
+.project-case__cue-track .tick-progress__head {
+  transition-duration: 0.12s;
+}
+
+.project-case__mobile-nav {
+  display: none;
+}
+
+@media (max-width: 767px) {
+  .project-case__column {
+    width: 100%;
+    margin-left: 0;
+    padding-inline: var(--pc-pad);
+  }
+
+  .project-case__intro-main,
+  .project-case__about,
+  .project-case__portrait,
+  .project-case__portrait.is-single {
+    width: 100%;
+  }
+
+  .project-case__pair {
+    flex-direction: column;
+    margin-block: 0;
+  }
+
+  .project-case__media {
+    margin-top: 58px;
+  }
+
+  .project-case__rail {
+    display: none;
+  }
+
+  .project-case__mobile-nav {
+    position: fixed;
+    right: var(--pc-pad);
+    z-index: 40;
+    display: flex;
+    align-items: center;
+  }
+
+  /* One shared bottom band so % and Prev/Next share the same vertical axis. */
+  .project-case__progress,
+  .project-case__mobile-nav {
+    bottom: calc(var(--mobile-dock-clearance) + 0.35rem);
+    min-height: 44px;
+  }
+
+  .project-case__progress {
+    left: var(--pc-pad);
+    display: flex;
+    align-items: center;
+    margin: 0;
+    line-height: 1;
+  }
+
+  /* Below the language toggle and ONLINE, clear of the project title. */
+  .project-case__prev-cue {
+    top: calc(var(--site-chrome-edge) + 1.65rem);
+    left: var(--site-gutter-left);
+    right: var(--site-gutter-right);
+    width: auto;
+    max-width: none;
+    margin: 0;
+  }
+
+  .project-case__prev-cue .project-case__cue-label {
+    max-width: 100%;
+    white-space: nowrap;
+  }
+
+  .project-case__next-cue {
+    right: var(--site-gutter-right);
+    /* Clear the % pill (min 44px) + breathing room above it. */
+    bottom: calc(var(--mobile-dock-clearance) + 0.35rem + 44px + 1.6rem);
+    left: var(--pc-pad);
+    width: auto;
+    height: auto;
+    margin: 0;
+    padding: 0;
+    align-items: center;
+  }
+
+  .project-case__cue-label {
+    max-width: min(70vw, 16rem);
+    white-space: normal;
+  }
+
+  .project-case__column {
+    padding-top: max(10vh, calc(var(--site-chrome-edge) + 3.5rem));
+    padding-bottom: calc(10vh + var(--mobile-dock-clearance));
+  }
+
+  .project-case__mobile-nav button {
+    margin: 0;
+    min-height: 44px;
+    padding: 0.45rem 0.75rem;
+    border: 1px solid var(--glass-border);
+    border-radius: var(--glass-radius-capsule);
+    background: var(--glass-tint-clear);
+    box-shadow: var(--glass-shadow);
+    -webkit-backdrop-filter: blur(var(--glass-blur-thin)) saturate(var(--glass-saturate));
+    backdrop-filter: blur(var(--glass-blur-thin)) saturate(var(--glass-saturate));
+    line-height: 1;
+    cursor: pointer;
+    transition: transform var(--duration-press) var(--ease-standard);
+  }
+
+  .project-case__mobile-nav button:active {
+    transform: scale(0.97);
+  }
+}
+
+/* The dock light/dark label renders at 1rem in every language, so the page
+   label in the pill (and its Close twin) uses the same size everywhere. */
+@media (max-width: 767px) {
+  html:is([lang], [data-locale]) .mobile-nav-dock__bar-word[data-fit] {
+    font-size: 1rem;
+  }
+}
+
+/* English and French uppercase on mobile matches the dock light/dark label,
+   which renders at 1rem. CJK locales keep their own sizes. */
+@media (max-width: 767px) {
+  html:is([lang="en"], [data-locale="en"], [lang="fr"], [data-locale="fr"]) {
+    --lang-ui-scale: 1;
+  }
+
+  html:is([lang="en"], [data-locale="en"], [lang="fr"], [data-locale="fr"]) .info-about {
+    --info-label: 1rem;
+  }
+
+  html:is([lang="en"], [data-locale="en"], [lang="fr"], [data-locale="fr"]) .mobile-nav-dock__bar-word[data-fit],
+  html:is([lang="en"], [data-locale="en"], [lang="fr"], [data-locale="fr"]) .project-gallery__toggle-button[data-pg-toggle],
+  html:is([lang="en"], [data-locale="en"], [lang="fr"], [data-locale="fr"]) .mobile-nav-dock__label,
+  html:is([lang="en"], [data-locale="en"], [lang="fr"], [data-locale="fr"]) .mobile-nav-dock__label *,
+  html:is([lang="en"], [data-locale="en"], [lang="fr"], [data-locale="fr"]) .mobile-nav-dock__social-label,
+  html:is([lang="en"], [data-locale="en"], [lang="fr"], [data-locale="fr"]) .mobile-nav-dock__social-label * {
+    font-size: 1rem;
+  }
+}
+

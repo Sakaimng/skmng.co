@@ -34,17 +34,33 @@ import {
   setArchiveLightboxClickGuard,
   setArchiveLightboxOpen,
 } from "@/lib/archiveLightboxChrome";
-import { ArchiveInfiniteWorld } from "@/components/ArchiveInfiniteWorld";
-import { ArchiveStoryViewer } from "@/components/ArchiveStoryViewer";
+import dynamic from "next/dynamic";
 import { BookLandingPopup } from "@/components/BookLandingPopup";
+import { ARCHIVE_LEAVE_OUTRO_EVENT } from "@/components/PageTransitionProvider";
 import { SitePreloader } from "@/components/SitePreloader";
 import { FORCE_BOOK_POPUP_OPEN, hasSeenBookPopup } from "@/lib/bookPopup";
 import {
   HOME_BOOT_REVEAL_DELAY_S,
   markHomeIntroSeen,
 } from "@/lib/homeBoot";
-import { ARCHIVE_LEAVE_OUTRO_EVENT } from "@/components/PageTransitionProvider";
 import { isSiteBooted, markSiteBooted, resetSiteBoot } from "@/lib/siteBoot";
+
+/** Heavy infinite grid — separate chunk from chrome/preloader. */
+const ArchiveInfiniteWorld = dynamic(
+  () =>
+    import("@/components/ArchiveInfiniteWorld").then(
+      (m) => m.ArchiveInfiniteWorld,
+    ),
+  { ssr: false },
+);
+
+const ArchiveStoryViewer = dynamic(
+  () =>
+    import("@/components/ArchiveStoryViewer").then(
+      (m) => m.ArchiveStoryViewer,
+    ),
+  { ssr: false },
+);
 
 /** Beat after radial intro settles before the book dialog rises. */
 const BOOK_POPUP_DELAY_MS = 520;

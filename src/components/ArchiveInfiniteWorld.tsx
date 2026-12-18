@@ -15,7 +15,7 @@ import { gsap } from "gsap";
 import { useLocale } from "@/components/LocaleProvider";
 import { formatMessage } from "@/lib/i18n/messages";
 import type { AssetImage } from "@/lib/assets";
-import { getArchiveGridUrl } from "@/lib/assetUrls";
+import { getArchiveGridSources, getArchiveGridUrl } from "@/lib/assetUrls";
 import {
   ARCHIVE_GRID_SIZES,
   GRID_IMAGE_QUALITY,
@@ -1603,7 +1603,9 @@ const WorldCard = memo(function WorldCard({
   const indexLabel = String(card.index + 1).padStart(3, "0");
   const interactive = card.primary && !card.parked;
   const gridSrc = getArchiveGridUrl(card.image.name);
+  const gridSources = getArchiveGridSources(card.image.name);
   const [src, setSrc] = useState(gridSrc);
+  const [useModern, setUseModern] = useState(true);
   const setRef = useCallback(
     (el: HTMLElement | null) => bindCardRef(card.key, el),
     [bindCardRef, card.key],
@@ -1611,6 +1613,7 @@ const WorldCard = memo(function WorldCard({
 
   useEffect(() => {
     setSrc(gridSrc);
+    setUseModern(true);
   }, [gridSrc]);
 
   return (
@@ -1649,31 +1652,43 @@ const WorldCard = memo(function WorldCard({
           <span className="sb-world-card__frame">
             {/* Parked slots keep layout but drop <Image> so decode memory frees. */}
             {!card.parked ? (
-              <Image
-                src={src}
-                alt=""
-                fill
-                quality={GRID_IMAGE_QUALITY}
-                sizes={ARCHIVE_GRID_SIZES}
-                {...(card.eager
-                  ? {
-                      loading: "eager" as const,
-                      fetchPriority:
-                        card.worldX === 0 && card.worldY === 0
-                          ? ("high" as const)
-                          : ("low" as const),
+              <picture>
+                {useModern && src === gridSrc ? (
+                  <>
+                    <source srcSet={gridSources.avif} type="image/avif" />
+                    <source srcSet={gridSources.webp} type="image/webp" />
+                  </>
+                ) : null}
+                <Image
+                  src={src}
+                  alt=""
+                  fill
+                  quality={GRID_IMAGE_QUALITY}
+                  sizes={ARCHIVE_GRID_SIZES}
+                  {...(card.eager
+                    ? {
+                        loading: "eager" as const,
+                        fetchPriority:
+                          card.worldX === 0 && card.worldY === 0
+                            ? ("high" as const)
+                            : ("low" as const),
+                      }
+                    : { loading: "lazy" as const })}
+                  decoding={
+                    card.worldX === 0 && card.worldY === 0 ? "sync" : "async"
+                  }
+                  className="sb-world-card__img object-cover"
+                  draggable={false}
+                  onError={() => {
+                    if (useModern && src === gridSrc) {
+                      setUseModern(false);
+                      return;
                     }
-                  : { loading: "lazy" as const })}
-                decoding={
-                  card.worldX === 0 && card.worldY === 0 ? "sync" : "async"
-                }
-                className="sb-world-card__img object-cover"
-                draggable={false}
-                onError={() => {
-                  if (src === card.image.url) return;
-                  setSrc(card.image.url);
-                }}
-              />
+                    if (src === card.image.url) return;
+                    setSrc(card.image.url);
+                  }}
+                />
+              </picture>
             ) : null}
           </span>
         </span>
