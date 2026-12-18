@@ -111,17 +111,17 @@ const SYNC_BUCKET_CELLS = 2;
  * wave finishes. One transform owner — scrollScaleRef + paintSettled — so
  * the handoff into normal pan/zoom is seamless.
  */
-const INTRO_CENTER_DELAY_S = 0.16;
-const INTRO_CENTER_FADE_S = 0.55;
-const INTRO_WAVE_PAUSE_S = 0.1;
-const INTRO_WAVE_DURATION_S = 1.4;
-const INTRO_ITEM_FADE_S = 0.55;
+const INTRO_CENTER_DELAY_S = 0.1;
+const INTRO_CENTER_FADE_S = 0.36;
+const INTRO_WAVE_PAUSE_S = 0.06;
+const INTRO_WAVE_DURATION_S = 0.9;
+const INTRO_ITEM_FADE_S = 0.36;
 const INTRO_RING_JITTER_S = 0.02;
 /** Brief beat after the last ring starts fading before the camera moves in. */
-const INTRO_ZOOM_PAUSE_S = 0.12;
+const INTRO_ZOOM_PAUSE_S = 0.06;
 /** Even-paced approach — avoids early-frame thrash from aggressive ease-out. */
-const INTRO_ZOOM_S = 1.5;
-const INTRO_SAFETY_PAD_S = 0.85;
+const INTRO_ZOOM_S = 0.95;
+const INTRO_SAFETY_PAD_S = 0.55;
 /** During intro zoom / scale settle, recompute per-card globe every Nth paint. */
 const INTRO_CARD_PAINT_EVERY = 6;
 const SCALE_CARD_PAINT_EVERY = 3;
