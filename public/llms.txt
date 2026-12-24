@@ -1,14 +1,19 @@
-# SKMNG
+# SKMNG — Kai Ming Wong
 
-> SKMNG is a Hong Kong–born, Tokyo-based visual storyteller, photographer, artist and graphic designer.
+> Kai Ming Wong (SKMNG) is a Hong Kong–born, Tokyo-based visual storyteller, photographer, artist and graphic designer.
 
-SKMNG is a visual storyteller, photographer, artist and graphic designer. Born in Hong Kong and based in Tokyo, Japan, his work centres on composition, silhouette and emotional resonance. He began photographing with his mother's camera at the age of 14 and works exclusively with prime lenses — 28mm and 43mm — moving with the frame rather than zooming.
+Kai Ming Wong (SKMNG) is a visual storyteller, photographer, artist and graphic designer. Born in Hong Kong and based in Tokyo, Japan, his work centres on composition, silhouette and emotional resonance. He began photographing with his mother's camera at the age of 14 and works exclusively with prime lenses — 28mm and 43mm — moving with the frame rather than zooming.
 
 ## Site
 
 - Home (photography archive): https://skmng.co/
+- Home (Japanese): https://skmng.co/ja
 - Projects: https://skmng.co/project
+- Projects (Japanese): https://skmng.co/ja/project
+- Graph (posters): https://skmng.co/graph
+- Graph (Japanese): https://skmng.co/ja/graph
 - Info & contact: https://skmng.co/info-contact
+- Info (Japanese): https://skmng.co/ja/info-contact
 
 ## Contact
 

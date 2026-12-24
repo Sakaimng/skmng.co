@@ -1,3 +1,5 @@
+import { getSeoCopy } from "@/lib/i18n/seo";
+import { localizePath, type RouteLocale } from "@/lib/i18n/routing";
 import { SHOP_PUBLIC } from "@/lib/nav";
 import { profile } from "@/lib/site";
 
@@ -6,19 +8,21 @@ import { profile } from "@/lib/site";
  * touches the minimal visual design. These are server components: they render
  * into the SSR HTML on every request, so crawlers and AI answer engines — which
  * do not run the client preloader/animation system — always receive real
- * headings, descriptive prose, and followable internal links. The copy is
- * truthful (taken from the site's own bio), so this is legitimate accessibility
- * markup, not cloaking.
+ * headings, descriptive prose, and followable internal links.
  */
 
-const NAV_LINKS: readonly { href: string; label: string }[] = [
-  { href: "/", label: "Home — photography archive" },
-  { href: "/project", label: "Project" },
-  { href: "/graph", label: "Graph" },
-  { href: "/journal", label: "Journal" },
-  ...(SHOP_PUBLIC ? [{ href: "/shop", label: "Shop" }] : []),
-  { href: "/info-contact", label: "Info & contact" },
-];
+function navLinks(locale: RouteLocale) {
+  const copy = getSeoCopy(locale);
+  return [
+    { href: localizePath("/", locale), label: copy.srNavHome },
+    { href: localizePath("/project", locale), label: copy.srNavProject },
+    { href: localizePath("/graph", locale), label: copy.srNavGraph },
+    // Journal stays English-only (private).
+    { href: "/journal", label: copy.srNavJournal },
+    ...(SHOP_PUBLIC ? [{ href: "/shop", label: copy.srNavShop }] : []),
+    { href: localizePath("/info-contact", locale), label: copy.srNavInfo },
+  ] as const;
+}
 
 /**
  * Real `<a href>` links so internal pages are discoverable by crawlers. They stay
@@ -26,11 +30,14 @@ const NAV_LINKS: readonly { href: string; label: string }[] = [
  * and every target is reachable through the visible nav. Screen-reader browse mode
  * still reads them.
  */
-export function SrSiteNav() {
+export function SrSiteNav({ locale = "en" }: { locale?: RouteLocale }) {
+  const copy = getSeoCopy(locale);
+  const links = navLinks(locale);
+
   return (
-    <nav aria-label="SKMNG site navigation" className="sr-only">
+    <nav aria-label={copy.srNavLabel} className="sr-only">
       <ul>
-        {NAV_LINKS.map((link) => (
+        {links.map((link) => (
           <li key={link.href}>
             <a href={link.href} tabIndex={-1}>
               {link.label}
@@ -39,19 +46,39 @@ export function SrSiteNav() {
         ))}
       </ul>
       <p>
-        Contact SKMNG by email at{" "}
-        <a href={`mailto:${profile.email}`} tabIndex={-1}>
-          {profile.email}
-        </a>{" "}
-        or on Threads{" "}
-        <a href={profile.threads} rel="me" tabIndex={-1}>
-          @{profile.threadsHandle}
-        </a>
-        . Photobook:{" "}
-        <a href={profile.book} tabIndex={-1}>
-          {profile.bookTitle}
-        </a>
-        .
+        {locale === "ja" ? (
+          <>
+            SKMNGへの連絡はメール（
+            <a href={`mailto:${profile.email}`} tabIndex={-1}>
+              {profile.email}
+            </a>
+            ）または Threads（
+            <a href={profile.threads} rel="me" tabIndex={-1}>
+              @{profile.threadsHandle}
+            </a>
+            ）まで。写真集：
+            <a href={profile.book} tabIndex={-1}>
+              {profile.bookTitle}
+            </a>
+            。
+          </>
+        ) : (
+          <>
+            Contact SKMNG by email at{" "}
+            <a href={`mailto:${profile.email}`} tabIndex={-1}>
+              {profile.email}
+            </a>{" "}
+            or on Threads{" "}
+            <a href={profile.threads} rel="me" tabIndex={-1}>
+              @{profile.threadsHandle}
+            </a>
+            . Photobook:{" "}
+            <a href={profile.book} tabIndex={-1}>
+              {profile.bookTitle}
+            </a>
+            .
+          </>
+        )}
       </p>
     </nav>
   );

@@ -7,6 +7,34 @@ const projectRoot = path.dirname(fileURLToPath(import.meta.url));
 const useVercelImageOptimization =
   process.env.NEXT_PUBLIC_VERCEL_IMAGE_OPTIMIZATION === "1";
 
+/** Non-breaking CSP: analytics, Speed Insights, INPRNT shop embed, self assets. */
+const contentSecurityPolicy = [
+  "default-src 'self'",
+  "base-uri 'self'",
+  "form-action 'self'",
+  "frame-ancestors 'self'",
+  "object-src 'none'",
+  "img-src 'self' data: blob: https:",
+  "media-src 'self' blob:",
+  "font-src 'self' data:",
+  "style-src 'self' 'unsafe-inline'",
+  "script-src 'self' 'unsafe-inline' https://va.vercel-scripts.com https://www.inprnt.com",
+  "connect-src 'self' https://vitals.vercel-insights.com https://va.vercel-scripts.com https://www.inprnt.com",
+  "frame-src 'self' https://www.inprnt.com",
+  "worker-src 'self' blob:",
+].join("; ");
+
+const securityHeaders = [
+  { key: "X-Frame-Options", value: "SAMEORIGIN" },
+  { key: "X-Content-Type-Options", value: "nosniff" },
+  { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+  {
+    key: "Permissions-Policy",
+    value: "camera=(), microphone=(), geolocation=(), payment=()",
+  },
+  { key: "Content-Security-Policy", value: contentSecurityPolicy },
+];
+
 const nextConfig: NextConfig = {
   // React Compiler (stable in Next 16). Auto-memoizes where safe; GSAP/imperative
   // trees still need careful cleanup. Disable with REACT_COMPILER=0 if needed.
@@ -59,6 +87,7 @@ const nextConfig: NextConfig = {
       { pathname: "/assets/**" },
       { pathname: "/derived/**" },
       { pathname: "/graph/**" },
+      { pathname: "/og/**" },
     ],
     // Exactly the tiers in `src/lib/imageQuality.ts` (grid/thumbs 60, lightbox/covers 70).
     qualities: [60, 70],
@@ -98,6 +127,26 @@ const nextConfig: NextConfig = {
         destination: "/project/:path*",
         permanent: true,
       },
+      {
+        source: "/ja/archive",
+        destination: "/ja",
+        permanent: true,
+      },
+      {
+        source: "/ja/archive/:path*",
+        destination: "/ja",
+        permanent: true,
+      },
+      {
+        source: "/ja/work",
+        destination: "/ja/project",
+        permanent: true,
+      },
+      {
+        source: "/ja/work/:path*",
+        destination: "/ja/project/:path*",
+        permanent: true,
+      },
     ];
   },
   async headers() {
@@ -110,9 +159,13 @@ const nextConfig: NextConfig = {
       },
     ];
     return [
+      { source: "/:path*", headers: securityHeaders },
       { source: "/assets/:path*", headers: immutablePhotoCache },
       { source: "/derived/:path*", headers: immutablePhotoCache },
-      { source: "/graph/:path*", headers: immutablePhotoCache },
+      { source: "/og/:path*", headers: immutablePhotoCache },
+      // `:path+` requires at least one segment so `/graph` (the HTML page) is
+      // not stamped with a year-long immutable cache meant for poster JPEGs.
+      { source: "/graph/:path+", headers: immutablePhotoCache },
     ];
   },
 };

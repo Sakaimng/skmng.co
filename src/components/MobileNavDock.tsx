@@ -19,6 +19,11 @@ import { SoundToggle } from "@/components/SoundToggle";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { syncBackgroundAudioPlayback } from "@/lib/backgroundAudio";
 import { closeLanguageMenus } from "@/lib/languageMenu";
+import {
+  getRouteLocaleFromPathname,
+  localizePath,
+  stripLocalePrefix,
+} from "@/lib/i18n/routing";
 import { NAV_ITEMS, getActiveNavItem } from "@/lib/nav";
 import { profile } from "@/lib/site";
 
@@ -320,9 +325,13 @@ export function MobileNavDock({
   if (hidden) return null;
 
   const menuLinks = [
-    { href: "/", label: messages.mobileNav.home, index: "00" },
+    {
+      href: localizePath("/", getRouteLocaleFromPathname(currentPath)),
+      label: messages.mobileNav.home,
+      index: "00",
+    },
     ...NAV_ITEMS.map((item) => ({
-      href: item.href,
+      href: localizePath(item.href, getRouteLocaleFromPathname(currentPath)),
       label: messages.nav[item.key],
       index: item.index,
     })),
@@ -380,11 +389,12 @@ export function MobileNavDock({
                 <nav aria-label={messages.a11y.mobileNav}>
                   <ul className="mobile-nav-dock__links">
                     {menuLinks.map((item, index) => {
+                      const bare = stripLocalePrefix(currentPath);
+                      const itemBare = stripLocalePrefix(item.href);
                       const isCurrent =
-                        item.href === "/"
-                          ? currentPath === "/"
-                          : currentPath === item.href ||
-                            currentPath.startsWith(`${item.href}/`);
+                        itemBare === "/"
+                          ? bare === "/"
+                          : bare === itemBare || bare.startsWith(`${itemBare}/`);
                       return (
                         <li
                           key={item.href}

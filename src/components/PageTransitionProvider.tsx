@@ -36,6 +36,15 @@ import {
   clearGraphSoftEnter,
   markGraphSoftEnter,
 } from "@/lib/graphNav";
+import {
+  isGraphPath,
+  isHomePath,
+  isInfoPath,
+  isProjectDetailPath,
+  isProjectIndexPath,
+  isProjectSectionPath,
+  stripLocalePrefix,
+} from "@/lib/i18n/routing";
 import { safeSessionStorage } from "@/lib/safeStorage";
 
 const SITE_BOOT_STORAGE_KEY = "skmng-site-booted";
@@ -94,7 +103,7 @@ export function PageTransitionProvider({
   const navigatingRef = useRef(false);
 
   useEffect(() => {
-    if (pathname !== "/") {
+    if (!isHomePath(pathname ?? "/")) {
       safeSessionStorage.setItem(SITE_BOOT_STORAGE_KEY, "1");
     }
   }, [pathname]);
@@ -128,7 +137,7 @@ export function PageTransitionProvider({
     // navigatingRef, so this block does not run then.
     gsap.killTweensOf(targets);
 
-    if (pathname === "/") {
+    if (isHomePath(pathname ?? "/")) {
       const hasLightboxQuery =
         typeof window !== "undefined" &&
         new URL(window.location.href).searchParams.has(ARCHIVE_LIGHTBOX_IMAGE_QUERY);
@@ -180,21 +189,21 @@ export function PageTransitionProvider({
       return;
     }
 
-    if (/^\/project\/[^/]+$/.test(pathname) && consumeWorkProjectEnter()) {
+    if (isProjectDetailPath(pathname ?? "/") && consumeWorkProjectEnter()) {
       gsap.killTweensOf(targets);
       gsap.set(targets, { autoAlpha: 1 });
       navigatingRef.current = false;
       return;
     }
 
-    if (pathname === "/project" && consumeWorkReturnEnter()) {
+    if (isProjectIndexPath(pathname ?? "/") && consumeWorkReturnEnter()) {
       gsap.killTweensOf(targets);
       gsap.set(targets, { autoAlpha: 1 });
       navigatingRef.current = false;
       return;
     }
 
-    if (pathname === "/graph") {
+    if (isGraphPath(pathname ?? "/")) {
       const finishGraphEnter = () => {
         clearGraphSoftEnter();
         navigatingRef.current = false;
@@ -306,12 +315,15 @@ export function PageTransitionProvider({
       // Hold light-mode chrome blend flags across the route swap (no one-frame snap).
       beginSoftNavChromeHandoff();
       // Soft-nav into /graph: provider owns enter — GraphExperience peeks this flag.
-      if (href === "/graph") {
+      if (isGraphPath(href)) {
         markGraphSoftEnter();
       }
       // Fetch the next RSC payload while the existing leave animation runs.
       router.prefetch(href);
       const targets = getPageTargets();
+      const from = currentPathRef.current ?? "/";
+      const fromBare = stripLocalePrefix(from);
+      const toBare = stripLocalePrefix(href);
 
       if (!targets.length) {
         clearGraphSoftEnter();
@@ -321,7 +333,7 @@ export function PageTransitionProvider({
         return;
       }
 
-      if (currentPathRef.current === "/" && href !== "/") {
+      if (isHomePath(from) && !isHomePath(href)) {
         window.dispatchEvent(
           new CustomEvent<LeaveOutroDetail>(ARCHIVE_LEAVE_OUTRO_EVENT, {
             detail: {
@@ -344,8 +356,8 @@ export function PageTransitionProvider({
       }
 
       if (
-        (currentPathRef.current === "/info-contact" && href !== "/info-contact") ||
-        (currentPathRef.current.startsWith("/journal") && !href.startsWith("/journal"))
+        (isInfoPath(from) && !isInfoPath(href)) ||
+        (fromBare.startsWith("/journal") && !toBare.startsWith("/journal"))
       ) {
         window.dispatchEvent(
           new CustomEvent<LeaveOutroDetail>(INFO_LEAVE_OUTRO_EVENT, {
@@ -364,7 +376,7 @@ export function PageTransitionProvider({
         return;
       }
 
-      if (currentPathRef.current === "/graph" && href !== "/graph") {
+      if (isGraphPath(from) && !isGraphPath(href)) {
         let finished = false;
         const finishLeave = () => {
           if (finished) return;
@@ -386,10 +398,7 @@ export function PageTransitionProvider({
         return;
       }
 
-      if (
-        /^\/project\/[^/]+$/.test(currentPathRef.current) &&
-        href === "/project"
-      ) {
+      if (isProjectDetailPath(from) && isProjectIndexPath(href)) {
         window.dispatchEvent(
           new CustomEvent<LeaveOutroDetail>(WORK_RETURN_DIRECTORY_EVENT, {
             detail: {
@@ -402,10 +411,7 @@ export function PageTransitionProvider({
         return;
       }
 
-      if (
-        currentPathRef.current.startsWith("/project") &&
-        !href.startsWith("/project")
-      ) {
+      if (isProjectSectionPath(from) && !isProjectSectionPath(href)) {
         window.dispatchEvent(
           new CustomEvent<LeaveOutroDetail>(WORK_LEAVE_OUTRO_EVENT, {
             detail: {

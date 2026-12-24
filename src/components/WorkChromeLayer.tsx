@@ -7,6 +7,10 @@ import { WorkEntryBridge } from "@/components/WorkEntryBridge";
 import { WorkPinnedTitles } from "@/components/WorkPinnedTitles";
 import { WorkTransitionVeil } from "@/components/WorkTransitionVeil";
 import {
+  isProjectIndexPath,
+  isProjectSectionPath,
+} from "@/lib/i18n/routing";
+import {
   getWorkChromeSnapshot,
   subscribeWorkChromeStore,
   workChromeCallbacks,
@@ -16,15 +20,14 @@ import { workTitleRefs } from "@/lib/workTitleRefs";
 
 /** Layout-level work chrome that survives /work ↔ /work/[project] navigations. */
 export function WorkChromeLayer() {
-  const pathname = usePathname();
+  const pathname = usePathname() ?? "/";
   const snapshot = useSyncExternalStore(
     subscribeWorkChromeStore,
     getWorkChromeSnapshot,
     () => WORK_CHROME_SERVER_SNAPSHOT,
   );
 
-  const onWorkRoute =
-    pathname === "/project" || /^\/project\/[^/]+$/.test(pathname);
+  const onWorkRoute = isProjectSectionPath(pathname);
   const { pins, activeSlug, registry } = snapshot;
   const displaySlug = activeSlug;
   const showPinned =
@@ -43,7 +46,7 @@ export function WorkChromeLayer() {
           titleRefs={workTitleRefs}
           clipHidden={registry.clipHidden}
           titleRevealInProgress={registry.titleRevealInProgress}
-          interactive={registry.interactive && pathname === "/project"}
+          interactive={registry.interactive && isProjectIndexPath(pathname)}
           onSelect={workChromeCallbacks.onSelect ?? undefined}
           onHover={workChromeCallbacks.onHover ?? undefined}
         />

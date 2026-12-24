@@ -2,7 +2,7 @@
 
 import { useActionState, useLayoutEffect, useRef, useState } from "react";
 
-import { unlockJournalAction } from "@/app/journal/unlockAction";
+import { unlockJournalAction } from "@/lib/journalUnlockAction";
 import { useLocale } from "@/components/LocaleProvider";
 
 const ERROR_HOLD_MS = 1500;

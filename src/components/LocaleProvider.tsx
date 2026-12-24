@@ -9,60 +9,91 @@ import {
   useMemo,
   useState,
 } from "react";
+import { usePathname } from "next/navigation";
 
 import { getMessages, type Messages } from "@/lib/i18n/messages";
 import {
+  getRouteLocaleFromPathname,
+  type RouteLocale,
+} from "@/lib/i18n/routing";
+import {
   LOCALE_CHANGED_EVENT,
+  LOCALE_STORAGE_KEY,
   applyLocale,
+  isLocale,
+  isOverlayLocale,
   readLocale,
   setLocale as persistLocale,
   type Locale,
 } from "@/lib/locale";
+import { safeLocalStorage } from "@/lib/safeStorage";
 
 type LocaleContextValue = {
   locale: Locale;
+  routeLocale: RouteLocale;
   messages: Messages;
   setLocale: (locale: Locale) => void;
 };
 
 const LocaleContext = createContext<LocaleContextValue | null>(null);
 
+function readEnglishUrlLocale(): Locale {
+  if (typeof window === "undefined") return "en";
+  const stored = readLocale();
+  if (!isLocale(stored) || stored === "ja") return "en";
+  return stored;
+}
+
 export function LocaleProvider({ children }: { children: React.ReactNode }) {
-  // SSR + first client render must share the same locale. The boot script may
-  // already have set <html lang/data-locale> from localStorage before hydrate;
-  // reading that here caused aria-label (and other copy) mismatches.
-  const [locale, setLocaleState] = useState<Locale>("en");
+  const pathname = usePathname() ?? "/";
+  const routeLocale = getRouteLocaleFromPathname(pathname);
+  const [englishUiLocale, setEnglishUiLocale] = useState<Locale>(() =>
+    readEnglishUrlLocale(),
+  );
 
   useEffect(() => {
-    const syncLocale = () => setLocaleState(readLocale());
+    const syncLocale = () => {
+      if (routeLocale === "ja") return;
+      setEnglishUiLocale(readEnglishUrlLocale());
+    };
     window.addEventListener(LOCALE_CHANGED_EVENT, syncLocale);
     return () => window.removeEventListener(LOCALE_CHANGED_EVENT, syncLocale);
-  }, []);
+  }, [routeLocale]);
 
-  // After hydrate: adopt the boot-script / stored locale before paint.
-  useLayoutEffect(() => {
-    const next = readLocale();
-    setLocaleState((prev) => (prev === next ? prev : next));
-    applyLocale(next);
-  }, []);
+  // Path is source of truth for ja; English URLs keep overlay locales (zh/ko/fr).
+  const locale: Locale =
+    routeLocale === "ja"
+      ? "ja"
+      : englishUiLocale === "ja"
+        ? "en"
+        : englishUiLocale;
 
-  // Keep <html lang/data-locale> in sync when the user switches language.
   useLayoutEffect(() => {
     applyLocale(locale);
-  }, [locale]);
+    if (routeLocale === "ja") {
+      try {
+        safeLocalStorage.setItem(LOCALE_STORAGE_KEY, "ja");
+      } catch {
+        /* ignore */
+      }
+    }
+  }, [locale, routeLocale]);
 
   const setLocale = useCallback((next: Locale) => {
     persistLocale(next);
-    setLocaleState(next);
+    if (next !== "ja") {
+      setEnglishUiLocale(next);
+    }
   }, []);
 
   const value = useMemo(
     () => ({
       locale,
+      routeLocale,
       messages: getMessages(locale),
       setLocale,
     }),
-    [locale, setLocale],
+    [locale, routeLocale, setLocale],
   );
 
   return (
@@ -76,4 +107,10 @@ export function useLocale() {
     throw new Error("useLocale must be used within LocaleProvider");
   }
   return context;
+}
+
+/** True when the active UI language is an overlay on the English URL. */
+export function useIsOverlayLocale() {
+  const { locale } = useLocale();
+  return isOverlayLocale(locale);
 }

@@ -101,6 +101,27 @@ async function main() {
   });
   assert(graphRes && graphRes.ok(), `graph: HTTP ${graphRes?.status()}`);
 
+  // —— Japanese home (crawlable /ja) ——
+  const jaHome = await page.goto(`${BASE}/ja?no-preloader=1`, {
+    waitUntil: "domcontentloaded",
+  });
+  assert(jaHome && jaHome.ok(), `ja home: HTTP ${jaHome?.status()}`);
+  const htmlLang = await page.locator("html").getAttribute("lang");
+  assert(htmlLang === "ja", `ja home: expected lang=ja, got ${htmlLang}`);
+
+  // —— Icons / manifest ——
+  for (const path of [
+    "/favicon.ico",
+    "/apple-touch-icon.png",
+    "/manifest.webmanifest",
+    "/og/share-1200x630.jpg",
+  ]) {
+    const res = await page.goto(`${BASE}${path}`, {
+      waitUntil: "domcontentloaded",
+    });
+    assert(res && res.ok(), `${path}: HTTP ${res?.status()}`);
+  }
+
   await browser.close();
 
   const fatalConsole = consoleErrors.filter(

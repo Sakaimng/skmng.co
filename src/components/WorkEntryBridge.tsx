@@ -4,6 +4,7 @@ import Image from "next/image";
 import { usePathname } from "next/navigation";
 import { useLayoutEffect, useSyncExternalStore } from "react";
 
+import { isProjectDetailPath } from "@/lib/i18n/routing";
 import { COVER_IMAGE_QUALITY } from "@/lib/imageQuality";
 import {
   clearWorkEntryCover,
@@ -17,8 +18,8 @@ import {
  * over the case study (solid overlay handles the handoff instead).
  */
 export function WorkEntryBridge() {
-  const pathname = usePathname();
-  const onProjectDetail = /^\/project\/[^/]+$/.test(pathname);
+  const pathname = usePathname() ?? "/";
+  const onProjectDetail = isProjectDetailPath(pathname);
   const coverUrl = useSyncExternalStore(
     subscribeWorkEntryCover,
     getWorkEntryCoverSnapshot,
