@@ -62,7 +62,7 @@ export const messages = {
       bio: [
         "SKMNG, born in Hong Kong, now based in Tokyo, centres his photography on composition, silhouette, and, above all, emotional resonance.",
         "It began at fourteen, with his mother's camera. Since then, photography has become a lifelong devotion: a way of suspending time, of finding meaning in the fleeting.",
-        "working exclusively with prime lenses: 28mm and 43mm, their demands sharpen awareness, compel movement rather than zoom, and uncover new perspectives with each step.",
+        "Working exclusively with prime lenses — 28mm and 43mm — their demands sharpen awareness, compel movement rather than zoom, and uncover new perspectives with each step.",
       ],
       role: "PHOTOGRAPHER/artist/graphic designer",
       contact: "CONTACT",

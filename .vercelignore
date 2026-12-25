@@ -4,5 +4,9 @@
 # Gallery files are served from public/assets/; src/assets mirrors for local workflow only
 src/assets
 
+# Source masters (~1.6 GB). Used only by scripts/optimize-assets.mjs in predev,
+# not by `next build`. Production serves public/assets and public/derived.
+raw-assets
+
 .cursor
 **/.DS_Store

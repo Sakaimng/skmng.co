@@ -1,3 +1,5 @@
+import { stripLocalePrefix } from "@/lib/i18n/routing";
+
 /**
  * Flip `SHOP_LAUNCHED` to `true` when the shop is ready for public launch.
  * Until then, `/shop` stays hidden in production but is available in local
@@ -27,7 +29,7 @@ export const NAV_ITEMS = SHOP_PUBLIC
 export type NavItem = (typeof NAV_ITEMS)[number];
 
 export function getActiveNavItem(pathname: string): NavItem | null {
-  const path = pathname || "/";
+  const path = stripLocalePrefix(pathname || "/");
   return (
     NAV_ITEMS.find(
       (item) => path === item.href || path.startsWith(`${item.href}/`),

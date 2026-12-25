@@ -18,9 +18,25 @@ img.skmng-img-failed {
   /* ONLINE label — follows the active type colour. */
   --site-indicator-red: var(--foreground);
   --selection-bg: rgba(6, 6, 6, 0.14);
-  --site-font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
+  /* Editorial stack: Instrument Sans (Latin) + Noto Sans JP, OS fallbacks. */
+  --site-font-latin: var(--font-latin), "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --site-font-japanese: var(--font-japanese), "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", sans-serif;
+  --site-font-family: var(--site-font-latin);
   --site-font-size: 0.81em;
   --site-font-weight: 600;
+
+  /* Type scale — rem relative to html’s optical base (--site-font-size). */
+  --type-micro: 0.72rem;
+  --type-caption: 0.78rem;
+  --type-ui: 0.88rem;
+  --type-body: 1rem;
+  --type-lead: 1.125rem;
+  --type-title: 1.35rem;
+  --type-display: clamp(1.75rem, 2.4vw + 1rem, 2.75rem);
+  --type-leading-tight: 1.15;
+  --type-leading-snug: 1.35;
+  --type-leading-body: 1.55;
+  --type-leading-relaxed: 1.75;
   --archive-grid-gap: 1px;
   --archive-visible-rows: 3;
 
@@ -87,13 +103,16 @@ img.skmng-img-failed {
   --z-preloader: 120;
   --z-lightbox: 120;
 
-  /* Optical type roles — same rem size; weight / track / opacity carry hierarchy */
+  /* Optical type roles — size + weight / track / opacity carry hierarchy */
   --type-display-tracking: -0.035em;
+  --type-title-tracking: -0.02em;
   --type-lead-weight: 600;
   --type-support-weight: 500;
+  --type-body-weight: 400;
   --type-meta-opacity: 0.72;
   --type-micro-opacity: 0.68;
   --type-micro-tracking: 0.06em;
+  --type-chrome-tracking: 0.08em;
   /* Per-locale chrome scale. 1 = the designed size. Each language is tuned
      so the nav row and the gallery controls land near the same measure.
      Short labels are capped so the glyphs stay in the same size family. */
@@ -109,21 +128,34 @@ html[data-locale="en"] {
 
 html[lang="ja"],
 html[data-locale="ja"] {
-  --lang-nav-scale: 0.78;
-  --lang-ui-scale: 0.88;
+  --site-font-family: var(--site-font-japanese), var(--site-font-latin);
+  --lang-nav-scale: 0.92;
+  --lang-ui-scale: 0.94;
+  --type-display-tracking: 0;
+  --type-title-tracking: 0.01em;
+  --type-micro-tracking: 0.02em;
+  --type-chrome-tracking: 0.04em;
+  --type-leading-body: 1.75;
+  --type-leading-relaxed: 1.85;
 }
 
 /* Nav links match the language toggle (1rem) in Traditional Chinese. */
 html[lang="zh-Hant"],
 html[data-locale="zh-Hant"] {
+  --site-font-family: var(--site-font-japanese), var(--site-font-latin);
   --lang-nav-scale: 1;
   --lang-ui-scale: 1.4;
+  --type-micro-tracking: 0.02em;
+  --type-chrome-tracking: 0.04em;
 }
 
 html[lang="ko"],
 html[data-locale="ko"] {
+  --site-font-family: var(--site-font-japanese), var(--site-font-latin);
   --lang-nav-scale: 1.5;
   --lang-ui-scale: 1.28;
+  --type-micro-tracking: 0.02em;
+  --type-chrome-tracking: 0.04em;
 }
 
 html[lang="fr"],
@@ -402,33 +434,63 @@ html {
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  /* Sitewide Helvetica Neue — no separate next/font file (avoids unused preload). */
   --font-sans: var(--site-font-family);
   --font-mono: var(--site-font-family);
-  --text-base: 1rem;
-  --text-xs: 1rem;
-  --text-sm: 1rem;
-  --text-lg: 1rem;
-  --text-xl: 1rem;
-  --text-2xl: 1rem;
-  --text-3xl: 1rem;
-  --text-4xl: 1rem;
-  --text-5xl: 1rem;
-  --text-6xl: 1rem;
-  --text-7xl: 1rem;
-  --text-8xl: 1rem;
-  --text-9xl: 1rem;
+  --text-xs: var(--type-micro);
+  --text-sm: var(--type-caption);
+  --text-base: var(--type-body);
+  --text-lg: var(--type-lead);
+  --text-xl: var(--type-title);
+  --text-2xl: var(--type-display);
+  --text-3xl: var(--type-display);
+  --text-4xl: var(--type-display);
+  --text-5xl: var(--type-display);
+  --text-6xl: var(--type-display);
+  --text-7xl: var(--type-display);
+  --text-8xl: var(--type-display);
+  --text-9xl: var(--type-display);
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
   font-family: var(--site-font-family);
-  font-size: 1rem;
+  font-size: var(--type-body);
   font-weight: var(--site-font-weight);
+  line-height: var(--type-leading-snug);
   letter-spacing: 0;
   text-transform: uppercase;
   overflow-x: hidden;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Japanese: sentence case + relaxed leading; no Latin tracking hacks. */
+html[lang="ja"] body,
+html[data-locale="ja"] body {
+  text-transform: none;
+  font-weight: 500;
+  line-height: var(--type-leading-body);
+  letter-spacing: 0.01em;
+}
+
+html[lang="ja"] .nav-link,
+html[data-locale="ja"] .nav-link,
+html[lang="ja"] .language-menu__trigger,
+html[data-locale="ja"] .language-menu__trigger,
+html[lang="ja"] .language-menu__option,
+html[data-locale="ja"] .language-menu__option,
+html[lang="ja"] .theme-toggle,
+html[data-locale="ja"] .theme-toggle,
+html[lang="ja"] .work-nav-loading,
+html[data-locale="ja"] .work-nav-loading,
+html[lang="ja"] .mobile-nav-dock__link,
+html[data-locale="ja"] .mobile-nav-dock__link,
+html[lang="ja"] .mobile-nav-dock__label,
+html[data-locale="ja"] .mobile-nav-dock__label {
+  text-transform: none;
+  letter-spacing: var(--type-chrome-tracking);
+  font-weight: 500;
 }
 
 /* Liquid Glass material utilities — Layer B chrome only.
@@ -848,10 +910,10 @@ header .nav-link .nav-split-target::after,
   --info-gap: clamp(0.55rem, 1.8vh, 1.15rem);
   --info-aside-gap-y: clamp(0.55rem, 1.6vh, 1rem);
   --info-aside-gap-x: clamp(1rem, 2.5vw, 1.75rem);
-  --info-para: clamp(0.72rem, 1.55vh + 0.15rem, 0.9rem);
-  --info-label: clamp(0.58rem, 1.1vh + 0.2rem, 0.68rem);
-  --info-meta: clamp(0.58rem, 1.05vh + 0.18rem, 0.66rem);
-  --info-leading: 1.32;
+  --info-para: clamp(0.84rem, 1.7vh + 0.2rem, 1.05rem);
+  --info-label: clamp(0.62rem, 1.15vh + 0.2rem, 0.74rem);
+  --info-meta: clamp(0.6rem, 1.05vh + 0.18rem, 0.7rem);
+  --info-leading: var(--type-leading-body);
   /* SVG mark aspect 860/300 — width drives size; reserve = height + gap. */
   --info-mark-width: min(72vw, 36rem);
   --info-mark-reserve: calc(var(--info-mark-width) * 300 / 860 + 0.85rem);
@@ -949,9 +1011,9 @@ header .nav-link .nav-split-target::after,
   margin: 0;
   font-family: var(--site-font-family);
   font-size: var(--info-label);
-  font-weight: var(--site-font-weight);
-  letter-spacing: 0.01em;
-  line-height: 1.2;
+  font-weight: var(--type-support-weight);
+  letter-spacing: var(--type-micro-tracking);
+  line-height: var(--type-leading-tight);
   text-transform: uppercase;
   color: color-mix(in srgb, var(--foreground) 42%, transparent);
 }
@@ -966,12 +1028,30 @@ header .nav-link .nav-split-target::after,
   margin: 0;
   font-family: var(--site-font-family);
   font-size: var(--info-para);
-  font-weight: var(--site-font-weight);
-  letter-spacing: 0;
+  font-weight: var(--type-body-weight);
+  letter-spacing: var(--type-title-tracking);
   line-height: var(--info-leading);
   text-transform: uppercase;
   color: var(--foreground);
   text-wrap: pretty;
+}
+
+html[lang="ja"] .info-about__label,
+html[data-locale="ja"] .info-about__label,
+html[lang="ja"] .info-about__para,
+html[data-locale="ja"] .info-about__para,
+html[lang="ja"] .info-about__meta-line,
+html[data-locale="ja"] .info-about__meta-line,
+html[lang="ja"] .info-about__list .contact-link,
+html[data-locale="ja"] .info-about__list .contact-link {
+  text-transform: none;
+  letter-spacing: 0.02em;
+}
+
+html[lang="ja"] .info-about__para,
+html[data-locale="ja"] .info-about__para {
+  font-weight: 500;
+  line-height: var(--type-leading-relaxed);
 }
 
 .info-about__list {

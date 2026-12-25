@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { SiteHeader } from "@/components/SiteHeader";
 import { ARCHIVE_LIGHTBOX_IMAGE_QUERY } from "@/lib/archiveLightboxLink";
 import { HOME_INTRO_SEEN_KEY } from "@/lib/homeBoot";
+import { isHomePath } from "@/lib/i18n/routing";
 import {
   isSiteBooted,
   markSiteBooted,
@@ -39,7 +40,7 @@ function hasLightboxDeepLink() {
 export function GlobalSiteHeader() {
   const pathname = usePathname() ?? "/";
   const [isBooted, setIsBooted] = useState(() => {
-    if (typeof window === "undefined") return pathname !== "/";
+    if (typeof window === "undefined") return !isHomePath(pathname);
     if (isFullPageReload()) return false;
     return safeSessionStorage.getItem(SITE_BOOT_STORAGE_KEY) === "1";
   });
@@ -120,7 +121,7 @@ export function GlobalSiteHeader() {
   // again. Safety net: if home is still unbooted after the preloader window,
   // force the handoff so nav links cannot stay hidden.
   useEffect(() => {
-    if (isBooted || pathname !== "/") return;
+    if (isBooted || !isHomePath(pathname)) return;
     const safety = window.setTimeout(() => {
       if (!isSiteBooted()) {
         markSiteBooted({ pendingNavReveal: true });
@@ -138,7 +139,7 @@ export function GlobalSiteHeader() {
       currentPath={pathname}
       playLandingReveal={playLandingReveal}
       onLandingRevealDone={handleLandingRevealDone}
-      isPreloading={pathname === "/" && !isBooted}
+      isPreloading={isHomePath(pathname) && !isBooted}
     />
   );
 }
