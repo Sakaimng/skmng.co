@@ -29,6 +29,8 @@ type LayoutMetrics = {
   total: number;
   maxPosterW: number;
   posterH: number;
+  /** Optical vertical centre of the exhibition band (clears chrome / dock). */
+  centerY: number;
   sizes: { w: number; h: number }[];
 };
 
@@ -60,13 +62,30 @@ function measureLayout(
 ): LayoutMetrics {
   const mobile = viewW < 768;
   const short = viewH < 700;
-  // Mobile: keep posters inside the stage so they never crowd the dock.
-  const maxH = viewH * (mobile ? (short ? 0.52 : 0.58) : short ? 0.68 : 0.74);
-  const maxW = viewW * (mobile ? 0.72 : viewW < 1100 ? 0.4 : 0.42);
-  const gap = Math.max(
-    viewW * (mobile ? 0.065 : 0.055),
-    mobile ? 24 : 48,
-  );
+
+  // Desktop keeps the established full-viewport centre + size budget.
+  // Mobile uses a chrome-aware exhibition band so the framed active poster
+  // and neighbour peeks clear the dock / top chrome.
+  let maxH: number;
+  let maxW: number;
+  let gap: number;
+  let centerY: number;
+
+  if (mobile) {
+    const padTop = Math.max(viewH * 0.07, short ? 44 : 56);
+    const padBottom = Math.max(viewH * 0.2, short ? 118 : 140);
+    const usableH = Math.max(160, viewH - padTop - padBottom);
+    centerY = padTop + usableH / 2;
+    maxH = usableH * (short ? 0.9 : 0.94);
+    // Narrower than the old 0.72 budget so neighbours peek like desktop.
+    maxW = viewW * 0.58;
+    gap = Math.max(viewW * 0.045, 16);
+  } else {
+    centerY = viewH / 2;
+    maxH = viewH * (short ? 0.68 : 0.74);
+    maxW = viewW * (viewW < 1100 ? 0.4 : 0.42);
+    gap = Math.max(viewW * 0.055, 48);
+  }
 
   const sizes = posters.map((poster) => {
     const scale = Math.min(maxW / poster.width, maxH / poster.height);
@@ -87,6 +106,7 @@ function measureLayout(
     total: slot * posters.length,
     maxPosterW,
     posterH,
+    centerY,
     sizes,
   };
 }
@@ -101,7 +121,8 @@ function placeThumbsY(root: HTMLElement, layout: LayoutMetrics) {
   const activePoster = root.querySelector<HTMLElement>(
     ".graph-poster[data-active='true']",
   );
-  let posterBottom = (layout.viewH + layout.posterH) / 2;
+  // Prefer the measured active sheet; fall back to optical band centre.
+  let posterBottom = layout.centerY + layout.posterH / 2;
   if (activePoster) {
     const rect = activePoster.getBoundingClientRect();
     if (rect.height > 0) {
@@ -126,7 +147,9 @@ function placeThumbsY(root: HTMLElement, layout: LayoutMetrics) {
     probe.remove();
   }
 
-  if (lowerBound <= posterBottom + 24) return;
+  // Keep a minimum gap so thumbs never collide with the poster frame.
+  const minGap = layout.viewW < 768 ? 28 : 24;
+  if (lowerBound <= posterBottom + minGap) return;
   root.style.setProperty(
     "--graph-thumbs-y",
     `${(posterBottom + lowerBound) / 2}px`,
@@ -225,26 +248,45 @@ export function GraphPosterGallery({ posters }: GraphPosterGalleryProps) {
       }
 
       const focus = 1 - Math.min(dist / (layout.slot * 1.15), 1);
+      const mobile = layout.viewW < 768;
       // Continuous lift while moving; locked whole-pixel when idle to avoid AA shake.
-      const lift = moving ? focus * 4 : dist < layout.slot * 0.35 ? 4 : 0;
+      // Mobile lifts a touch more so the framed active sheet reads against the dock.
+      const liftPeak = mobile ? 6 : 4;
+      const lift = moving
+        ? focus * liftPeak
+        : dist < layout.slot * 0.35
+          ? liftPeak
+          : 0;
       const rawX = center + x - size.w / 2;
-      const rawY = (layout.viewH - size.h) / 2 - lift;
+      const rawY = layout.centerY - size.h / 2 - lift;
       const translateX = moving ? rawX : Math.round(rawX);
       const translateY = moving ? rawY : Math.round(rawY);
       const rotate = tilting
         ? Math.max(-0.55, Math.min(0.55, -velocityRef.current * 0.0022))
         : 0;
-      const opacity = 0.55 + focus * 0.45;
+      // Stronger neighbour dim on mobile — peeks need clearer focus contrast.
+      const opacity = mobile
+        ? 0.42 + focus * 0.58
+        : 0.55 + focus * 0.45;
+      // No non-1 scale when settled — fractional scaled edges AA as light hairlines.
+      // Mobile-only whisper of focus scale while moving (desktop stays translate-only).
+      const scale =
+        mobile && moving && !reduceMotionRef.current
+          ? 0.94 + focus * 0.06
+          : 1;
       const transform =
-        Math.abs(rotate) < 0.01
+        Math.abs(rotate) < 0.01 && Math.abs(scale - 1) < 0.001
           ? `translate3d(${translateX}px, ${translateY}px, 0)`
-          : `translate3d(${translateX}px, ${translateY}px, 0) rotate(${rotate.toFixed(3)}deg)`;
+          : Math.abs(rotate) < 0.01
+            ? `translate3d(${translateX}px, ${translateY}px, 0) scale(${scale.toFixed(3)})`
+            : `translate3d(${translateX}px, ${translateY}px, 0) rotate(${rotate.toFixed(3)}deg) scale(${scale.toFixed(3)})`;
 
       if (transformCacheRef.current[i] !== transform) {
         transformCacheRef.current[i] = transform;
         sheet.style.transform = transform;
       }
       sheet.style.opacity = opacity.toFixed(3);
+      sheet.style.setProperty("--graph-focus", focus.toFixed(3));
       sheet.style.zIndex = String(Math.max(1, Math.round(1 + focus * 8)));
       const isActive = dist < layout.slot * 0.35;
       const activeFlag = isActive ? "true" : "false";
@@ -903,7 +945,7 @@ export function GraphPosterGallery({ posters }: GraphPosterGalleryProps) {
                   decoding="async"
                   loading={eagerAround.has(index) ? "eager" : "lazy"}
                   fetchPriority={index === active ? "high" : "low"}
-                  sizes="(max-width: 767px) 82vw, 44vw"
+                  sizes="(max-width: 767px) 62vw, 44vw"
                 />
                 {poster.hoverSrc ? (
                   // eslint-disable-next-line @next/next/no-img-element
@@ -917,7 +959,7 @@ export function GraphPosterGallery({ posters }: GraphPosterGalleryProps) {
                     decoding="async"
                     loading={eagerAround.has(index) ? "eager" : "lazy"}
                     fetchPriority="low"
-                    sizes="(max-width: 767px) 82vw, 44vw"
+                    sizes="(max-width: 767px) 62vw, 44vw"
                     style={{ opacity: 0, transition: "opacity 70ms ease-out" }}
                     aria-hidden
                   />

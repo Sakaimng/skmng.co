@@ -68,6 +68,7 @@
 }
 
 .graph-poster {
+  --graph-focus: 0;
   position: absolute;
   top: 0;
   left: 0;
@@ -144,6 +145,50 @@
 @media (prefers-reduced-motion: reduce) {
   .graph-poster__sheet > .graph-poster__hover {
     transition: none;
+  }
+}
+
+/* Mobile: exhibition outline frame tracks scroll focus; desktop stays shadow-only. */
+@media (max-width: 767px) {
+  .graph-poster__sheet {
+    outline: 1px solid
+      color-mix(
+        in srgb,
+        var(--graph-paper-edge) calc(var(--graph-focus, 0) * 100%),
+        transparent
+      );
+    outline-offset: calc(2px + (var(--graph-focus, 0) * 4px));
+    transition: outline-color 120ms linear, outline-offset 120ms linear;
+  }
+
+  .graph-poster[data-active="true"] .graph-poster__sheet {
+    outline-color: color-mix(in srgb, var(--foreground) 28%, transparent);
+    outline-offset: 5px;
+    box-shadow:
+      0 0 0 1px color-mix(in srgb, var(--graph-paper) 60%, transparent),
+      0 1px 1px var(--graph-shadow-soft),
+      0 12px 28px var(--graph-shadow),
+      0 28px 56px var(--graph-shadow-soft);
+  }
+
+  html.dark .graph-poster[data-active="true"] .graph-poster__sheet {
+    outline-color: color-mix(in srgb, var(--foreground) 32%, transparent);
+    box-shadow:
+      0 0 0 1px color-mix(in srgb, var(--foreground) 18%, transparent),
+      0 1px 1px var(--graph-shadow-soft),
+      0 12px 28px var(--graph-shadow),
+      0 28px 56px var(--graph-shadow-soft);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .graph-poster__sheet {
+      transition: none;
+    }
+  }
+
+  /* Fallback thumb band when --graph-thumbs-y is not yet measured. */
+  .graph-gallery__index {
+    bottom: calc(var(--mobile-dock-clearance) + 1.5rem);
   }
 }
 
