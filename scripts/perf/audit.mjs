@@ -29,9 +29,9 @@ fs.mkdirSync(OUT, { recursive: true });
 
 const ROUTES = [
   { id: "home", path: "/", settle: 9000 },
-  { id: "project-index", path: "/project", settle: 6000 },
-  { id: "project-jessim", path: "/project/JESSIM", settle: 6000 },
-  { id: "project-tamara", path: "/project/TAMARA", settle: 6000 },
+  { id: "project-index", path: "/series", settle: 6000 },
+  { id: "project-jessim", path: "/series/JESSIM", settle: 6000 },
+  { id: "project-tamara", path: "/series/TAMARA", settle: 6000 },
   { id: "journal", path: "/journal", settle: 4000 },
   { id: "journal-entry", path: "__first-journal__", settle: 4000 },
   { id: "info", path: "/info-contact", settle: 4000 },
@@ -62,7 +62,8 @@ function launch(name) {
 
 /** Firefox has no `isMobile`; strip unsupported options per engine. */
 function contextOptions(engine, profile, extra = {}) {
-  const { throttle, ...opts } = profile;
+  const opts = { ...profile };
+  delete opts.throttle;
   if (engine === "firefox") delete opts.isMobile;
   return { ...opts, ...extra };
 }
@@ -549,12 +550,12 @@ async function flowOnce(browser, engine, profileId, reducedMotion = false) {
       const menuId = await toggle.getAttribute("aria-controls");
       await toggle.tap().catch(() => toggle.click());
       await sleep(900);
-      await page.locator(`[id="${menuId}"] a[href="/project"]`).first().tap({ timeout: 8000 });
+      await page.locator(`[id="${menuId}"] a[href="/series"]`).first().tap({ timeout: 8000 });
     } else {
-      const link = page.locator('header a[href="/project"], header button:has-text("Project")').filter({ visible: true }).first();
-      if (await link.count()) await link.click(); else await page.goto(BASE + "/project");
+      const link = page.locator('header a[href="/series"], header button:has-text("Series")').filter({ visible: true }).first();
+      if (await link.count()) await link.click(); else await page.goto(BASE + "/series");
     }
-    await page.waitForURL(/\/project$/, { timeout: 10_000 });
+    await page.waitForURL(/\/series$/, { timeout: 10_000 });
     await page.waitForSelector(".project-gallery__item", { state: "attached", timeout: 15_000 });
     // The directory only takes input once its intro has finished (the list fades in last).
     await page.waitForFunction(() => getComputedStyle(document.querySelector("[data-pg-list]")).opacity === "1", null, { timeout: 20_000 });
@@ -588,9 +589,9 @@ async function flowOnce(browser, engine, profileId, reducedMotion = false) {
     let retries = 0;
     for (; retries < 10; retries++) {
       await tapOrClick(page, mobile, target.x, target.y);
-      try { await page.waitForURL(/\/project\/[^/]+$/, { timeout: 1500 }); break; } catch {}
+      try { await page.waitForURL(/\/series\/[^/]+$/, { timeout: 1500 }); break; } catch {}
     }
-    await page.waitForURL(/\/project\/[^/]+$/, { timeout: 3000 });
+    await page.waitForURL(/\/series\/[^/]+$/, { timeout: 3000 });
     const slug = decodeURIComponent(new URL(page.url()).pathname.split("/").pop());
     await page.waitForSelector(".project-case", { timeout: 15_000 });
     await sleep(3000);
@@ -610,7 +611,7 @@ async function flowOnce(browser, engine, profileId, reducedMotion = false) {
 
   await step(log, "browser-back", async () => {
     await page.goBack();
-    await page.waitForURL(/\/project$/, { timeout: 10_000 });
+    await page.waitForURL(/\/series$/, { timeout: 10_000 });
     await sleep(2500);
     const items = await page.locator(".project-gallery__plane").count();
     if (!items) throw new Error("project index empty after back");
@@ -619,7 +620,7 @@ async function flowOnce(browser, engine, profileId, reducedMotion = false) {
 
   await step(log, "browser-forward", async () => {
     await page.goForward();
-    await page.waitForURL(/\/project\/[^/]+$/, { timeout: 10_000 });
+    await page.waitForURL(/\/series\/[^/]+$/, { timeout: 10_000 });
     await page.waitForSelector(".project-case", { timeout: 15_000 });
     await sleep(2000);
   });

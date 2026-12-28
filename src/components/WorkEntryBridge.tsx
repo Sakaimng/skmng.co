@@ -4,13 +4,13 @@ import Image from "next/image";
 import { usePathname } from "next/navigation";
 import { useLayoutEffect, useSyncExternalStore } from "react";
 
-import { isProjectDetailPath } from "@/lib/i18n/routing";
 import { COVER_IMAGE_QUALITY } from "@/lib/imageQuality";
 import {
   clearWorkEntryCover,
   getWorkEntryCoverSnapshot,
   subscribeWorkEntryCover,
 } from "@/lib/workNavEvents";
+import { stripLocalePrefix } from "@/lib/localePath";
 
 /**
  * Fixed cover that can survive directory → project route changes.
@@ -18,8 +18,8 @@ import {
  * over the case study (solid overlay handles the handoff instead).
  */
 export function WorkEntryBridge() {
-  const pathname = usePathname() ?? "/";
-  const onProjectDetail = isProjectDetailPath(pathname);
+  const pathname = stripLocalePrefix(usePathname() ?? "/");
+  const onProjectDetail = /^\/series\/[^/]+$/.test(pathname);
   const coverUrl = useSyncExternalStore(
     subscribeWorkEntryCover,
     getWorkEntryCoverSnapshot,

@@ -32,7 +32,7 @@ body[data-archive-lightbox-guard="1"] .sb-archive {
   background: var(--sb-bg);
   color: var(--sb-fg);
   font-family: var(--site-font-family);
-  font-weight: 500;
+  font-weight: var(--site-font-weight);
 }
 
 /* Internal scroller — same model as Studio Blunt `section.matrix` */
@@ -76,7 +76,7 @@ body[data-archive-lightbox-guard="1"] .sb-archive {
   flex-wrap: wrap;
   gap: 0.45rem 0.65rem;
   margin-bottom: clamp(1.25rem, 3vh, 2rem);
-  font-size: 0.72rem;
+  font-size: 1rem;
   letter-spacing: 0.04em;
   text-transform: uppercase;
 }
@@ -265,23 +265,23 @@ body[data-archive-lightbox-guard="1"] .sb-archive {
  * a tap cannot leave sticky dimmed peers.
  */
 @media (hover: hover) and (pointer: fine) and (min-width: 768px) {
-  .sb-stage[data-intro="done"]:not([data-moving="1"]) .sb-world-card__visual,
-  .sb-stage[data-intro="done"]:not([data-moving="1"]) .sb-world-card__meta,
-  .sb-stage[data-intro="done"]:not([data-moving="1"]) .sb-world-plus {
-    transition: opacity 0.28s var(--ease-fluid, ease);
+  /* Ease dim in and out so peer photos do not flash when hover starts or
+     the pointer crosses a gap between cards. */
+  .sb-stage[data-intro="done"] .sb-world-card__visual,
+  .sb-stage[data-intro="done"] .sb-world-card__meta,
+  .sb-stage[data-intro="done"] .sb-world-plus {
+    transition: opacity 0.45s var(--ease-fluid, ease);
   }
 
   .sb-stage[data-intro="done"]:not([data-moving="1"]):has(.sb-world-card__hit:hover) .sb-world-card__visual,
   .sb-stage[data-intro="done"]:not([data-moving="1"]):has(.sb-world-card__hit:hover) .sb-world-card__meta,
   .sb-stage[data-intro="done"]:not([data-moving="1"]):has(.sb-world-card__hit:hover) .sb-world-plus {
     opacity: 0.16;
-    transition-duration: 0.12s;
   }
 
   .sb-stage[data-intro="done"]:not([data-moving="1"]) .sb-world-card:has(> .sb-world-card__hit:hover) .sb-world-card__visual,
   .sb-stage[data-intro="done"]:not([data-moving="1"]) .sb-world-card:has(> .sb-world-card__hit:hover) .sb-world-card__meta {
     opacity: 1;
-    transition-duration: 0.12s;
   }
 
   /* Keyboard: dim peers while a card hit is focus-visible (no pointer hover). */
@@ -289,13 +289,19 @@ body[data-archive-lightbox-guard="1"] .sb-archive {
   .sb-stage[data-intro="done"]:not([data-moving="1"]):focus-within:not(:has(.sb-world-card__hit:hover)) .sb-world-card__meta,
   .sb-stage[data-intro="done"]:not([data-moving="1"]):focus-within:not(:has(.sb-world-card__hit:hover)) .sb-world-plus {
     opacity: 0.16;
-    transition: opacity 0.12s var(--ease-fluid, ease);
   }
 
   .sb-stage[data-intro="done"]:not([data-moving="1"]):focus-within:not(:has(.sb-world-card__hit:hover)) .sb-world-card:has(> .sb-world-card__hit:focus-visible) .sb-world-card__visual,
   .sb-stage[data-intro="done"]:not([data-moving="1"]):focus-within:not(:has(.sb-world-card__hit:hover)) .sb-world-card:has(> .sb-world-card__hit:focus-visible) .sb-world-card__meta {
     opacity: 1;
-    transition: opacity 0.12s var(--ease-fluid, ease);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sb-stage .sb-world-card__visual,
+  .sb-stage .sb-world-card__meta,
+  .sb-stage .sb-world-plus {
+    transition: none;
   }
 }
 
@@ -360,7 +366,7 @@ body[data-archive-lightbox-guard="1"] .sb-archive {
   align-items: baseline;
   justify-content: space-between;
   gap: 0.75rem;
-  font-size: 0.72rem;
+  font-size: 1rem;
   letter-spacing: 0.03em;
   pointer-events: none;
   transform: scale(var(--sb-world-k));
@@ -386,7 +392,7 @@ body[data-archive-lightbox-guard="1"] .sb-archive {
 .sb-world-plus {
   position: absolute;
   color: color-mix(in srgb, var(--foreground) 32%, transparent);
-  font-size: 0.62rem;
+  font-size: 1rem;
   line-height: 1;
   transform: translate(-50%, -50%) scale(var(--sb-world-k));
   font-weight: 400;
@@ -434,7 +440,7 @@ body[data-archive-lightbox-guard="1"] .sb-archive {
   .sb-grid__plus {
     position: absolute;
     color: color-mix(in srgb, var(--foreground) 35%, transparent);
-    font-size: 0.62rem;
+    font-size: 1rem;
     line-height: 1;
     transform: translate(-50%, -50%);
     font-weight: 400;
@@ -521,7 +527,7 @@ body[data-archive-lightbox-guard="1"] .sb-archive {
   border-radius: 999px;
   background: color-mix(in srgb, color-mix(in srgb, var(--foreground) 10%, var(--background)) 72%, transparent);
   color: var(--sb-fg);
-  font-size: 0.68rem;
+  font-size: 1rem;
   letter-spacing: 0.08em;
   opacity: 0;
   pointer-events: none;
@@ -538,7 +544,7 @@ body[data-archive-lightbox-guard="1"] .sb-archive {
   align-items: baseline;
   justify-content: space-between;
   gap: 0.75rem;
-  font-size: 0.72rem;
+  font-size: 1rem;
   letter-spacing: 0.03em;
 }
 
@@ -671,7 +677,7 @@ body[data-archive-lightbox-guard="1"] .sb-archive {
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
   color: var(--sb-fg);
-  font-size: 0.7rem;
+  font-size: 1rem;
   letter-spacing: 0.06em;
 }
 
@@ -700,8 +706,10 @@ body[data-archive-lightbox-guard="1"] .sb-archive {
   /* Opacity must stay 1 — any opacity < 1 disables backdrop-filter. */
   opacity: 1;
   background: var(--glass-tint-thick);
-  backdrop-filter: blur(var(--glass-blur-regular));
-  -webkit-backdrop-filter: blur(var(--glass-blur-regular));
+  /* Rest at 0 so open can fade the blur in. Unprefixed property last:
+     the CSS build can drop it when the -webkit- alias is written afterwards. */
+  -webkit-backdrop-filter: blur(0px);
+  backdrop-filter: blur(0px);
   cursor: default;
   /* Dim layer only — close via CLOSE / Escape, not backdrop click. */
   pointer-events: none;
@@ -729,8 +737,8 @@ body[data-archive-lightbox-guard="1"] .sb-archive {
   background: transparent;
   color: var(--foreground);
   font-family: var(--site-font-family);
-  font-size: calc(1rem * var(--lang-ui-scale));
-  font-weight: 600;
+  font-size: 1rem;
+  font-weight: var(--site-font-weight);
   letter-spacing: normal;
   text-transform: uppercase;
   line-height: 1;
@@ -1039,6 +1047,8 @@ html[data-locale="zh-Hant"] .lightbox-close {
 }
 
 .journal-password-input {
+  /* 16px stops iOS Safari from zooming the page on focus. */
+  font-size: max(16px, 1rem);
   text-transform: none;
   caret-color: var(--foreground);
 }
@@ -1237,14 +1247,6 @@ html:not(.dark)
   color: var(--color-white);
 }
 
-/* Language wrap keeps a normal-blend glass plate; desktop labels are solid
-   foreground on that plate (see glass cluster rules above). */
-html:not(.dark)
-  :is(html, body)[data-work-chrome="1"]
-  .chrome-toggles-wrap.work-chrome-difference {
-  mix-blend-mode: normal;
-}
-
 ::selection {
   background: var(--selection-bg);
   color: var(--foreground);
@@ -1315,15 +1317,23 @@ html:not(.dark)
   }
 }
 
-/* Top-right LIVE indicator */
+/* Top-right contact indicator */
+.live-indicator-wrap {
+  mix-blend-mode: normal;
+  color: var(--site-contact-red);
+}
+
+.live-indicator-label {
+  color: var(--site-contact-red);
+}
+
 .live-indicator-dot {
   position: relative;
   width: 8px;
   height: 8px;
   flex-shrink: 0;
-  border-radius: 50%;
-  background: var(--site-chrome-text, var(--foreground));
-  box-shadow: 0 0 10px color-mix(in srgb, var(--site-chrome-text, var(--foreground)) 70%, transparent);
+  border-radius: 0;
+  background: var(--site-contact-red);
   animation: live-dot-beep 1.15s ease-in-out infinite;
 }
 
@@ -1332,18 +1342,15 @@ html:not(.dark)
   65% {
     opacity: 1;
     transform: scale(1);
-    box-shadow: 0 0 10px color-mix(in srgb, var(--site-chrome-text, var(--foreground)) 70%, transparent);
   }
   72% {
     opacity: 0.28;
     transform: scale(0.88);
-    box-shadow: 0 0 4px color-mix(in srgb, var(--site-chrome-text, var(--foreground)) 35%, transparent);
   }
   80%,
   100% {
     opacity: 1;
     transform: scale(1);
-    box-shadow: 0 0 10px color-mix(in srgb, var(--site-chrome-text, var(--foreground)) 70%, transparent);
   }
 }
 
@@ -1377,7 +1384,7 @@ html:not(.dark)
   outline-offset: 3px;
 }
 
-/* The 13px-tall chrome labels (theme + sound + language) get an invisible ≥36px touch area. */
+/* Chrome labels (theme + sound + language) get an invisible ≥36px touch area. */
 @media (pointer: coarse) {
   .theme-toggle,
   .sound-toggle {
@@ -1520,7 +1527,7 @@ html:not(.dark)
   background: transparent;
   border: 0;
   padding: 0;
-  color: inherit;
+  color: var(--site-chrome-text);
 }
 
 .language-menu__list {
@@ -1542,6 +1549,12 @@ html:not(.dark)
   .chrome-toggles-wrap .language-menu__list {
     padding: 0.55rem 0 0.1rem;
     gap: 0.4rem;
+  }
+
+  /* Dropdown names inherit the chrome token so difference-blend stays
+     readable over photography, matching the EN trigger. */
+  .chrome-toggles-wrap .language-menu__option {
+    color: var(--site-chrome-text);
   }
 }
 
@@ -1614,7 +1627,7 @@ html:not(.dark)
   opacity: 0.55;
 }
 
-/* Desktop light mode: idle names were too pale on white / frost. */
+/* Desktop light mode: idle names need a little more presence on pale pages. */
 @media (min-width: 768px) {
   html:not(.dark) .language-menu__option {
     opacity: 0.88;

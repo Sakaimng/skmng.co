@@ -54,6 +54,8 @@ import {
 } from "@/lib/workNavEvents";
 import type { WorkProject } from "@/lib/works";
 import { groupProjectsByCategory, workProjectPath } from "@/lib/works";
+import { localizeHref } from "@/lib/localePath";
+import { useLocale } from "@/components/LocaleProvider";
 import { setWorkChrome } from "@/lib/workChrome";
 import {
   resetWorkChromeRegistry,
@@ -125,6 +127,7 @@ function detachProjectPageBeforeWorkReturn(root: HTMLDivElement | null) {
 
 export function WorkExperience({ projects, selectedSlug }: WorkExperienceProps) {
   const router = useRouter();
+  const { locale } = useLocale();
   const rootRef = useRef<HTMLDivElement>(null);
   const overlayRef = useRef<HTMLDivElement>(null);
   const standaloneTitleRef = useRef<HTMLParagraphElement>(null);
@@ -153,7 +156,12 @@ export function WorkExperience({ projects, selectedSlug }: WorkExperienceProps) 
   const [pendingProjectTitleReveal, setPendingProjectTitleReveal] = useState(false);
   const [titleRevealInProgress, setTitleRevealInProgress] = useState(false);
   const [entryBridgeSlug, setEntryBridgeSlug] = useState<string | null>(null);
-  const [titleRevealSyncSlug, setTitleRevealSyncSlug] = useState<string | null>(null);
+  // Seed from the route slug. Soft-nav remounts this page already on
+  // /series/[slug], so the slug-change sync below never runs and a null
+  // start would leave hero-ready deferred — overlay + LOADING stuck.
+  const [titleRevealSyncSlug, setTitleRevealSyncSlug] = useState<string | null>(
+    selectedSlug ?? null,
+  );
 
   const titleRevealSynced =
     !selectedSlug || titleRevealSyncSlug === selectedSlug;
@@ -325,16 +333,31 @@ export function WorkExperience({ projects, selectedSlug }: WorkExperienceProps) 
     runReveal(getActiveProjectTitleEl());
   }, [fadeOverlayOut, finishInitialHeroReady, getActiveProjectTitleEl]);
 
-  useLayoutEffect(() => {
+  const [seenSelectedSlug, setSeenSelectedSlug] = useState(selectedSlug);
+  if (selectedSlug !== seenSelectedSlug) {
+    setSeenSelectedSlug(selectedSlug);
     if (!selectedSlug) {
-      titleRevealInProgressRef.current = false;
       setTitleRevealSyncSlug(null);
       setPendingProjectTitleReveal(false);
       setTitleRevealInProgress(false);
+      setReturningToDirectory(false);
+      setReturnLandingActive(false);
+    } else {
+      setTitleRevealSyncSlug(selectedSlug);
+      setReturningToDirectory(false);
+      setReturnLandingActive(false);
+    }
+  }
+
+  useLayoutEffect(() => {
+    if (!selectedSlug) {
+      titleRevealInProgressRef.current = false;
       return;
     }
 
     const pendingReveal = consumeWorkProjectTitleReveal();
+    // Session flag is consumed here so the overlay can lock before paint.
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- title reveal must match the incoming slug before paint
     setPendingProjectTitleReveal(pendingReveal);
 
     const overlay = overlayRef.current;
@@ -343,8 +366,6 @@ export function WorkExperience({ projects, selectedSlug }: WorkExperienceProps) 
       dispatchWorkProjectLoading(true);
       if (overlay) gsap.set(overlay, { autoAlpha: 1, visibility: "visible" });
     }
-
-    setTitleRevealSyncSlug(selectedSlug);
   }, [selectedSlug]);
 
   useLayoutEffect(() => {
@@ -372,8 +393,8 @@ export function WorkExperience({ projects, selectedSlug }: WorkExperienceProps) 
     if (selectedSlug) {
       selectingRef.current = false;
       returningToDirectoryRef.current = false;
-      setReturningToDirectory(false);
-      setReturnLandingActive(false);
+      // Pins live in sessionStorage and must restore before the directory paints.
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- restore pinned titles before paint
       setTitlePins(readWorkTitlePins());
       setActiveSlug(selectedSlug);
       saveWorkActiveSlug(selectedSlug);
@@ -416,7 +437,7 @@ export function WorkExperience({ projects, selectedSlug }: WorkExperienceProps) 
       setActiveSlug(null);
     }
 
-  }, [selectedSlug]);
+  }, [returningToDirectory, selectedSlug]);
 
   useEffect(() => {
     if (!returnLandingActive || selectedSlug) return;
@@ -425,8 +446,8 @@ export function WorkExperience({ projects, selectedSlug }: WorkExperienceProps) 
       "(prefers-reduced-motion: reduce)",
     ).matches;
     if (reduceMotion) {
-      setReturnLandingActive(false);
-      return;
+      const frame = requestAnimationFrame(() => setReturnLandingActive(false));
+      return () => cancelAnimationFrame(frame);
     }
 
     const durationMs = workDirectoryLandingDurationMs(
@@ -446,7 +467,7 @@ export function WorkExperience({ projects, selectedSlug }: WorkExperienceProps) 
         return;
       }
 
-      const nextPath = workProjectPath(toSlug);
+      const nextPath = localizeHref(workProjectPath(toSlug), locale);
       router.prefetch(nextPath);
       const overlay = overlayRef.current;
       const fromTitle = workTitleRefs.current.get(fromSlug);
@@ -498,7 +519,7 @@ export function WorkExperience({ projects, selectedSlug }: WorkExperienceProps) 
 
       tl.to({}, { duration: WORK_PROJECT_LOAD_HOLD_S });
     },
-    [router],
+    [locale, router],
   );
 
   const captureTitlePins = useCallback(() => {
@@ -561,7 +582,7 @@ export function WorkExperience({ projects, selectedSlug }: WorkExperienceProps) 
     (slug: string) => {
       if (selectingRef.current || selectedSlug) return;
 
-      const nextPath = workProjectPath(slug);
+      const nextPath = localizeHref(workProjectPath(slug), locale);
       router.prefetch(nextPath);
       selectingRef.current = true;
       setEntryBridgeSlug(null);
@@ -622,7 +643,7 @@ export function WorkExperience({ projects, selectedSlug }: WorkExperienceProps) 
         0,
       );
     },
-    [router, selectedSlug],
+    [locale, router, selectedSlug],
   );
 
   useEffect(() => {

@@ -5,6 +5,8 @@ export type GraphPoster = {
   file: string;
   title: string;
   src: string;
+  /** Small WebP used by the index strip so the 2560px masters stay off the thumbs. */
+  thumbSrc: string;
   /** Optional hover twin (`Name copy.jpg`) — crossfades over `src` on hover. */
   hoverSrc?: string;
   width: number;
@@ -19,6 +21,13 @@ export function graphPosterUrl(file: string) {
     .filter(Boolean)
     .map((segment) => encodeURIComponent(segment))
     .join("/")}`;
+  return `${path}?v=${GRAPH_POSTER_URL_VERSION}`;
+}
+
+/** Public URL for a poster index thumb under `/public/graph/thumbs`. */
+export function graphPosterThumbUrl(file: string) {
+  const stem = file.replace(/\.[^.]+$/, "");
+  const path = `/graph/thumbs/${encodeURIComponent(stem)}.webp`;
   return `${path}?v=${GRAPH_POSTER_URL_VERSION}`;
 }
 

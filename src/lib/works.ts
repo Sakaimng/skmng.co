@@ -1,9 +1,4 @@
 import type { AssetImage } from "@/lib/assets";
-import {
-  getRouteLocaleFromPathname,
-  localizePath,
-  type RouteLocale,
-} from "@/lib/i18n/routing";
 
 export type { AssetImage as WorkImage };
 
@@ -99,18 +94,19 @@ export function getOrderedProjects(projects: WorkProject[]): WorkProject[] {
   return groupProjectsByCategory(projects).flatMap((group) => group.projects);
 }
 
-export function workProjectPath(
-  slug: string,
-  locale: RouteLocale = "en",
-): string {
-  return localizePath(`/project/${encodeURIComponent(slug)}`, locale);
+export function workProjectPath(slug: string): string {
+  return `/series/${encodeURIComponent(slug)}`;
 }
 
 /** Update the project URL without a Next.js navigation (keeps scroll + layout stable). */
 export function replaceWorkProjectUrl(slug: string) {
   if (typeof window === "undefined") return;
-  const locale = getRouteLocaleFromPathname(window.location.pathname);
-  const path = workProjectPath(slug, locale);
+  const bare = workProjectPath(slug);
+  const path =
+    window.location.pathname === "/ja" ||
+    window.location.pathname.startsWith("/ja/")
+      ? `/ja${bare}`
+      : bare;
   window.history.replaceState(window.history.state, "", path);
 }
 

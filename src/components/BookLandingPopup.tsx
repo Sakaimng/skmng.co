@@ -1,6 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useRef,
+  useSyncExternalStore,
+} from "react";
 import { createPortal } from "react-dom";
 import { gsap } from "gsap";
 
@@ -31,7 +37,11 @@ export function BookLandingPopup({ onClose }: BookLandingPopupProps) {
   const closeRef = useRef<HTMLButtonElement>(null);
   const closingRef = useRef(false);
   const copy = messages.bookPopup;
-  const [mounted, setMounted] = useState(false);
+  const mounted = useSyncExternalStore(
+    () => () => {},
+    () => true,
+    () => false,
+  );
 
   const requestClose = useCallback(async () => {
     // Style-edit lock — ignore dismiss while FORCE_BOOK_POPUP_OPEN is on.
@@ -91,10 +101,6 @@ export function BookLandingPopup({ onClose }: BookLandingPopupProps) {
 
     onClose();
   }, [onClose]);
-
-  useEffect(() => {
-    setMounted(true);
-  }, []);
 
   useEffect(() => {
     markBookPopupSeen();

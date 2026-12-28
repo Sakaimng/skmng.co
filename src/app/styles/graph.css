@@ -14,7 +14,7 @@
   color: color-mix(in srgb, var(--foreground) 55%, transparent);
   letter-spacing: var(--type-micro-tracking);
   text-transform: uppercase;
-  font-size: 0.75rem;
+  font-size: 1rem;
   font-weight: var(--type-support-weight);
 }
 
@@ -56,7 +56,6 @@
   isolation: isolate;
   cursor: grab;
   touch-action: none;
-  outline: none;
   /* Soft exhibition atmosphere — not a competing gradient wash. */
   background:
     radial-gradient(
@@ -67,14 +66,67 @@
     var(--background);
 }
 
+.graph-gallery__aim {
+  --graph-aim-lift: 0px;
+  position: absolute;
+  z-index: 12;
+  left: 50%;
+  top: 50%;
+  width: 0;
+  height: 0;
+  transform: translate(-50%, calc(-50% - var(--graph-aim-lift)));
+  pointer-events: none;
+}
+
+.graph-gallery__aim-corner {
+  position: absolute;
+  width: 13px;
+  height: 13px;
+  border-color: color-mix(in srgb, var(--foreground) 82%, transparent);
+  border-style: solid;
+  border-width: 0;
+}
+
+.graph-gallery__aim-corner--tl {
+  top: 0;
+  left: 0;
+  border-top-width: 1px;
+  border-left-width: 1px;
+}
+
+.graph-gallery__aim-corner--tr {
+  top: 0;
+  right: 0;
+  border-top-width: 1px;
+  border-right-width: 1px;
+}
+
+.graph-gallery__aim-corner--bl {
+  bottom: 0;
+  left: 0;
+  border-bottom-width: 1px;
+  border-left-width: 1px;
+}
+
+.graph-gallery__aim-corner--br {
+  right: 0;
+  bottom: 0;
+  border-right-width: 1px;
+  border-bottom-width: 1px;
+}
+
+.graph-gallery.is-lightbox .graph-gallery__aim {
+  opacity: 0;
+}
+
 .graph-poster {
-  --graph-focus: 0;
+  --graph-focus: 1;
   position: absolute;
   top: 0;
   left: 0;
   margin: 0;
   transform: translate3d(-9999px, 0, 0);
-  transform-origin: 50% 55%;
+  transform-origin: 50% 50%;
   transition: none;
   pointer-events: none;
   contain: layout style;
@@ -97,6 +149,17 @@
   overflow: hidden;
   -webkit-backface-visibility: hidden;
   backface-visibility: hidden;
+}
+
+/* Unfocused sheets pick up a veil so light posters recede as clearly as dark ones. */
+.graph-poster__sheet::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+  background: #050505;
+  opacity: calc((1 - var(--graph-focus, 1)) * 0.34);
 }
 
 .graph-poster__sheet img {
@@ -148,48 +211,9 @@
   }
 }
 
-/* Mobile: exhibition outline frame tracks scroll focus; desktop stays shadow-only. */
-@media (max-width: 767px) {
-  .graph-poster__sheet {
-    outline: 1px solid
-      color-mix(
-        in srgb,
-        var(--graph-paper-edge) calc(var(--graph-focus, 0) * 100%),
-        transparent
-      );
-    outline-offset: calc(2px + (var(--graph-focus, 0) * 4px));
-    transition: outline-color 120ms linear, outline-offset 120ms linear;
-  }
-
-  .graph-poster[data-active="true"] .graph-poster__sheet {
-    outline-color: color-mix(in srgb, var(--foreground) 28%, transparent);
-    outline-offset: 5px;
-    box-shadow:
-      0 0 0 1px color-mix(in srgb, var(--graph-paper) 60%, transparent),
-      0 1px 1px var(--graph-shadow-soft),
-      0 12px 28px var(--graph-shadow),
-      0 28px 56px var(--graph-shadow-soft);
-  }
-
-  html.dark .graph-poster[data-active="true"] .graph-poster__sheet {
-    outline-color: color-mix(in srgb, var(--foreground) 32%, transparent);
-    box-shadow:
-      0 0 0 1px color-mix(in srgb, var(--foreground) 18%, transparent),
-      0 1px 1px var(--graph-shadow-soft),
-      0 12px 28px var(--graph-shadow),
-      0 28px 56px var(--graph-shadow-soft);
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    .graph-poster__sheet {
-      transition: none;
-    }
-  }
-
-  /* Fallback thumb band when --graph-thumbs-y is not yet measured. */
-  .graph-gallery__index {
-    bottom: calc(var(--mobile-dock-clearance) + 1.5rem);
-  }
+html.dark .graph-poster__sheet::after {
+  background: #000;
+  opacity: calc((1 - var(--graph-focus, 1)) * 0.3);
 }
 
 html.dark .graph-poster__grain {
@@ -380,7 +404,7 @@ html[data-graph-lightbox-open="1"] .live-indicator-wrap {
   margin: 0;
   color: var(--foreground);
   font-family: var(--site-font-family);
-  font-size: 0.72rem;
+  font-size: 1rem;
   font-weight: var(--type-support-weight);
   letter-spacing: 0.08em;
   line-height: 1.35;
@@ -509,6 +533,11 @@ html.dark .graph-lightbox__grain {
 }
 
 @media (max-width: 767px) {
+  .graph-gallery__aim-corner {
+    width: 11px;
+    height: 11px;
+  }
+
   .graph-lightbox__title {
     right: calc(var(--site-gutter-right) + 4.75rem);
     max-width: none;

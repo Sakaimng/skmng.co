@@ -36,16 +36,12 @@ import {
   clearGraphSoftEnter,
   markGraphSoftEnter,
 } from "@/lib/graphNav";
-import {
-  isGraphPath,
-  isHomePath,
-  isInfoPath,
-  isProjectDetailPath,
-  isProjectIndexPath,
-  isProjectSectionPath,
-  stripLocalePrefix,
-} from "@/lib/i18n/routing";
 import { safeSessionStorage } from "@/lib/safeStorage";
+import {
+  isJapanesePath,
+  localizeHref,
+  stripLocalePrefix,
+} from "@/lib/localePath";
 
 const SITE_BOOT_STORAGE_KEY = "skmng-site-booted";
 
@@ -59,9 +55,6 @@ const GRAPH_ENTER_DURATION_S = 0.48;
 
 /** `ArchiveExperience` fades the grid, then calls `detail.onComplete`. */
 export const ARCHIVE_LEAVE_OUTRO_EVENT = "skmng:archive-leave-outro";
-
-/** @deprecated Old home gallery leave — kept so stray listeners do not throw. */
-export const HOME_LEAVE_OUTRO_EVENT = "skmng:home-leave-outro";
 
 /** `InfoExperience` blurs + fades page content, then calls `detail.onComplete`. */
 export const INFO_LEAVE_OUTRO_EVENT = "skmng:info-leave-outro";
@@ -96,14 +89,16 @@ export function PageTransitionProvider({
   children: React.ReactNode;
 }) {
   const router = useRouter();
-  const pathname = usePathname();
+  const rawPathname = usePathname() ?? "/";
+  const pathname = stripLocalePrefix(rawPathname);
   const overlayRef = useRef<HTMLDivElement>(null);
   const pageShellRef = useRef<HTMLDivElement>(null);
   const currentPathRef = useRef(pathname);
+  const rawPathRef = useRef(rawPathname);
   const navigatingRef = useRef(false);
 
   useEffect(() => {
-    if (!isHomePath(pathname ?? "/")) {
+    if (pathname !== "/") {
       safeSessionStorage.setItem(SITE_BOOT_STORAGE_KEY, "1");
     }
   }, [pathname]);
@@ -112,6 +107,7 @@ export function PageTransitionProvider({
     if (currentPathRef.current === pathname) return;
 
     currentPathRef.current = pathname;
+    rawPathRef.current = rawPathname;
 
     if (!navigatingRef.current) {
       // Hard navigations / back-forward still need a pending chrome flush if
@@ -137,7 +133,7 @@ export function PageTransitionProvider({
     // navigatingRef, so this block does not run then.
     gsap.killTweensOf(targets);
 
-    if (isHomePath(pathname ?? "/")) {
+    if (pathname === "/") {
       const hasLightboxQuery =
         typeof window !== "undefined" &&
         new URL(window.location.href).searchParams.has(ARCHIVE_LIGHTBOX_IMAGE_QUERY);
@@ -189,21 +185,21 @@ export function PageTransitionProvider({
       return;
     }
 
-    if (isProjectDetailPath(pathname ?? "/") && consumeWorkProjectEnter()) {
+    if (/^\/series\/[^/]+$/.test(pathname) && consumeWorkProjectEnter()) {
       gsap.killTweensOf(targets);
       gsap.set(targets, { autoAlpha: 1 });
       navigatingRef.current = false;
       return;
     }
 
-    if (isProjectIndexPath(pathname ?? "/") && consumeWorkReturnEnter()) {
+    if (pathname === "/series" && consumeWorkReturnEnter()) {
       gsap.killTweensOf(targets);
       gsap.set(targets, { autoAlpha: 1 });
       navigatingRef.current = false;
       return;
     }
 
-    if (isGraphPath(pathname ?? "/")) {
+    if (pathname === "/graph") {
       const finishGraphEnter = () => {
         clearGraphSoftEnter();
         navigatingRef.current = false;
@@ -271,7 +267,7 @@ export function PageTransitionProvider({
         },
       },
     );
-  }, [pathname]);
+  }, [pathname, rawPathname]);
 
   useEffect(() => {
     const overlay = overlayRef.current;
@@ -310,30 +306,33 @@ export function PageTransitionProvider({
 
   const navigate = useCallback(
     (href: string) => {
-      if (href === currentPathRef.current || navigatingRef.current) return;
+      const destBare = stripLocalePrefix(href);
+      const japanese =
+        isJapanesePath(rawPathRef.current) ||
+        (typeof document !== "undefined" &&
+          document.documentElement.dataset.locale === "ja");
+      const dest = japanese ? localizeHref(destBare, "ja") : destBare;
+      if (destBare === currentPathRef.current || navigatingRef.current) return;
       navigatingRef.current = true;
       // Hold light-mode chrome blend flags across the route swap (no one-frame snap).
       beginSoftNavChromeHandoff();
       // Soft-nav into /graph: provider owns enter — GraphExperience peeks this flag.
-      if (isGraphPath(href)) {
+      if (destBare === "/graph") {
         markGraphSoftEnter();
       }
       // Fetch the next RSC payload while the existing leave animation runs.
-      router.prefetch(href);
+      router.prefetch(dest);
       const targets = getPageTargets();
-      const from = currentPathRef.current ?? "/";
-      const fromBare = stripLocalePrefix(from);
-      const toBare = stripLocalePrefix(href);
 
       if (!targets.length) {
         clearGraphSoftEnter();
         flushSoftNavChromeHandoff();
         navigatingRef.current = false;
-        router.push(href);
+        router.push(dest);
         return;
       }
 
-      if (isHomePath(from) && !isHomePath(href)) {
+      if (currentPathRef.current === "/" && destBare !== "/") {
         window.dispatchEvent(
           new CustomEvent<LeaveOutroDetail>(ARCHIVE_LEAVE_OUTRO_EVENT, {
             detail: {
@@ -347,7 +346,7 @@ export function PageTransitionProvider({
                     clearProps: "filter,willChange",
                   });
                 }
-                router.push(href);
+                router.push(dest);
               },
             },
           }),
@@ -356,8 +355,8 @@ export function PageTransitionProvider({
       }
 
       if (
-        (isInfoPath(from) && !isInfoPath(href)) ||
-        (fromBare.startsWith("/journal") && !toBare.startsWith("/journal"))
+        (currentPathRef.current === "/info-contact" && destBare !== "/info-contact") ||
+        (currentPathRef.current.startsWith("/journal") && !destBare.startsWith("/journal"))
       ) {
         window.dispatchEvent(
           new CustomEvent<LeaveOutroDetail>(INFO_LEAVE_OUTRO_EVENT, {
@@ -368,7 +367,7 @@ export function PageTransitionProvider({
                   gsap.killTweensOf(leaveTargets);
                   gsap.set(leaveTargets, { autoAlpha: 0, filter: "none" });
                 }
-                router.push(href);
+                router.push(dest);
               },
             },
           }),
@@ -376,7 +375,7 @@ export function PageTransitionProvider({
         return;
       }
 
-      if (isGraphPath(from) && !isGraphPath(href)) {
+      if (currentPathRef.current === "/graph" && destBare !== "/graph") {
         let finished = false;
         const finishLeave = () => {
           if (finished) return;
@@ -386,7 +385,7 @@ export function PageTransitionProvider({
             gsap.killTweensOf(leaveTargets);
             gsap.set(leaveTargets, { autoAlpha: 0, filter: "none" });
           }
-          router.push(href);
+          router.push(dest);
         };
         window.dispatchEvent(
           new CustomEvent<LeaveOutroDetail>(GRAPH_LEAVE_OUTRO_EVENT, {
@@ -398,12 +397,15 @@ export function PageTransitionProvider({
         return;
       }
 
-      if (isProjectDetailPath(from) && isProjectIndexPath(href)) {
+      if (
+        /^\/series\/[^/]+$/.test(currentPathRef.current) &&
+        destBare === "/series"
+      ) {
         window.dispatchEvent(
           new CustomEvent<LeaveOutroDetail>(WORK_RETURN_DIRECTORY_EVENT, {
             detail: {
               onComplete: () => {
-                router.push(href);
+                router.push(dest);
               },
             },
           }),
@@ -411,7 +413,10 @@ export function PageTransitionProvider({
         return;
       }
 
-      if (isProjectSectionPath(from) && !isProjectSectionPath(href)) {
+      if (
+        currentPathRef.current.startsWith("/series") &&
+        !destBare.startsWith("/series")
+      ) {
         window.dispatchEvent(
           new CustomEvent<LeaveOutroDetail>(WORK_LEAVE_OUTRO_EVENT, {
             detail: {
@@ -421,7 +426,7 @@ export function PageTransitionProvider({
                   gsap.killTweensOf(leaveTargets);
                   gsap.set(leaveTargets, { autoAlpha: 0, filter: "none" });
                 }
-                router.push(href);
+                router.push(dest);
               },
             },
           }),
@@ -436,7 +441,7 @@ export function PageTransitionProvider({
         autoAlpha: 0,
         ease: "power2.inOut",
         onComplete: () => {
-          router.push(href);
+          router.push(dest);
         },
       });
     },

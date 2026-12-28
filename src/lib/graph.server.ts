@@ -1,5 +1,6 @@
 import { graphPosterManifest } from "@/data/graphPosterManifest";
 import {
+  graphPosterThumbUrl,
   graphPosterTitle,
   graphPosterUrl,
   type GraphPoster,
@@ -22,6 +23,7 @@ export async function getGraphPosters(): Promise<GraphPoster[]> {
       file: row.file,
       title,
       src: graphPosterUrl(row.file),
+      thumbSrc: graphPosterThumbUrl(row.file),
       ...(hoverFile ? { hoverSrc: graphPosterUrl(hoverFile) } : {}),
       width: row.width,
       height: row.height,

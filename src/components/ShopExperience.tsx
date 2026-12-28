@@ -1,431 +1,285 @@
 "use client";
 
-import {
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type CSSProperties,
-} from "react";
-import { gsap } from "gsap";
-import { ScrollTrigger } from "gsap/ScrollTrigger";
+import { useEffect, useMemo, useState } from "react";
 
-import { InprntShopEmbed } from "@/components/InprntShopEmbed";
 import { useLocale } from "@/components/LocaleProvider";
 import {
-  shopCollectionHref,
   shopGalleryUrl,
   shopPrints,
+  shopSizeFilters,
   type ShopPrint,
 } from "@/data/shopCatalogue";
-import { useNavBand } from "@/hooks/useNavBand";
-import { formatMessage } from "@/lib/i18n/messages";
-
-gsap.registerPlugin(ScrollTrigger);
 
 const DESKTOP_MQ = "(min-width: 768px)";
 
-function padIndex(n: number) {
-  return String(n).padStart(2, "0");
+type Cols = 1 | 2 | 4;
+type SortKey = "catalogue" | "new-in" | "price-asc" | "price-desc";
+
+function formatMoney(amount: number) {
+  return `$ ${amount}`;
 }
 
-function ShopChapter({
+function ShopProduct({
   print,
-  index,
-  acquireLabel,
+  soldOutLabel,
+  newInLabel,
 }: {
   print: ShopPrint;
-  index: number;
-  acquireLabel: string;
+  soldOutLabel: string;
+  newInLabel: string;
 }) {
-  const n = padIndex(index + 1);
-  const isFull = print.layout === "full";
-  const imageRight = print.layout === "image-right";
-
   return (
-    <article
-      id={`shop-print-${print.id}`}
-      className={`shop-chapter shop-chapter--${print.layout}${imageRight ? " shop-chapter--flip" : ""}`}
-      data-shop-chapter
-      data-shop-layout={print.layout}
+    <a
+      className={`shop-product${print.soldOut ? " shop-product--sold-out" : ""}`}
+      href={shopGalleryUrl}
+      target="_blank"
+      rel="noopener noreferrer"
     >
-      <div className="shop-chapter__media" data-shop-reveal="media">
-        <div className="shop-chapter__frame">
-          {/* eslint-disable-next-line @next/next/no-img-element -- INPRNT CDN; next/image unoptimized + no remotePatterns */}
-          <img
-            className="shop-chapter__img"
-            src={print.image.src}
-            srcSet={`${print.image.src} 1x, ${print.image.src2x} 2x`}
-            width={print.image.width}
-            height={print.image.height}
-            alt={print.fullName}
-            decoding="async"
-            loading={index === 0 ? "eager" : "lazy"}
-            fetchPriority={index === 0 ? "high" : "auto"}
-          />
-        </div>
+      <div className="shop-product__thumb">
+        {print.newIn ? (
+          <span className="shop-product__badge">{newInLabel}</span>
+        ) : null}
+        {/* eslint-disable-next-line @next/next/no-img-element -- INPRNT CDN; next/image unoptimized + no remotePatterns */}
+        <img
+          className="shop-product__img"
+          src={print.image.src}
+          srcSet={`${print.image.src} 1x, ${print.image.src2x} 2x`}
+          width={print.image.width}
+          height={print.image.height}
+          alt={print.fullName}
+          decoding="async"
+        />
       </div>
-
-      <div className="shop-chapter__copy" data-shop-reveal="copy">
-        <p className="shop-chapter__index" aria-hidden>
-          {n}
-        </p>
-        <h2 className="shop-chapter__title">{print.title}</h2>
-        <p className="shop-chapter__price">{print.priceLabel}</p>
-        <a className="shop-chapter__cta" href={shopCollectionHref}>
-          <span>{acquireLabel}</span>
-          <span className="shop-chapter__cta-mark" aria-hidden>
-            →
+      <div className="shop-product__infos">
+        <span className="shop-product__title">{print.title}</span>
+        <span className="shop-product__price">
+          {print.soldOut ? soldOutLabel : formatMoney(print.price)}
+        </span>
+        {print.sizes.length > 0 ? (
+          <span className="shop-product__variants">
+            {print.sizes.map((size) => (
+              <span key={size}>{size}</span>
+            ))}
           </span>
-        </a>
-        {isFull ? (
-          <p className="shop-chapter__aside" aria-hidden>
-            {print.fullName}
-          </p>
         ) : null}
       </div>
-    </article>
+    </a>
   );
 }
 
 /**
- * Editorial exhibition for `/shop`: curated chapters from the live INPRNT
- * catalogue, then the interactive embed for size/finish and checkout.
+ * Collection listing for `/shop`, matching a fashion new-arrivals grid:
+ * title + count, column switch, inline filters, flush product cards.
+ * Checkout continues on INPRNT.
  */
 export function ShopExperience() {
   const { messages } = useLocale();
-  const rootRef = useRef<HTMLDivElement>(null);
-  const progressRef = useRef<HTMLDivElement>(null);
-  const stageRef = useRef<HTMLDivElement>(null);
-  const band = useNavBand(rootRef);
   const [desktop, setDesktop] = useState(false);
-  const [stageDocked, setStageDocked] = useState(false);
-  const [aboveMaxPx, setAboveMaxPx] = useState(0);
-  const [activeId, setActiveId] = useState(shopPrints[0]?.id ?? "");
-  const printCountLabel = formatMessage(messages.shop.printCount, {
-    count: shopPrints.length,
-  });
+  const [cols, setCols] = useState<Cols>(4);
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [sizeFilter, setSizeFilter] = useState<string | null>(null);
+  const [sort, setSort] = useState<SortKey>("catalogue");
 
-  useLayoutEffect(() => {
+  useEffect(() => {
     const mq = window.matchMedia(DESKTOP_MQ);
-    const sync = () => setDesktop(mq.matches);
+    const sync = () => {
+      const isDesktop = mq.matches;
+      setDesktop(isDesktop);
+      setCols((current) => {
+        if (isDesktop) return current === 1 ? 4 : current;
+        return current === 4 ? 2 : current;
+      });
+    };
     sync();
     mq.addEventListener("change", sync);
     return () => mq.removeEventListener("change", sync);
   }, []);
 
-  useEffect(() => {
-    const stage = stageRef.current;
-    if (!stage || !desktop || !band.ready) {
-      setStageDocked(false);
-      setAboveMaxPx(0);
-      return;
-    }
-
-    let raf = 0;
-    const syncDock = () => {
-      raf = 0;
-      const top = stage.getBoundingClientRect().top;
-      const docked = top > -48 && top < 72;
-      setStageDocked(docked);
-      if (!docked) {
-        setAboveMaxPx(0);
-        return;
-      }
-      const embed = stage.querySelector<HTMLElement>(".shop-page__embed");
-      const embedTop = embed?.getBoundingClientRect().top ?? top;
-      setAboveMaxPx(Math.max(0, band.aboveBottom - embedTop));
-    };
-    const onScroll = () => {
-      if (raf) return;
-      raf = window.requestAnimationFrame(syncDock);
-    };
-
-    syncDock();
-    window.addEventListener("scroll", onScroll, { passive: true });
-    window.addEventListener("resize", onScroll, { passive: true });
-    return () => {
-      if (raf) window.cancelAnimationFrame(raf);
-      window.removeEventListener("scroll", onScroll);
-      window.removeEventListener("resize", onScroll);
-    };
-  }, [desktop, band.ready, band.aboveBottom]);
-
-  const collectionSplit = desktop && band.ready && stageDocked && aboveMaxPx > 0;
-  const navGapPx = collectionSplit
-    ? Math.max(0, band.belowTop - band.aboveBottom)
-    : 0;
-
-  useLayoutEffect(() => {
-    const root = rootRef.current;
-    if (!root) return;
-
-    const reduceMotion = window.matchMedia(
-      "(prefers-reduced-motion: reduce)",
-    ).matches;
-
-    const ctx = gsap.context(() => {
-      const heroBits = root.querySelectorAll<HTMLElement>("[data-shop-hero]");
-      const chapters = root.querySelectorAll<HTMLElement>("[data-shop-chapter]");
-
-      if (reduceMotion) {
-        gsap.set([heroBits, chapters], { clearProps: "all", autoAlpha: 1 });
-        return;
-      }
-
-      gsap.set(heroBits, { autoAlpha: 0, y: 28 });
-      gsap
-        .timeline({ defaults: { ease: "power3.out" } })
-        .to(heroBits, {
-          autoAlpha: 1,
-          y: 0,
-          duration: 0.9,
-          stagger: 0.08,
-        });
-
-      chapters.forEach((chapter) => {
-        const media = chapter.querySelector<HTMLElement>(
-          '[data-shop-reveal="media"]',
-        );
-        const copy = chapter.querySelector<HTMLElement>(
-          '[data-shop-reveal="copy"]',
-        );
-        const img = chapter.querySelector<HTMLElement>(".shop-chapter__img");
-
-        if (media) {
-          gsap.set(media, { clipPath: "inset(12% 8% 12% 8%)", autoAlpha: 0.35 });
-        }
-        if (img) gsap.set(img, { scale: 1.06 });
-        if (copy) gsap.set(copy, { autoAlpha: 0, y: 36 });
-
-        const tl = gsap.timeline({
-          scrollTrigger: {
-            trigger: chapter,
-            start: "top 78%",
-            end: "top 28%",
-            scrub: false,
-            toggleActions: "play none none none",
-            once: true,
-          },
-        });
-
-        if (media) {
-          tl.to(
-            media,
-            {
-              clipPath: "inset(0% 0% 0% 0%)",
-              autoAlpha: 1,
-              duration: 1.05,
-              ease: "power3.out",
-            },
-            0,
-          );
-        }
-        if (img) {
-          tl.to(
-            img,
-            { scale: 1, duration: 1.2, ease: "power2.out" },
-            0,
-          );
-        }
-        if (copy) {
-          tl.to(
-            copy,
-            { autoAlpha: 1, y: 0, duration: 0.75, ease: "power3.out" },
-            0.18,
-          );
-        }
-      });
-    }, root);
-
-    return () => {
-      ctx.revert();
-    };
-  }, []);
-
-  useEffect(() => {
-    const root = rootRef.current;
-    const progressEl = progressRef.current;
-    if (!root || !progressEl) return;
-
-    const reduceMotion = window.matchMedia(
-      "(prefers-reduced-motion: reduce)",
-    ).matches;
-
-    let raf = 0;
-    const chapterEls = Array.from(
-      root.querySelectorAll<HTMLElement>("[data-shop-chapter]"),
+  const visiblePrints = useMemo(() => {
+    const filtered = shopPrints.filter((print) =>
+      sizeFilter ? print.sizes.includes(sizeFilter) : true,
     );
-
-    const update = () => {
-      raf = 0;
-      const doc = document.documentElement;
-      const max = Math.max(1, doc.scrollHeight - window.innerHeight);
-      const p = Math.min(1, Math.max(0, window.scrollY / max));
-      progressEl.style.setProperty("--shop-progress", String(p));
-      progressEl.setAttribute("aria-valuenow", String(Math.round(p * 100)));
-
-      let next = shopPrints[0]?.id ?? "";
-      let best = Number.POSITIVE_INFINITY;
-      for (const el of chapterEls) {
-        const id = el.id.replace(/^shop-print-/, "");
-        const rect = el.getBoundingClientRect();
-        const dist = Math.abs(
-          rect.top + rect.height * 0.35 - window.innerHeight * 0.4,
-        );
-        if (dist < best) {
-          best = dist;
-          next = id;
-        }
-      }
-      setActiveId((prev) => (prev === next ? prev : next));
-    };
-
-    const onScroll = () => {
-      if (raf) return;
-      raf = window.requestAnimationFrame(update);
-    };
-
-    update();
-    window.addEventListener("scroll", onScroll, { passive: true });
-    window.addEventListener("resize", onScroll, { passive: true });
-
-    if (!reduceMotion) {
-      ScrollTrigger.refresh();
+    const next = [...filtered];
+    if (sort === "price-asc") next.sort((a, b) => a.price - b.price);
+    if (sort === "price-desc") next.sort((a, b) => b.price - a.price);
+    if (sort === "new-in") {
+      next.sort((a, b) => Number(Boolean(b.newIn)) - Number(Boolean(a.newIn)));
     }
+    return next;
+  }, [sizeFilter, sort]);
 
-    return () => {
-      if (raf) window.cancelAnimationFrame(raf);
-      window.removeEventListener("scroll", onScroll);
-      window.removeEventListener("resize", onScroll);
-    };
-  }, []);
+  const filterCount = Number(Boolean(sizeFilter)) + Number(sort !== "catalogue");
+  const activeCols = cols === 4 && !desktop ? 2 : cols;
 
   return (
-    <div
-      ref={rootRef}
-      data-page-content
-      className="shop-page"
-      style={{ "--shop-progress": 0 } as CSSProperties}
-    >
-      <div
-        ref={progressRef}
-        className="shop-progress"
-        role="progressbar"
-        aria-label={messages.shop.scrollProgress}
-        aria-valuemin={0}
-        aria-valuemax={100}
-        aria-hidden={false}
-      >
-        <span className="shop-progress__track" aria-hidden />
-        <span className="shop-progress__fill" aria-hidden />
+    <div data-page-content className="shop-page">
+      <div className="shop-collection-bar">
+        <h1 className="shop-collection-bar__title">
+          {messages.shop.heroTitle}
+          <span className="shop-collection-bar__count">
+            {visiblePrints.length}
+          </span>
+        </h1>
+
+        <div
+          className="shop-cols shop-cols--desktop"
+          role="group"
+          aria-label={messages.shop.columnSwitch}
+        >
+          <button
+            type="button"
+            className={`shop-cols__btn${cols === 4 ? " is-active" : ""}`}
+            aria-pressed={cols === 4}
+            onClick={() => setCols(4)}
+          >
+            4
+          </button>
+          <span className="shop-cols__sep" aria-hidden>
+            \
+          </span>
+          <button
+            type="button"
+            className={`shop-cols__btn${cols === 2 ? " is-active" : ""}`}
+            aria-pressed={cols === 2}
+            onClick={() => setCols(2)}
+          >
+            2
+          </button>
+        </div>
+
+        <div
+          className="shop-cols shop-cols--mobile"
+          role="group"
+          aria-label={messages.shop.columnSwitch}
+        >
+          <button
+            type="button"
+            className={`shop-cols__btn${activeCols !== 1 ? " is-active" : ""}`}
+            aria-pressed={activeCols !== 1}
+            onClick={() => setCols(2)}
+          >
+            2
+          </button>
+          <span className="shop-cols__sep" aria-hidden>
+            \
+          </span>
+          <button
+            type="button"
+            className={`shop-cols__btn${activeCols === 1 ? " is-active" : ""}`}
+            aria-pressed={activeCols === 1}
+            onClick={() => setCols(1)}
+          >
+            1
+          </button>
+        </div>
+
+        <button
+          type="button"
+          className="shop-filter-trigger"
+          aria-expanded={filtersOpen}
+          aria-controls="shop-filters"
+          onClick={() => setFiltersOpen((open) => !open)}
+        >
+          {filtersOpen ? (
+            messages.shop.closeFilters
+          ) : (
+            <>
+              {messages.shop.filter}
+              <span className="shop-filter-trigger__count">{filterCount}</span>
+            </>
+          )}
+        </button>
       </div>
 
-      <header className="shop-hero">
-        <p className="shop-hero__eyebrow" data-shop-hero>
-          {messages.shop.editionLabel}
-          <span className="shop-hero__count">{printCountLabel}</span>
-        </p>
-        <h1 className="shop-hero__title" data-shop-hero>
-          {messages.shop.heroTitle}
-        </h1>
-        <p className="shop-hero__lead" data-shop-hero>
-          {messages.shop.heroLead}
-        </p>
-        <div className="shop-hero__actions" data-shop-hero>
-          <a className="shop-hero__cta" href={shopCollectionHref}>
-            {messages.shop.enterCollection}
-          </a>
-          <a
-            className="shop-hero__external"
-            href={shopGalleryUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            {messages.shop.galleryLink}
-          </a>
-        </div>
-      </header>
-
-      <nav className="shop-index" aria-label={messages.shop.indexLabel}>
-        <p className="shop-index__label">{messages.shop.indexLabel}</p>
-        <ol className="shop-index__list">
-          {shopPrints.map((print, i) => {
-            const active = print.id === activeId;
-            return (
-              <li key={print.id}>
-                <a
-                  className={`shop-index__link${active ? " is-active" : ""}`}
-                  href={`#shop-print-${print.id}`}
-                  aria-current={active ? "true" : undefined}
+      <div
+        id="shop-filters"
+        className={`shop-filters${filtersOpen ? " is-open" : ""}`}
+        hidden={!filtersOpen}
+      >
+        <div className="shop-filters__group">
+          <p className="shop-filters__label">{messages.shop.filterSize}</p>
+          <div className="shop-filters__options shop-filters__options--wrap">
+            {shopSizeFilters.map((size) => {
+              const active = sizeFilter === size;
+              return (
+                <button
+                  key={size}
+                  type="button"
+                  className={`shop-filters__option${active ? " is-active" : ""}`}
+                  aria-pressed={active}
+                  onClick={() =>
+                    setSizeFilter((current) => (current === size ? null : size))
+                  }
                 >
-                  <span className="shop-index__n">{padIndex(i + 1)}</span>
-                  <span className="shop-index__name">{print.title}</span>
-                  <span className="shop-index__price">{print.priceLabel}</span>
-                </a>
-              </li>
-            );
-          })}
-        </ol>
-      </nav>
+                  {size}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="shop-filters__group">
+          <p className="shop-filters__label">{messages.shop.filterSort}</p>
+          <div className="shop-filters__options">
+            {(
+              [
+                ["catalogue", messages.shop.sortCatalogue],
+                ["new-in", messages.shop.sortNewIn],
+                ["price-asc", messages.shop.sortPriceAsc],
+                ["price-desc", messages.shop.sortPriceDesc],
+              ] as const
+            ).map(([key, label]) => {
+              const active = sort === key;
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  className={`shop-filters__option${active ? " is-active" : ""}`}
+                  aria-pressed={active}
+                  onClick={() => setSort(key)}
+                >
+                  {label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {filterCount > 0 ? (
+          <button
+            type="button"
+            className="shop-filters__clear"
+            onClick={() => {
+              setSizeFilter(null);
+              setSort("catalogue");
+            }}
+          >
+            {messages.shop.clearFilters}
+          </button>
+        ) : null}
+      </div>
 
       <section
-        className="shop-featured"
+        id="shop-collection"
+        className="shop-grid"
+        data-cols={activeCols}
         aria-label={messages.shop.featuredLabel}
       >
-        {shopPrints.map((print, i) => (
-          <ShopChapter
+        {visiblePrints.map((print) => (
+          <ShopProduct
             key={print.id}
             print={print}
-            index={i}
-            acquireLabel={messages.shop.acquire}
+            soldOutLabel={messages.shop.soldOut}
+            newInLabel={messages.shop.newIn}
           />
         ))}
       </section>
 
-      <section
-        className={`shop-collection${desktop ? " shop-collection--stage" : ""}`}
-        aria-label={messages.a11y.shopEmbed}
-        style={
-          collectionSplit
-            ? ({
-                "--shop-above-max": `${aboveMaxPx}px`,
-                "--shop-nav-gap": `${navGapPx}px`,
-              } as CSSProperties)
-            : undefined
-        }
-      >
-        <div
-          id="shop-collection"
-          ref={stageRef}
-          className="shop-collection__stage"
-        >
-          <header className="shop-collection__head">
-            <p className="shop-collection__eyebrow">
-              {messages.shop.editionLabel}
-            </p>
-            <h2 className="shop-collection__title">
-              {messages.shop.collectionTitle}
-            </h2>
-            <p className="shop-collection__lead">
-              {messages.shop.collectionLead}
-            </p>
-          </header>
-          <div className="shop-page__embed">
-            <InprntShopEmbed navGapPx={navGapPx} />
-          </div>
-          <p className="shop-collection__credit">{messages.shop.credit}</p>
-          <p className="shop-collection__fallback">
-            <a
-              href={shopGalleryUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              {messages.a11y.openInprntShop}
-            </a>
-          </p>
-        </div>
-      </section>
+      <p className="shop-credit">
+        <a href={shopGalleryUrl} target="_blank" rel="noopener noreferrer">
+          {messages.shop.galleryLink}
+        </a>
+      </p>
     </div>
   );
 }

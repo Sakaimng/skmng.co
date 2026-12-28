@@ -21,15 +21,15 @@
   --dock-pad-bottom: calc(
     var(--mobile-dock-bar) + clamp(0.55rem, 1.6dvh, 1.1rem)
   );
-  --dock-label-size: clamp(0.62rem, 1.45dvh, 0.75rem);
-  --dock-link-size: clamp(1.05rem, 2.6dvh + 0.45rem, 1.5rem);
+  --dock-label-size: 1rem;
+  --dock-link-size: 1rem;
   --dock-link-leading: 1.28;
   --dock-link-gap: clamp(0.08rem, 0.55dvh, 0.4rem);
   --dock-link-pad-y: clamp(0.02rem, 0.25dvh, 0.15rem);
   --dock-links-mt: clamp(0.3rem, 1.1dvh, 0.7rem);
   --dock-rule-mt: clamp(0.45rem, 1.5dvh, 1.05rem);
   --dock-rule-mb: clamp(0.35rem, 1.15dvh, 0.85rem);
-  --dock-social-size: clamp(0.72rem, 1.7dvh, 0.875rem);
+  --dock-social-size: 1rem;
   --dock-social-leading: 1.55;
   --dock-social-gap-y: clamp(0.05rem, 0.35dvh, 0.25rem);
   --dock-social-gap-x: 1.25rem;
@@ -132,8 +132,8 @@
   border-radius: 19px;
   background: var(--mobile-dock-pill);
   color: var(--mobile-dock-pill-fg);
-  font-size: 13px;
-  font-weight: 500;
+  font-size: 1rem;
+  font-weight: var(--site-font-weight);
   line-height: 1;
   pointer-events: none;
 }
@@ -157,74 +157,12 @@
   align-items: center;
   justify-content: center;
   padding: 0 0.65rem;
-  font-size: 13px;
-  font-weight: 500;
+  font-size: 1rem;
+  font-weight: var(--site-font-weight);
   line-height: 1;
   white-space: nowrap;
   transition: transform 0.5s var(--mobile-dock-ease);
 }
-
-/* Each pill word meets its translation at one width, and stays inside the pill. */
-html[lang="en"] .mobile-nav-dock__bar-word[data-fit="home"],
-html[data-locale="en"] .mobile-nav-dock__bar-word[data-fit="home"] { font-size: calc(13px * 0.992); }
-html[lang="ja"] .mobile-nav-dock__bar-word[data-fit="home"],
-html[data-locale="ja"] .mobile-nav-dock__bar-word[data-fit="home"] { font-size: calc(13px * 1.008); }
-html[lang="en"] .mobile-nav-dock__bar-word[data-fit="project"],
-html[data-locale="en"] .mobile-nav-dock__bar-word[data-fit="project"] { font-size: calc(13px * 1.1); }
-html[lang="ja"] .mobile-nav-dock__bar-word[data-fit="project"],
-html[data-locale="ja"] .mobile-nav-dock__bar-word[data-fit="project"] { font-size: calc(13px * 0.851); }
-html[lang="en"] .mobile-nav-dock__bar-word[data-fit="graph"],
-html[data-locale="en"] .mobile-nav-dock__bar-word[data-fit="graph"] { font-size: calc(13px * 1.15); }
-html[lang="ja"] .mobile-nav-dock__bar-word[data-fit="graph"],
-html[data-locale="ja"] .mobile-nav-dock__bar-word[data-fit="graph"] { font-size: calc(13px * 0.78); }
-html[lang="en"] .mobile-nav-dock__bar-word[data-fit="journal"],
-html[data-locale="en"] .mobile-nav-dock__bar-word[data-fit="journal"] { font-size: calc(13px * 1.028); }
-html[lang="ja"] .mobile-nav-dock__bar-word[data-fit="journal"],
-html[data-locale="ja"] .mobile-nav-dock__bar-word[data-fit="journal"] { font-size: calc(13px * 0.972); }
-html[lang="en"] .mobile-nav-dock__bar-word[data-fit="info"],
-html[data-locale="en"] .mobile-nav-dock__bar-word[data-fit="info"] { font-size: calc(13px * 1.304); }
-html[lang="ja"] .mobile-nav-dock__bar-word[data-fit="info"],
-html[data-locale="ja"] .mobile-nav-dock__bar-word[data-fit="info"] { font-size: calc(13px * 0.767); }
-html[lang="en"] .mobile-nav-dock__bar-word[data-fit="close"],
-html[data-locale="en"] .mobile-nav-dock__bar-word[data-fit="close"] { font-size: calc(13px * 0.949); }
-html[lang="ja"] .mobile-nav-dock__bar-word[data-fit="close"],
-html[data-locale="ja"] .mobile-nav-dock__bar-word[data-fit="close"] { font-size: calc(13px * 1.054); }
-html[lang="zh-Hant"] .mobile-nav-dock__bar-word[data-fit="home"],
-html[data-locale="zh-Hant"] .mobile-nav-dock__bar-word[data-fit="home"] { font-size: calc(13px * 1.488); }
-html[lang="zh-Hant"] .mobile-nav-dock__bar-word[data-fit="project"],
-html[data-locale="zh-Hant"] .mobile-nav-dock__bar-word[data-fit="project"] { font-size: calc(13px * 2.05); }
-html[lang="zh-Hant"] .mobile-nav-dock__bar-word[data-fit="graph"],
-html[data-locale="zh-Hant"] .mobile-nav-dock__bar-word[data-fit="graph"] { font-size: calc(13px * 2.05); }
-html[lang="zh-Hant"] .mobile-nav-dock__bar-word[data-fit="journal"],
-html[data-locale="zh-Hant"] .mobile-nav-dock__bar-word[data-fit="journal"] { font-size: calc(13px * 2.05); }
-html[lang="zh-Hant"] .mobile-nav-dock__bar-word[data-fit="info"],
-html[data-locale="zh-Hant"] .mobile-nav-dock__bar-word[data-fit="info"] { font-size: calc(13px * 1.535); }
-html[lang="zh-Hant"] .mobile-nav-dock__bar-word[data-fit="close"],
-html[data-locale="zh-Hant"] .mobile-nav-dock__bar-word[data-fit="close"] { font-size: calc(13px * 1.58); }
-html[lang="ko"] .mobile-nav-dock__bar-word[data-fit="home"],
-html[data-locale="ko"] .mobile-nav-dock__bar-word[data-fit="home"] { font-size: calc(13px * 2.15); }
-html[lang="ko"] .mobile-nav-dock__bar-word[data-fit="project"],
-html[data-locale="ko"] .mobile-nav-dock__bar-word[data-fit="project"] { font-size: calc(13px * 1.467); }
-html[lang="ko"] .mobile-nav-dock__bar-word[data-fit="graph"],
-html[data-locale="ko"] .mobile-nav-dock__bar-word[data-fit="graph"] { font-size: calc(13px * 1.55); }
-html[lang="ko"] .mobile-nav-dock__bar-word[data-fit="journal"],
-html[data-locale="ko"] .mobile-nav-dock__bar-word[data-fit="journal"] { font-size: calc(13px * 1.6); }
-html[lang="ko"] .mobile-nav-dock__bar-word[data-fit="info"],
-html[data-locale="ko"] .mobile-nav-dock__bar-word[data-fit="info"] { font-size: calc(13px * 1.6); }
-html[lang="ko"] .mobile-nav-dock__bar-word[data-fit="close"],
-html[data-locale="ko"] .mobile-nav-dock__bar-word[data-fit="close"] { font-size: calc(13px * 1.6); }
-html[lang="fr"] .mobile-nav-dock__bar-word[data-fit="home"],
-html[data-locale="fr"] .mobile-nav-dock__bar-word[data-fit="home"] { font-size: calc(13px * 0.69); }
-html[lang="fr"] .mobile-nav-dock__bar-word[data-fit="project"],
-html[data-locale="fr"] .mobile-nav-dock__bar-word[data-fit="project"] { font-size: calc(13px * 1.304); }
-html[lang="fr"] .mobile-nav-dock__bar-word[data-fit="graph"],
-html[data-locale="fr"] .mobile-nav-dock__bar-word[data-fit="graph"] { font-size: calc(13px * 1.2); }
-html[lang="fr"] .mobile-nav-dock__bar-word[data-fit="journal"],
-html[data-locale="fr"] .mobile-nav-dock__bar-word[data-fit="journal"] { font-size: calc(13px * 1.028); }
-html[lang="fr"] .mobile-nav-dock__bar-word[data-fit="info"],
-html[data-locale="fr"] .mobile-nav-dock__bar-word[data-fit="info"] { font-size: calc(13px * 1.023); }
-html[lang="fr"] .mobile-nav-dock__bar-word[data-fit="close"],
-html[data-locale="fr"] .mobile-nav-dock__bar-word[data-fit="close"] { font-size: calc(13px * 0.761); }
 
 .mobile-nav-dock__bar-word--active {
   transform: translateY(100%);
@@ -266,10 +204,10 @@ html[data-locale="fr"] .mobile-nav-dock__bar-word[data-fit="close"] { font-size:
   min-width: 44px;
   padding: 0 0.7rem;
   color: var(--foreground) !important;
-  font-size: 13px;
-  font-weight: 500;
+  font-size: 1rem;
+  font-weight: var(--site-font-weight);
   letter-spacing: 0.06em;
-  text-transform: none;
+  text-transform: uppercase;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
 }
@@ -285,21 +223,6 @@ html[data-locale="fr"] .mobile-nav-dock__bar-word[data-fit="close"] { font-size:
 .mobile-nav-dock .mobile-nav-dock__theme .theme-toggle:focus-visible {
   outline-offset: -4px;
   border-radius: var(--mobile-dock-radius-bar);
-}
-
-html[lang="zh-Hant"] .mobile-nav-dock__theme .theme-toggle,
-html[data-locale="zh-Hant"] .mobile-nav-dock__theme .theme-toggle {
-  font-size: calc(13px * 1.52);
-}
-
-html[lang="ko"] .mobile-nav-dock__theme .theme-toggle,
-html[data-locale="ko"] .mobile-nav-dock__theme .theme-toggle {
-  font-size: calc(13px * 1.16);
-}
-
-html[lang="fr"] .mobile-nav-dock__theme .theme-toggle,
-html[data-locale="fr"] .mobile-nav-dock__theme .theme-toggle {
-  font-size: calc(13px * 0.9);
 }
 
 /* Sibling of the clipped sheet — never place backdrop-filter under clip-path. */
@@ -411,6 +334,10 @@ html[data-locale="fr"] .mobile-nav-dock__theme .theme-toggle {
 .mobile-nav-dock .mobile-nav-dock__label *,
 .mobile-nav-dock .mobile-nav-dock__social-label,
 .mobile-nav-dock .mobile-nav-dock__social-label *,
+.mobile-nav-dock .mobile-nav-dock__link,
+.mobile-nav-dock .mobile-nav-dock__link *,
+.mobile-nav-dock .mobile-nav-dock__social,
+.mobile-nav-dock .mobile-nav-dock__social *,
 .mobile-nav-dock .language-menu,
 .mobile-nav-dock .language-menu * {
   text-transform: uppercase;
@@ -572,9 +499,9 @@ html[data-locale="fr"] .mobile-nav-dock__theme .theme-toggle {
   padding: 0 0.55rem;
   justify-content: center;
   font-size: 1rem;
-  font-weight: 500;
+  font-weight: var(--site-font-weight);
   letter-spacing: 0.06em;
-  text-transform: none;
+  text-transform: uppercase;
   cursor: pointer;
   pointer-events: auto;
   -webkit-tap-highlight-color: transparent;
@@ -590,10 +517,10 @@ html[data-locale="fr"] .mobile-nav-dock__theme .theme-toggle {
   min-width: 44px;
   padding: 0 0.5rem;
   color: var(--foreground) !important;
-  font-size: 13px;
-  font-weight: 500;
+  font-size: 1rem;
+  font-weight: var(--site-font-weight);
   letter-spacing: 0.06em;
-  text-transform: none;
+  text-transform: uppercase;
   cursor: pointer;
   pointer-events: auto;
   -webkit-tap-highlight-color: transparent;
@@ -630,21 +557,6 @@ html[data-locale="fr"] .mobile-nav-dock__theme .theme-toggle {
 .mobile-nav-dock .mobile-nav-dock__langbar .sound-toggle-wave > span {
   height: 0.75em;
   width: 1.5px;
-}
-
-html[lang="zh-Hant"] .mobile-nav-dock__langbar .sound-toggle,
-html[data-locale="zh-Hant"] .mobile-nav-dock__langbar .sound-toggle {
-  font-size: calc(13px * 1.52);
-}
-
-html[lang="ko"] .mobile-nav-dock__langbar .sound-toggle,
-html[data-locale="ko"] .mobile-nav-dock__langbar .sound-toggle {
-  font-size: calc(13px * 1.16);
-}
-
-html[lang="fr"] .mobile-nav-dock__langbar .sound-toggle,
-html[data-locale="fr"] .mobile-nav-dock__langbar .sound-toggle {
-  font-size: calc(13px * 0.9);
 }
 
 /* Mid phones: slightly wider bar + shorter MENU so EN + ON/OFF clear the pill

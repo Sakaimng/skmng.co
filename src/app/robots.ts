@@ -12,7 +12,9 @@ export default function robots(): MetadataRoute.Robots {
       disallow: [
         "/journal",
         "/journal/",
-        ...(SHOP_PUBLIC ? [] : ["/shop", "/shop/"]),
+        "/ja/journal",
+        "/ja/journal/",
+        ...(SHOP_PUBLIC ? [] : ["/shop", "/shop/", "/ja/shop", "/ja/shop/"]),
       ],
     },
     sitemap: `${siteUrl}/sitemap.xml`,

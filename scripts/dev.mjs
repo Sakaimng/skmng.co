@@ -12,7 +12,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
 const children = [];
 
-function run(command, args, label) {
+function run(command, args) {
   const child = spawn(command, args, {
     cwd: root,
     stdio: "inherit",
@@ -31,21 +31,17 @@ function run(command, args, label) {
   return child;
 }
 
-run(process.execPath, ["scripts/generate-graph-assets.mjs", "--watch"], "graph-watch");
-run(
-  process.execPath,
-  [
-    "--max-old-space-size=4096",
-    path.join(root, "node_modules", "next", "dist", "bin", "next"),
-    "dev",
-    "--turbo",
-    "-p",
-    "3000",
-    "-H",
-    "127.0.0.1",
-  ],
-  "next",
-);
+run(process.execPath, ["scripts/generate-graph-assets.mjs", "--watch"]);
+run(process.execPath, [
+  "--max-old-space-size=4096",
+  path.join(root, "node_modules", "next", "dist", "bin", "next"),
+  "dev",
+  "--turbo",
+  "-p",
+  "3000",
+  "-H",
+  "127.0.0.1",
+]);
 
 const shutdown = () => {
   for (const child of children) {

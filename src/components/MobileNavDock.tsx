@@ -19,12 +19,8 @@ import { SoundToggle } from "@/components/SoundToggle";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { syncBackgroundAudioPlayback } from "@/lib/backgroundAudio";
 import { closeLanguageMenus } from "@/lib/languageMenu";
-import {
-  getRouteLocaleFromPathname,
-  localizePath,
-  stripLocalePrefix,
-} from "@/lib/i18n/routing";
 import { NAV_ITEMS, getActiveNavItem } from "@/lib/nav";
+import { localizeHref, stripLocalePrefix } from "@/lib/localePath";
 import { profile } from "@/lib/site";
 
 type MobileNavDockProps = {
@@ -41,6 +37,13 @@ const PANEL_CLOSE_MS = 370;
 
 function isModifiedClick(event: ReactMouseEvent) {
   return event.metaKey || event.ctrlKey || event.shiftKey || event.altKey;
+}
+
+function prefersReducedMotion() {
+  return (
+    typeof window !== "undefined" &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches
+  );
 }
 
 function setBackgroundInert(inert: boolean) {
@@ -87,7 +90,8 @@ export function MobileNavDock({
   hidden = false,
 }: MobileNavDockProps) {
   const { navigate } = usePageTransition();
-  const { messages } = useLocale();
+  const { locale, messages } = useLocale();
+  const path = stripLocalePrefix(currentPath);
   const menuId = useId();
   const titleId = useId();
   const [phase, setPhase] = useState<MenuPhase>("closed");
@@ -98,7 +102,7 @@ export function MobileNavDock({
 
   const isExpanded = phase === "opening" || phase === "open";
   const isVisible = phase !== "closed";
-  const activeItem = getActiveNavItem(currentPath);
+  const activeItem = getActiveNavItem(path);
   const pageFit = activeItem ? activeItem.key : "home";
   // Home has no page to indicate, so the button reads "Menu" there.
   const pageLabel = activeItem ? messages.nav[activeItem.key] : messages.mobileNav.menu;
@@ -109,25 +113,23 @@ export function MobileNavDock({
   } | null>(null);
   const [indicatorEntered, setIndicatorEntered] = useState(true);
   const indicatorRef = useRef(indicator);
-  indicatorRef.current = indicator;
-  const reduceMotion =
-    typeof window !== "undefined" &&
-    window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  useLayoutEffect(() => {
+    indicatorRef.current = indicator;
+  }, [indicator]);
+  const reduceMotion = prefersReducedMotion();
 
   // Route changes slide the old page name up out of the pill and the new one
   // up into it, the same motion as the Close swap.
-  useEffect(() => {
-    const current = indicatorRef.current;
-    if (current.label === pageLabel && current.fit === pageFit) return;
+  if (indicator.label !== pageLabel || indicator.fit !== pageFit) {
     const next = { label: pageLabel, fit: pageFit };
     if (reduceMotion) {
       setIndicator(next);
-      return;
+    } else {
+      setIndicatorLeaving(indicator);
+      setIndicator(next);
+      setIndicatorEntered(false);
     }
-    setIndicatorLeaving(current);
-    setIndicator(next);
-    setIndicatorEntered(false);
-  }, [pageLabel, pageFit, reduceMotion]);
+  }
 
   useEffect(() => {
     if (indicatorEntered) return;
@@ -184,14 +186,14 @@ export function MobileNavDock({
     if (closeTimerRef.current) clearTimeout(closeTimerRef.current);
     closeLanguageMenus({ immediate: true });
 
-    if (reduceMotion) {
+    if (prefersReducedMotion()) {
       finishClose();
       return;
     }
 
     setPhase("closing");
     closeTimerRef.current = setTimeout(finishClose, PANEL_CLOSE_MS);
-  }, [finishClose, phase, reduceMotion]);
+  }, [finishClose, phase]);
 
   const openMenu = useCallback(() => {
     if (!interactive || phase === "opening" || phase === "open") return;
@@ -203,8 +205,8 @@ export function MobileNavDock({
     // dock open (outside-click used to start that outro on pointerdown).
     closeLanguageMenus({ immediate: true });
     lockBodyScroll();
-    setPhase(reduceMotion ? "open" : "opening");
-  }, [interactive, phase, reduceMotion]);
+    setPhase(prefersReducedMotion() ? "open" : "opening");
+  }, [interactive, phase]);
 
   const toggleMenu = useCallback(() => {
     if (isExpanded) closeMenu();
@@ -325,13 +327,9 @@ export function MobileNavDock({
   if (hidden) return null;
 
   const menuLinks = [
-    {
-      href: localizePath("/", getRouteLocaleFromPathname(currentPath)),
-      label: messages.mobileNav.home,
-      index: "00",
-    },
+    { href: "/", label: messages.mobileNav.home, index: "00" },
     ...NAV_ITEMS.map((item) => ({
-      href: localizePath(item.href, getRouteLocaleFromPathname(currentPath)),
+      href: item.href,
       label: messages.nav[item.key],
       index: item.index,
     })),
@@ -389,12 +387,11 @@ export function MobileNavDock({
                 <nav aria-label={messages.a11y.mobileNav}>
                   <ul className="mobile-nav-dock__links">
                     {menuLinks.map((item, index) => {
-                      const bare = stripLocalePrefix(currentPath);
-                      const itemBare = stripLocalePrefix(item.href);
                       const isCurrent =
-                        itemBare === "/"
-                          ? bare === "/"
-                          : bare === itemBare || bare.startsWith(`${itemBare}/`);
+                        item.href === "/"
+                          ? path === "/"
+                          : path === item.href ||
+                            path.startsWith(`${item.href}/`);
                       return (
                         <li
                           key={item.href}
@@ -403,10 +400,12 @@ export function MobileNavDock({
                         >
                           <span className="mobile-nav-dock__rise">
                             <Link
-                              href={item.href}
+                              href={localizeHref(item.href, locale)}
                               className="mobile-nav-dock__link"
                               aria-current={isCurrent ? "page" : undefined}
-                              onClick={(event) => goTo(item.href, event)}
+                              onClick={(event) =>
+                                goTo(localizeHref(item.href, locale), event)
+                              }
                             >
                               {item.label}
                             </Link>

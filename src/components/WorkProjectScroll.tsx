@@ -187,7 +187,9 @@ export const WorkProjectScroll = memo(function WorkProjectScroll({
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
   const lightboxOpenRef = useRef(false);
   const openerRef = useRef<HTMLButtonElement | null>(null);
-  lightboxOpenRef.current = lightboxIndex !== null;
+  useLayoutEffect(() => {
+    lightboxOpenRef.current = lightboxIndex !== null;
+  }, [lightboxIndex]);
 
   const blocks = useMemo(() => buildBlocks(project.images), [project.images]);
   const ordered = useMemo(() => getOrderedProjects(projects), [projects]);
@@ -668,13 +670,15 @@ export const WorkProjectScroll = memo(function WorkProjectScroll({
         </p>
       </div>
       <div ref={nextCueRef} className="project-case__next-cue">
-        <p ref={nextLabelRef} className="project-case__cue-label">
-          Scroll down to next project
-        </p>
-        <TickProgress
-          className="project-case__cue-track"
-          value={nextProgress / 100}
-        />
+        <div className="project-case__next-cue-row">
+          <p ref={nextLabelRef} className="project-case__cue-label">
+            Scroll down to next project
+          </p>
+          <TickProgress
+            className="project-case__cue-track"
+            value={nextProgress / 100}
+          />
+        </div>
       </div>
       {mobile ? (
         <div className="project-case__mobile-nav">

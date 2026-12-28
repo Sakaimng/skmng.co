@@ -9,11 +9,6 @@ import { useLocale } from "@/components/LocaleProvider";
 import { MobileNavDock } from "@/components/MobileNavDock";
 import { SoundToggle } from "@/components/SoundToggle";
 import { ThemeToggle } from "@/components/ThemeToggle";
-import {
-  getRouteLocaleFromPathname,
-  localizePath,
-  stripLocalePrefix,
-} from "@/lib/i18n/routing";
 import { NAV_ITEMS } from "@/lib/nav";
 import { SCRAMBLE_CHARS } from "@/lib/scrambleChars";
 import {
@@ -226,18 +221,17 @@ export function SiteHeader({
   const navRevealActiveRef = useRef(false);
   const { navigate } = usePageTransition();
   const { messages } = useLocale();
-  const routeLocale = getRouteLocaleFromPathname(currentPath);
-  const barePath = stripLocalePrefix(currentPath);
-  const homeHref = localizePath("/", routeLocale);
   const navLabels = navItems.map((item) => messages.nav[item.key]);
   const navLabelsKey = navLabels.join("|");
   const navLabelsRef = useRef<string[]>(navLabels);
   const [workProjectLoading, setWorkProjectLoading] = useState(false);
   const [showWorkLoadingLabel, setShowWorkLoadingLabel] = useState(false);
+  const workLoadingVisible =
+    workProjectLoading && /^\/series\/[^/]+$/.test(currentPath);
 
   const isNavInteractive = !isPreloading;
 
-  const workChromeDifference = /^\/project(\/|$)/.test(barePath);
+  const workChromeDifference = /^\/series(\/|$)/.test(currentPath);
 
   const pointerNavigationLockRef = useRef<string | null>(null);
 
@@ -294,13 +288,13 @@ export function SiteHeader({
   }, [currentPath]);
 
   useLayoutEffect(() => {
-    const onWork = /^\/project(\/|$)/.test(barePath);
+    const onWork = /^\/series(\/|$)/.test(currentPath);
     if (onWork) {
       setWorkChrome(true);
       return;
     }
     clearWorkChrome();
-  }, [barePath]);
+  }, [currentPath]);
 
   useEffect(() => {
     const fadeOutWorkLoadingLabel = (duration: number) => {
@@ -369,9 +363,9 @@ export function SiteHeader({
   }, []);
 
   useLayoutEffect(() => {
-    if (!workProjectLoading || workLoadingFadeOutActiveRef.current) return;
+    if (!workLoadingVisible || workLoadingFadeOutActiveRef.current) return;
     const el = pickWorkLoadingEl(workLoadingRef, workLoadingMobileRef);
-    if (!el || !/^\/project\/[^/]+$/.test(barePath)) return;
+    if (!el || !/^\/series\/[^/]+$/.test(currentPath)) return;
 
     // Already faded in this loading session (route changed mid-load on a
     // project→project switch): hold at target opacity, never re-fade — re-running
@@ -403,13 +397,7 @@ export function SiteHeader({
         ease: "power2.out",
       },
     );
-  }, [barePath, workProjectLoading]);
-
-  useEffect(() => {
-    if (!/^\/project\/[^/]+$/.test(barePath)) {
-      setWorkProjectLoading(false);
-    }
-  }, [barePath]);
+  }, [currentPath, workLoadingVisible]);
 
   useEffect(() => {
     return () => {
@@ -714,12 +702,12 @@ export function SiteHeader({
       {/* LIVE — top right */}
       <div
         className={`live-indicator-wrap fixed right-[var(--site-gutter-right)] top-[var(--site-chrome-edge)] z-40 flex items-center pointer-events-none select-none ${
-          workChromeDifference ? "work-chrome-difference " : ""
-        }${isPreloading ? "opacity-0" : "opacity-100"}`}
+          isPreloading ? "opacity-0" : "opacity-100"
+        }`}
       >
         <span className="live-indicator flex items-center gap-2" aria-label={messages.a11y.live}>
           <span className="live-indicator-dot" aria-hidden />
-          <span className="site-chrome-text font-semibold uppercase leading-none tracking-[0.14em]">
+          <span className="live-indicator-label font-normal uppercase leading-none tracking-[0.14em]">
             {messages.chrome.online}
           </span>
         </span>
@@ -741,7 +729,7 @@ export function SiteHeader({
         className="scroll-hint-wrap fixed bottom-[var(--scroll-hint-bottom)] left-0 z-[60] flex flex-col gap-1.5 pointer-events-none max-md:left-[var(--site-gutter-left)] max-md:right-auto max-md:w-full max-md:max-w-[calc(100vw-4vw)] md:right-[var(--site-gutter-right)]"
         aria-hidden
       >
-        <span className="scroll-hint-label site-chrome-text block w-fit font-semibold leading-none tracking-[0.14em]">
+        <span className="scroll-hint-label site-chrome-text block w-fit font-normal leading-none tracking-[0.14em]">
           {messages.chrome.scrollHint}
         </span>
         <div className="scroll-hint-track">
@@ -774,14 +762,14 @@ export function SiteHeader({
           <div className="siteWideGrid site-header-grid items-center">
             <button
               type="button"
-              onPointerDown={handleNavPointerDown(homeHref)}
-              onClick={handleNavClick(homeHref)}
+              onPointerDown={handleNavPointerDown("/")}
+              onClick={handleNavClick("/")}
               className={`nav-link site-chrome-text w-fit shrink-0 cursor-auto whitespace-nowrap leading-none transition md:col-start-1 md:justify-self-end ${
                 isNavInteractive ? "pointer-events-auto" : "pointer-events-none"
               }`}
               aria-disabled={!isNavInteractive}
               aria-label={messages.a11y.homeLink}
-              data-nav-href={homeHref}
+              data-nav-href="/"
             >
               <span className="nav-split-target inline-block overflow-hidden uppercase leading-none">
                 SKMNG
@@ -806,20 +794,19 @@ export function SiteHeader({
               aria-label={messages.a11y.mainNav}
             >
               {navItems.map((item) => {
-                const itemHref = localizePath(item.href, routeLocale);
                 const isCurrent =
-                  barePath === item.href ||
-                  barePath.startsWith(`${item.href}/`);
+                  currentPath === item.href ||
+                  currentPath.startsWith(`${item.href}/`);
                 return (
                   <button
                     key={item.href}
                     type="button"
-                    onPointerDown={handleNavPointerDown(itemHref)}
-                    onClick={handleNavClick(itemHref)}
+                    onPointerDown={handleNavPointerDown(item.href)}
+                    onClick={handleNavClick(item.href)}
                     aria-label={messages.nav[item.key]}
                     aria-current={isCurrent ? "page" : undefined}
                     aria-disabled={!isNavInteractive}
-                    data-nav-href={itemHref}
+                    data-nav-href={item.href}
                     className="nav-link site-chrome-text w-fit shrink-0 cursor-auto whitespace-nowrap leading-none transition"
                   >
                     <span

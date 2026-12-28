@@ -25,7 +25,9 @@ import sharp from "sharp";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "..");
 const PUBLIC_GRAPH = path.join(ROOT, "public", "graph");
+const PUBLIC_GRAPH_THUMBS = path.join(PUBLIC_GRAPH, "thumbs");
 const RAW_GRAPH = path.join(ROOT, "raw-graph");
+const THUMB_WIDTH = 120;
 const OUT_MANIFEST = path.join(ROOT, "src", "data", "graphPosterManifest.ts");
 
 const IMAGE_EXT = /\.(jpe?g|png|webp)$/i;
@@ -102,8 +104,20 @@ async function needsEncode(publicPath, sourcePath, justBackedUp) {
         return srcEdge > edge + 32;
       })
       .catch(() => false));
-  const oversized = edge > MAX_EDGE || pubStat.size > MAX_BYTES || underResolved;
+  // Re-encode when the sheet is still a camera master. A web JPEG that already
+  // fits MAX_EDGE must not loop forever just because it remains over MAX_BYTES.
+  const oversized = edge > MAX_EDGE || underResolved;
   if (oversized) return true;
+  // A previously encoded web master can remain over MAX_BYTES; re-encode only
+  // when the raw master is newer than the public sheet.
+  if (pubStat.size > MAX_BYTES && sourcePath !== publicPath) {
+    try {
+      const srcStat = await fs.stat(sourcePath);
+      if (srcStat.mtimeMs > pubStat.mtimeMs + 1000) return true;
+    } catch {
+      return true;
+    }
+  }
 
   if (justBackedUp || sourcePath === publicPath) return false;
   try {
@@ -155,6 +169,25 @@ async function encodeWebMaster(sourcePath, outPath) {
     height: meta.height || 0,
     quality,
   };
+}
+
+async function writeThumb(file) {
+  const src = path.join(PUBLIC_GRAPH, file);
+  const stem = file.replace(/\.[^.]+$/, "");
+  const outPath = path.join(PUBLIC_GRAPH_THUMBS, `${stem}.webp`);
+  await ensureDir(PUBLIC_GRAPH_THUMBS);
+  const srcStat = await fs.stat(src);
+  const outStat = await fs.stat(outPath).catch(() => null);
+  if (!FORCE && outStat && outStat.mtimeMs >= srcStat.mtimeMs) return false;
+  await sharp(src, { failOn: "none" })
+    .rotate()
+    .resize({
+      width: THUMB_WIDTH,
+      withoutEnlargement: true,
+    })
+    .webp({ quality: 72 })
+    .toFile(outPath);
+  return true;
 }
 
 function cacheVersionFor(rows) {
@@ -386,6 +419,20 @@ async function runOnce() {
       sensitivity: "base",
     }),
   );
+
+  await ensureDir(PUBLIC_GRAPH_THUMBS);
+  for (const row of unique) {
+    await writeThumb(row.file);
+  }
+  const thumbFiles = await fs.readdir(PUBLIC_GRAPH_THUMBS).catch(() => []);
+  const keep = new Set(
+    unique.map((row) => `${row.file.replace(/\.[^.]+$/, "")}.webp`),
+  );
+  for (const name of thumbFiles) {
+    if (!keep.has(name)) {
+      await fs.unlink(path.join(PUBLIC_GRAPH_THUMBS, name)).catch(() => {});
+    }
+  }
 
   const version = cacheVersionFor(unique);
   const body = unique

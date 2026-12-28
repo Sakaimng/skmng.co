@@ -2,7 +2,7 @@
 
 import { useActionState, useLayoutEffect, useRef, useState } from "react";
 
-import { unlockJournalAction } from "@/lib/journalUnlockAction";
+import { unlockJournalAction } from "@/app/(en)/journal/unlockAction";
 import { useLocale } from "@/components/LocaleProvider";
 
 const ERROR_HOLD_MS = 1500;
@@ -13,7 +13,16 @@ export function JournalPasswordForm({ nextPath }: { nextPath: string }) {
   const [state, formAction, pending] = useActionState(unlockJournalAction, null);
   const inputRef = useRef<HTMLInputElement>(null);
   const errorTimersRef = useRef<number[]>([]);
-  const [errorPhase, setErrorPhase] = useState<"idle" | "show" | "fade">("idle");
+  const [fadingAt, setFadingAt] = useState(0);
+  const [clearedAt, setClearedAt] = useState(0);
+
+  const errorAt = state?.error ? state.at : 0;
+  const errorPhase =
+    !errorAt || clearedAt === errorAt
+      ? "idle"
+      : fadingAt === errorAt
+        ? "fade"
+        : "show";
 
   const clearErrorTimers = () => {
     for (const id of errorTimersRef.current) window.clearTimeout(id);
@@ -21,22 +30,24 @@ export function JournalPasswordForm({ nextPath }: { nextPath: string }) {
   };
 
   useLayoutEffect(() => {
-    if (!state?.error) return;
+    if (!errorAt) return;
     const input = inputRef.current;
     if (input) {
       input.value = "";
       input.focus();
     }
-    setErrorPhase("show");
     clearErrorTimers();
     errorTimersRef.current = [
-      window.setTimeout(() => setErrorPhase("fade"), ERROR_HOLD_MS),
-      window.setTimeout(() => setErrorPhase("idle"), ERROR_HOLD_MS + ERROR_FADE_MS),
+      window.setTimeout(() => setFadingAt(errorAt), ERROR_HOLD_MS),
+      window.setTimeout(
+        () => setClearedAt(errorAt),
+        ERROR_HOLD_MS + ERROR_FADE_MS,
+      ),
     ];
     return () => {
       clearErrorTimers();
     };
-  }, [state]);
+  }, [errorAt]);
 
   return (
     <div className="pointer-events-none fixed inset-0 z-30 flex items-center justify-center site-gutter-x">
@@ -63,7 +74,7 @@ export function JournalPasswordForm({ nextPath }: { nextPath: string }) {
             onInput={(event) => {
               if (event.currentTarget.value === "") return;
               clearErrorTimers();
-              setErrorPhase("idle");
+              if (errorAt) setClearedAt(errorAt);
             }}
             className="journal-password-input w-full border-0 border-b border-current bg-transparent p-0 pb-1 text-center leading-none text-foreground outline-none"
           />

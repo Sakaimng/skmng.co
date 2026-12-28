@@ -3,16 +3,10 @@
 import { useEffect, useId, useRef, useState, type CSSProperties } from "react";
 
 import { useLocale } from "@/components/LocaleProvider";
-import { usePageTransition } from "@/components/PageTransitionProvider";
 import {
   LANGUAGE_MENU_CLOSE_EVENT,
   type LanguageMenuCloseDetail,
 } from "@/lib/languageMenu";
-import {
-  getRouteLocaleFromPathname,
-  localizePath,
-  switchRouteLocalePath,
-} from "@/lib/i18n/routing";
 import { LOCALES, type Locale } from "@/lib/locale";
 
 const LOCALE_LABEL: Record<Locale, string> = {
@@ -57,7 +51,6 @@ export function LanguageToggle({
   placement?: "down" | "up";
 }) {
   const { locale, messages, setLocale } = useLocale();
-  const { navigate } = usePageTransition();
   const [phase, setPhase] = useState<MenuPhase>("closed");
   const [mobile, setMobile] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -154,43 +147,6 @@ export function LanguageToggle({
   }, [shown]);
 
   const choose = (next: Locale) => {
-    const pathname =
-      typeof window !== "undefined" ? window.location.pathname : "/";
-    const routeLocale = getRouteLocaleFromPathname(pathname);
-
-    if (next === "ja") {
-      const target = switchRouteLocalePath(pathname, "ja");
-      setLocale("ja");
-      closeMenu();
-      if (routeLocale !== "ja" || target !== pathname) {
-        navigate(target);
-        return;
-      }
-      triggerRef.current?.focus();
-      return;
-    }
-
-    if (next === "en") {
-      const target = switchRouteLocalePath(pathname, "en");
-      setLocale("en");
-      closeMenu();
-      if (routeLocale === "ja") {
-        navigate(target);
-        return;
-      }
-      triggerRef.current?.focus();
-      return;
-    }
-
-    // zh-Hant / ko / fr remain client-side overlays on English URLs.
-    if (routeLocale === "ja") {
-      const target = localizePath(pathname, "en");
-      setLocale(next);
-      closeMenu();
-      navigate(target);
-      return;
-    }
-
     setLocale(next);
     closeMenu();
     triggerRef.current?.focus();
@@ -266,7 +222,7 @@ export function LanguageToggle({
       <button
         ref={triggerRef}
         type="button"
-        className="language-menu__trigger language-toggle site-chrome-text pointer-events-auto inline-flex cursor-auto items-center font-semibold uppercase leading-none tracking-[0.14em]"
+        className="language-menu__trigger language-toggle site-chrome-text pointer-events-auto inline-flex cursor-auto items-center font-normal uppercase leading-none tracking-[0.14em]"
         aria-label={messages.a11y.chooseLanguage}
         aria-haspopup="listbox"
         aria-expanded={phase === "opening" || phase === "open"}

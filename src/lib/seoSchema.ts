@@ -1,6 +1,4 @@
 import type { AssetImage } from "@/lib/assets";
-import { getSeoCopy } from "@/lib/i18n/seo";
-import { localizePath, type RouteLocale } from "@/lib/i18n/routing";
 import {
   absoluteUrl,
   defaultOgImagePath,
@@ -13,7 +11,8 @@ import { workProjectPath, type WorkProject } from "@/lib/works";
 /**
  * schema.org JSON-LD builders. The Person + WebSite nodes are defined once in
  * the site-wide graph (rendered from the root layout); every per-page graph
- * references them by `@id` instead of redefining them.
+ * references them by `@id` instead of redefining them. Consumers (Google,
+ * AI answer engines) merge all JSON-LD on a page into a single graph.
  */
 
 export const websiteId = `${siteUrl}/#website`;
@@ -21,20 +20,22 @@ export const personId = `${siteUrl}/#person`;
 
 const CONTEXT = "https://schema.org" as const;
 
-function inLanguage(locale: RouteLocale) {
-  return locale === "ja" ? "ja" : "en";
+export type SeoLocale = "en" | "ja";
+
+function localizedPath(path: string, locale: SeoLocale) {
+  if (locale !== "ja") return path;
+  return path === "/" ? "/ja" : `/ja${path}`;
 }
 
-function personNode(locale: RouteLocale = "en") {
-  const copy = getSeoCopy(locale);
+function personNode() {
   return {
     "@type": "Person",
     "@id": personId,
-    name: profile.legalName,
-    alternateName: [...profile.alternateNames],
+    name: profile.personName,
+    alternateName: [profile.name, profile.personNameJa],
     url: siteUrl,
     image: absoluteUrl(defaultOgImagePath),
-    description: copy.profileBio,
+    description: profile.bio,
     jobTitle: [...profile.jobTitles],
     knowsAbout: [...profile.knowsAbout],
     birthPlace: { "@type": "Place", name: profile.birthPlace },
@@ -53,16 +54,14 @@ function personNode(locale: RouteLocale = "en") {
   };
 }
 
-function websiteNode(locale: RouteLocale = "en") {
-  const copy = getSeoCopy(locale);
+function websiteNode(locale: SeoLocale) {
   return {
     "@type": "WebSite",
     "@id": websiteId,
-    url: locale === "ja" ? absoluteUrl("/ja") : siteUrl,
+    url: siteUrl,
     name: profile.name,
-    alternateName: [profile.legalName, "WONG KAI MING"],
-    description: copy.profileTagline,
-    inLanguage: locale === "en" ? ["en", "ja"] : inLanguage(locale),
+    description: profile.tagline,
+    inLanguage: locale,
     publisher: { "@id": personId },
     creator: { "@id": personId },
     about: { "@id": personId },
@@ -70,16 +69,11 @@ function websiteNode(locale: RouteLocale = "en") {
 }
 
 /** WebSite + Person — rendered site-wide from the root layout. */
-export function siteGraph(locale: RouteLocale = "en") {
-  return {
-    "@context": CONTEXT,
-    "@graph": [websiteNode(locale), personNode(locale)],
-  };
+export function siteGraph(locale: SeoLocale = "en") {
+  return { "@context": CONTEXT, "@graph": [websiteNode(locale), personNode()] };
 }
 
-function breadcrumbNode(
-  trail: ReadonlyArray<{ name: string; path: string }>,
-) {
+function breadcrumbNode(trail: ReadonlyArray<{ name: string; path: string }>) {
   const last = trail[trail.length - 1]!;
   return {
     "@type": "BreadcrumbList",
@@ -94,21 +88,26 @@ function breadcrumbNode(
 }
 
 /** Home (archive grid): CollectionPage → ImageGallery of the catalogue. */
-export function homeGraph(images: AssetImage[], locale: RouteLocale = "en") {
-  const copy = getSeoCopy(locale);
-  const homePath = localizePath("/", locale);
-  const webpageId = `${absoluteUrl(homePath)}#webpage`;
-  const galleryId = `${absoluteUrl(homePath)}#gallery`;
+export function homeGraph(images: AssetImage[], locale: SeoLocale = "en") {
+  const path = localizedPath("/", locale);
+  const url = locale === "ja" ? absoluteUrl("/ja") : siteUrl;
+  const webpageId = `${url}#webpage`;
+  const galleryId = `${url}#gallery`;
+  const ja = locale === "ja";
   return {
     "@context": CONTEXT,
     "@graph": [
       {
         "@type": "CollectionPage",
         "@id": webpageId,
-        url: absoluteUrl(homePath),
-        name: copy.homeJsonLdName,
-        description: copy.homeJsonLdDescription,
-        inLanguage: inLanguage(locale),
+        url,
+        name: ja
+          ? "SKMNG | 東京を拠点とするビジュアルストーリーテラー"
+          : "SKMNG — Tokyo-based visual storyteller and photographer",
+        description: ja
+          ? "香港生まれ、東京を拠点とするSKMNG。構図とシルエット、そして何より感情の共鳴を中心に写真を制作している。"
+          : "The complete archive of cinematic, composition-led photographs by SKMNG, a Tokyo-based visual storyteller.",
+        inLanguage: locale,
         isPartOf: { "@id": websiteId },
         about: { "@id": personId },
         primaryImageOfPage: absoluteUrl(defaultOgImagePath),
@@ -117,13 +116,13 @@ export function homeGraph(images: AssetImage[], locale: RouteLocale = "en") {
       {
         "@type": "ImageGallery",
         "@id": galleryId,
-        name: copy.homeGalleryName,
+        name: ja ? "SKMNG — 写真アーカイブ" : "SKMNG — photography archive",
         isPartOf: { "@id": webpageId },
         about: { "@id": personId },
         author: { "@id": personId },
         numberOfItems: images.length,
       },
-      breadcrumbNode([{ name: copy.breadcrumbHome, path: homePath }]),
+      breadcrumbNode([{ name: ja ? "ホーム" : "Home", path }]),
     ],
   };
 }
@@ -131,11 +130,11 @@ export function homeGraph(images: AssetImage[], locale: RouteLocale = "en") {
 /** Project index: the ordered projects as a list. */
 export function projectIndexGraph(
   projects: readonly WorkProject[],
-  locale: RouteLocale = "en",
+  locale: SeoLocale = "en",
 ) {
-  const copy = getSeoCopy(locale);
-  const path = localizePath("/project", locale);
+  const path = localizedPath("/series", locale);
   const url = absoluteUrl(path);
+  const ja = locale === "ja";
   return {
     "@context": CONTEXT,
     "@graph": [
@@ -143,9 +142,11 @@ export function projectIndexGraph(
         "@type": "CollectionPage",
         "@id": `${url}#webpage`,
         url,
-        name: `${copy.projectTitle} | SKMNG`,
-        description: copy.projectOgDescription,
-        inLanguage: inLanguage(locale),
+        name: ja ? "シリーズ | SKMNG" : "Series | SKMNG",
+        description: ja
+          ? "SKMNGによるクライアントワークと個人シリーズ。ビジュアルストーリーテリング、写真、デザイン。"
+          : "Selected client and personal series by SKMNG.",
+        inLanguage: locale,
         isPartOf: { "@id": websiteId },
         about: { "@id": personId },
         mainEntity: {
@@ -155,13 +156,13 @@ export function projectIndexGraph(
             "@type": "ListItem",
             position: index + 1,
             name: project.title,
-            url: absoluteUrl(workProjectPath(project.slug, locale)),
+            url: absoluteUrl(localizedPath(workProjectPath(project.slug), locale)),
           })),
         },
       },
       breadcrumbNode([
-        { name: copy.breadcrumbHome, path: localizePath("/", locale) },
-        { name: copy.breadcrumbProject, path },
+        { name: ja ? "ホーム" : "Home", path: localizedPath("/", locale) },
+        { name: ja ? "シリーズ" : "Series", path },
       ]),
     ],
   };
@@ -170,13 +171,12 @@ export function projectIndexGraph(
 /** One project: the visible title, category, and photograph count. */
 export function projectPageGraph(
   project: WorkProject,
-  locale: RouteLocale = "en",
+  locale: SeoLocale = "en",
 ) {
-  const copy = getSeoCopy(locale);
-  const path = workProjectPath(project.slug, locale);
+  const path = localizedPath(workProjectPath(project.slug), locale);
   const url = absoluteUrl(path);
   const galleryId = `${url}#gallery`;
-  const categoryLabel = copy.categoryLabel[project.category];
+  const ja = locale === "ja";
   return {
     "@context": CONTEXT,
     "@graph": [
@@ -185,8 +185,10 @@ export function projectPageGraph(
         "@id": `${url}#webpage`,
         url,
         name: `${project.title} | SKMNG`,
-        description: copy.projectDetailDescription(project.title, categoryLabel),
-        inLanguage: inLanguage(locale),
+        description: ja
+          ? `${project.title} — SKMNGによる写真シリーズ。東京を拠点とするビジュアルストーリーテラー。`
+          : `${project.title} — ${project.category.toLowerCase()} photography series by SKMNG, Tokyo-based visual storyteller.`,
+        inLanguage: locale,
         isPartOf: { "@id": websiteId },
         about: { "@id": personId },
         primaryImageOfPage: absoluteUrl(project.thumbnailUrl),
@@ -200,10 +202,10 @@ export function projectPageGraph(
         numberOfItems: project.images.length,
       },
       breadcrumbNode([
-        { name: copy.breadcrumbHome, path: localizePath("/", locale) },
+        { name: ja ? "ホーム" : "Home", path: localizedPath("/", locale) },
         {
-          name: copy.breadcrumbProject,
-          path: localizePath("/project", locale),
+          name: ja ? "シリーズ" : "Series",
+          path: localizedPath("/series", locale),
         },
         { name: project.title, path },
       ]),
@@ -211,16 +213,11 @@ export function projectPageGraph(
   };
 }
 
-/** @deprecated Alias — home is the archive. */
-export function archiveGraph(images: AssetImage[], locale: RouteLocale = "en") {
-  return homeGraph(images, locale);
-}
-
 /** Info/contact: ProfilePage about the Person. */
-export function infoGraph(locale: RouteLocale = "en") {
-  const copy = getSeoCopy(locale);
-  const path = localizePath("/info-contact", locale);
+export function infoGraph(locale: SeoLocale = "en") {
+  const path = localizedPath("/info-contact", locale);
   const webpageId = `${absoluteUrl(path)}#webpage`;
+  const ja = locale === "ja";
   return {
     "@context": CONTEXT,
     "@graph": [
@@ -228,16 +225,20 @@ export function infoGraph(locale: RouteLocale = "en") {
         "@type": "ProfilePage",
         "@id": webpageId,
         url: absoluteUrl(path),
-        name: copy.infoJsonLdName,
-        description: copy.profileBio,
-        inLanguage: inLanguage(locale),
+        name: ja
+          ? "インフォ | SKMNG"
+          : "About SKMNG — Tokyo-based visual storyteller",
+        description: ja
+          ? "香港生まれ、東京を拠点とするSKMNG。Instagram、メール、単焦点レンズについて。"
+          : profile.bio,
+        inLanguage: locale,
         isPartOf: { "@id": websiteId },
         about: { "@id": personId },
         mainEntity: { "@id": personId },
       },
       breadcrumbNode([
-        { name: copy.breadcrumbHome, path: localizePath("/", locale) },
-        { name: copy.breadcrumbInfo, path },
+        { name: ja ? "ホーム" : "Home", path: localizedPath("/", locale) },
+        { name: ja ? "インフォ" : "Info", path },
       ]),
     ],
   };

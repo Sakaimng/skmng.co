@@ -4,96 +4,75 @@ import {
   createContext,
   useCallback,
   useContext,
-  useEffect,
   useLayoutEffect,
   useMemo,
-  useState,
+  useSyncExternalStore,
 } from "react";
-import { usePathname } from "next/navigation";
 
 import { getMessages, type Messages } from "@/lib/i18n/messages";
 import {
-  getRouteLocaleFromPathname,
-  type RouteLocale,
-} from "@/lib/i18n/routing";
-import {
   LOCALE_CHANGED_EVENT,
-  LOCALE_STORAGE_KEY,
   applyLocale,
-  isLocale,
-  isOverlayLocale,
   readLocale,
   setLocale as persistLocale,
   type Locale,
 } from "@/lib/locale";
-import { safeLocalStorage } from "@/lib/safeStorage";
+import { isJapanesePath, localeSwitchHref } from "@/lib/localePath";
+import { usePathname, useRouter } from "next/navigation";
 
 type LocaleContextValue = {
   locale: Locale;
-  routeLocale: RouteLocale;
   messages: Messages;
   setLocale: (locale: Locale) => void;
 };
 
 const LocaleContext = createContext<LocaleContextValue | null>(null);
 
-function readEnglishUrlLocale(): Locale {
-  if (typeof window === "undefined") return "en";
-  const stored = readLocale();
-  if (!isLocale(stored) || stored === "ja") return "en";
-  return stored;
+function subscribeLocale(onStoreChange: () => void) {
+  window.addEventListener(LOCALE_CHANGED_EVENT, onStoreChange);
+  window.addEventListener("popstate", onStoreChange);
+  return () => {
+    window.removeEventListener(LOCALE_CHANGED_EVENT, onStoreChange);
+    window.removeEventListener("popstate", onStoreChange);
+  };
 }
 
-export function LocaleProvider({ children }: { children: React.ReactNode }) {
+export function LocaleProvider({
+  children,
+  initialLocale = "en",
+}: {
+  children: React.ReactNode;
+  initialLocale?: Locale;
+}) {
   const pathname = usePathname() ?? "/";
-  const routeLocale = getRouteLocaleFromPathname(pathname);
-  const [englishUiLocale, setEnglishUiLocale] = useState<Locale>(() =>
-    readEnglishUrlLocale(),
+  const router = useRouter();
+  const serverLocale: Locale = isJapanesePath(pathname) ? "ja" : initialLocale;
+  const locale = useSyncExternalStore(
+    subscribeLocale,
+    () => (isJapanesePath(window.location.pathname) ? "ja" : readLocale()),
+    () => serverLocale,
   );
-
-  useEffect(() => {
-    const syncLocale = () => {
-      if (routeLocale === "ja") return;
-      setEnglishUiLocale(readEnglishUrlLocale());
-    };
-    window.addEventListener(LOCALE_CHANGED_EVENT, syncLocale);
-    return () => window.removeEventListener(LOCALE_CHANGED_EVENT, syncLocale);
-  }, [routeLocale]);
-
-  // Path is source of truth for ja; English URLs keep overlay locales (zh/ko/fr).
-  const locale: Locale =
-    routeLocale === "ja"
-      ? "ja"
-      : englishUiLocale === "ja"
-        ? "en"
-        : englishUiLocale;
 
   useLayoutEffect(() => {
     applyLocale(locale);
-    if (routeLocale === "ja") {
-      try {
-        safeLocalStorage.setItem(LOCALE_STORAGE_KEY, "ja");
-      } catch {
-        /* ignore */
-      }
-    }
-  }, [locale, routeLocale]);
+  }, [locale]);
 
-  const setLocale = useCallback((next: Locale) => {
-    persistLocale(next);
-    if (next !== "ja") {
-      setEnglishUiLocale(next);
-    }
-  }, []);
+  const setLocale = useCallback(
+    (next: Locale) => {
+      persistLocale(next);
+      const href = localeSwitchHref(pathname, next, locale);
+      if (href && href !== pathname) router.push(href);
+    },
+    [locale, pathname, router],
+  );
 
   const value = useMemo(
     () => ({
       locale,
-      routeLocale,
       messages: getMessages(locale),
       setLocale,
     }),
-    [locale, routeLocale, setLocale],
+    [locale, setLocale],
   );
 
   return (
@@ -107,10 +86,4 @@ export function useLocale() {
     throw new Error("useLocale must be used within LocaleProvider");
   }
   return context;
-}
-
-/** True when the active UI language is an overlay on the English URL. */
-export function useIsOverlayLocale() {
-  const { locale } = useLocale();
-  return isOverlayLocale(locale);
 }

@@ -490,10 +490,11 @@ export function ArchiveInfiniteWorld({
     rows,
     imageCount: images.length,
   });
-  layoutRef.current = { cols, rows, imageCount: images.length };
-
   const interactionEnabled = enabled && introDone;
-  enabledRef.current = enabled;
+
+  useLayoutEffect(() => {
+    layoutRef.current = { cols, rows, imageCount: images.length };
+  }, [cols, rows, images.length]);
 
   const bindCardRef = useCallback((key: string, el: HTMLElement | null) => {
     if (!el) {
@@ -975,8 +976,10 @@ export function ArchiveInfiniteWorld({
 
   const paintSettledRef = useRef(paintSettled);
   const syncVisibleRef = useRef(syncVisible);
-  paintSettledRef.current = paintSettled;
-  syncVisibleRef.current = syncVisible;
+  useLayoutEffect(() => {
+    paintSettledRef.current = paintSettled;
+    syncVisibleRef.current = syncVisible;
+  }, [paintSettled, syncVisible]);
 
   useLayoutEffect(() => {
     introTimelineRef.current?.kill();
@@ -1606,15 +1609,17 @@ const WorldCard = memo(function WorldCard({
   const gridSources = getArchiveGridSources(card.image.name);
   const [src, setSrc] = useState(gridSrc);
   const [useModern, setUseModern] = useState(true);
+  const [srcGrid, setSrcGrid] = useState(gridSrc);
   const setRef = useCallback(
     (el: HTMLElement | null) => bindCardRef(card.key, el),
     [bindCardRef, card.key],
   );
 
-  useEffect(() => {
+  if (srcGrid !== gridSrc) {
+    setSrcGrid(gridSrc);
     setSrc(gridSrc);
     setUseModern(true);
-  }, [gridSrc]);
+  }
 
   return (
     <article

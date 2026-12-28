@@ -9,6 +9,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { gsap } from "gsap";
@@ -65,7 +66,8 @@ const ArchiveStoryViewer = dynamic(
 /** Beat after radial intro settles before the book dialog rises. */
 const BOOK_POPUP_DELAY_MS = 520;
 
-const ARCHIVE_LIGHTBOX_FADE_S = 0.28;
+const ARCHIVE_LIGHTBOX_FADE_S = 0.42;
+const ARCHIVE_LIGHTBOX_GALLERY_BLUR_PX = 18;
 const ARCHIVE_LEAVE_OUTRO_S = 0.4;
 const ARCHIVE_LEAVE_BLUR_PX = 14;
 /** Block card opens after CLOSE while the dismiss tap can still retarget. */
@@ -152,7 +154,8 @@ function ArchiveImageQuerySync({
   return null;
 }
 /** Keep opacity at 1 on the backdrop — parent/self opacity kills backdrop-filter. */
-const LB_BACKDROP_BLUR = "blur(var(--glass-blur-regular, 28px))";
+const LB_BACKDROP_BLUR_PX = 28;
+const lbBackdropBlur = (px: number) => `blur(${px}px)`;
 /** Backdrop tint follows the active theme (black in dark mode, white in light mode). */
 function lbBackdropRgb(): string {
   if (typeof document === "undefined") return "0, 0, 0";
@@ -167,13 +170,34 @@ function lightboxChrome(lb: HTMLElement) {
   );
 }
 
-/** GSAP doesn't tween `webkitBackdropFilter`; keep the prefixed style in sync. */
-function syncBackdropFilter(el: HTMLElement) {
-  el.style.setProperty("-webkit-backdrop-filter", el.style.backdropFilter);
+/** Inline both prefixes — the CSS build can drop the unprefixed property. */
+function applyBackdropBlur(el: HTMLElement, px: number) {
+  const value = lbBackdropBlur(px);
+  el.style.backdropFilter = value;
+  el.style.setProperty("-webkit-backdrop-filter", value);
 }
 
 function lightboxBackdrop(lb: HTMLElement) {
   return lb.querySelector<HTMLElement>(".sb-viewer__backdrop");
+}
+
+function restoreArchiveGallery(gallery: HTMLElement | null) {
+  if (!gallery) return;
+  gsap.killTweensOf(gallery);
+  gsap.set(gallery, {
+    autoAlpha: 1,
+    filter: "blur(0px)",
+    clearProps: "filter,willChange,opacity,visibility",
+  });
+}
+
+function hideArchiveGallery(gallery: HTMLElement | null) {
+  if (!gallery) return;
+  gsap.killTweensOf(gallery);
+  gsap.set(gallery, {
+    autoAlpha: 0,
+    filter: `blur(${ARCHIVE_LIGHTBOX_GALLERY_BLUR_PX}px)`,
+  });
 }
 
 
@@ -243,24 +267,30 @@ export function ArchiveExperience({
     return idx >= 0 ? idx : null;
   }, [lightboxId, images]);
 
+  const skipHomePreloader = useSyncExternalStore(
+    () => () => {},
+    () => shouldSkipHomePreloader(initialImageId) || homeBootPhase === "done",
+    () => false,
+  );
+
   useLayoutEffect(() => {
-    // Decide before paint. Server starts on "preloader"; skip paths flip to
-    // content here so first useful paint is never an empty black frame.
+    // Decide before paint. Server starts on "preloader"; skip paths resolve
+    // after hydrate so first useful paint is never an empty black frame.
     if (shouldSkipHomePreloader(initialImageId) || homeBootPhase === "done") {
       homeBootPhase = "done";
       markHomeIntroSeen();
-      setBootState("content");
       return;
     }
     if (homeBootPhase !== "playing" && isSiteBooted()) resetSiteBoot();
     homeBootPhase = "playing";
-    setBootState("preloader");
   }, [initialImageId]);
 
-  const shouldPlayPreloader = bootState === "preloader" && !preloaderDone;
+  const shouldPlayPreloader =
+    !skipHomePreloader && bootState === "preloader" && !preloaderDone;
   // Do not mount the archive under the overlay — that mismatched SSR/client
   // trees and remounted SitePreloader mid-GSAP (blink / truncated intro).
-  const showContent = bootState === "content" || preloaderDone;
+  const showContent =
+    skipHomePreloader || bootState === "content" || preloaderDone;
 
   const handlePreloaderComplete = useCallback(() => {
     homeBootPhase = "done";
@@ -333,7 +363,7 @@ export function ArchiveExperience({
       html.style.overflow = prevHtmlOverflow;
       document.body.style.overflow = prevBodyOverflow;
     };
-  }, [initialDeepLinkIndex]);
+  }, [animateWorldIntro, initialDeepLinkIndex]);
 
   useLayoutEffect(() => {
     setArchiveLightboxOpen(lightboxId !== null);
@@ -374,7 +404,7 @@ export function ArchiveExperience({
         // Browser back cleared the query — close without rewriting history again.
         lightboxTransitionTlRef.current?.kill();
         lightboxOpenedFromHomeRef.current = false;
-        // eslint-disable-next-line react-hooks/set-state-in-effect -- sync viewer to URL (browser back)
+        restoreArchiveGallery(archiveRootRef.current);
         setLightboxId(null);
         restoreSiteChromeVisibility();
       } else if (
@@ -406,6 +436,7 @@ export function ArchiveExperience({
     // Deep link / back-forward only. openStory already set state before syncUrl.
     lastOpenedIdRef.current = imageId;
     hideSiteChrome();
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- deep link / history must open the viewer before paint
     setLightboxId(imageId);
   }, [images, queryImageId, lightboxId]);
 
@@ -439,6 +470,7 @@ export function ArchiveExperience({
       finished = true;
       lightboxClosingRef.current = false;
       lightboxOpenedFromHomeRef.current = false;
+      restoreArchiveGallery(archiveRootRef.current);
       reopenGuardUntilRef.current =
         performance.now() + ARCHIVE_LIGHTBOX_REOPEN_GUARD_MS;
       setArchiveLightboxClickGuard(true);
@@ -502,6 +534,7 @@ export function ArchiveExperience({
 
     const backdrop = lightboxBackdrop(lb);
     const chrome = lightboxChrome(lb);
+    const gallery = archiveRootRef.current;
     lb.querySelector(".lightbox-close")?.classList.add("is-leaving");
     const dur = ARCHIVE_LIGHTBOX_FADE_S * 0.85;
     // GSAP can stall when the tab is backgrounded; never leave the viewer open.
@@ -515,14 +548,35 @@ export function ArchiveExperience({
     });
     lightboxTransitionTlRef.current = tl;
     if (chrome.length) tl.to(chrome, { autoAlpha: 0, duration: dur }, 0);
+    if (gallery) {
+      gsap.killTweensOf(gallery);
+      gsap.set(gallery, { willChange: "filter, opacity" });
+      tl.to(
+        gallery,
+        {
+          autoAlpha: 1,
+          filter: "blur(0px)",
+          duration: dur,
+        },
+        0,
+      );
+    }
     if (backdrop) {
-      // Keep blur locked while the wash fades out — clearing filter mid-fade
-      // against the grid reads as a shimmer. Drop it only after unmount.
+      const blur = { px: LB_BACKDROP_BLUR_PX };
       tl.to(
         backdrop,
         {
           backgroundColor: lbBackdropClosed(),
           duration: dur,
+        },
+        0,
+      );
+      tl.to(
+        blur,
+        {
+          px: 0,
+          duration: dur,
+          onUpdate: () => applyBackdropBlur(backdrop, blur.px),
         },
         0,
       );
@@ -538,51 +592,91 @@ export function ArchiveExperience({
       lightboxEnteredRef.current = false;
       return;
     }
-    const lb = lightboxLayerRef.current;
-    if (!lb) return;
 
-    const backdrop = lightboxBackdrop(lb);
-    const chrome = lightboxChrome(lb);
-    lightboxTransitionTlRef.current?.kill();
+    let cancelled = false;
+    let started = false;
+    let observer: MutationObserver | null = null;
+    let tl: gsap.core.Timeline | null = null;
 
-    const snapOpen = () => {
+    const gallery = archiveRootRef.current;
+
+    const snapOpen = (
+      backdrop: HTMLElement | null,
+      chrome: NodeListOf<HTMLElement>,
+    ) => {
       if (backdrop) {
-        gsap.set(backdrop, {
-          backdropFilter: LB_BACKDROP_BLUR,
-          backgroundColor: lbBackdropOpen(),
-        });
-        syncBackdropFilter(backdrop);
+        applyBackdropBlur(backdrop, LB_BACKDROP_BLUR_PX);
+        gsap.set(backdrop, { backgroundColor: lbBackdropOpen() });
       }
       if (chrome.length) gsap.set(chrome, { autoAlpha: 1 });
+      hideArchiveGallery(gallery);
     };
 
-    if (reduceMotionRef.current) {
-      snapOpen();
-      lightboxEnteredRef.current = true;
-      return;
-    }
-
-    // Strict Mode remounts once; replaying enter from opacity 0 flashes the viewer.
-    if (lightboxEnteredRef.current) {
-      snapOpen();
-      return;
-    }
-    lightboxEnteredRef.current = true;
-
-    // Blur is constant from frame 0 — tweening backdrop-filter over a moving /
-    // mid-zoom grid makes the overlay shimmer. Only the dim wash + chrome fade.
-    if (backdrop) {
-      gsap.set(backdrop, {
-        backdropFilter: LB_BACKDROP_BLUR,
-        backgroundColor: lbBackdropClosed(),
+    if (
+      gallery &&
+      !reduceMotionRef.current &&
+      !lightboxEnteredRef.current
+    ) {
+      gsap.killTweensOf(gallery);
+      gsap.set(gallery, {
+        autoAlpha: 1,
+        filter: "blur(0px)",
+        willChange: "filter, opacity",
       });
-      syncBackdropFilter(backdrop);
+      gsap.to(gallery, {
+        autoAlpha: 0,
+        filter: `blur(${ARCHIVE_LIGHTBOX_GALLERY_BLUR_PX}px)`,
+        duration: ARCHIVE_LIGHTBOX_FADE_S,
+        ease: "power2.out",
+        onComplete: () => hideArchiveGallery(gallery),
+      });
+    } else if (
+      gallery &&
+      (reduceMotionRef.current || lightboxEnteredRef.current)
+    ) {
+      hideArchiveGallery(gallery);
     }
-    if (chrome.length) gsap.set(chrome, { autoAlpha: 0 });
 
-    const tl = gsap.timeline({ defaults: { ease: "power2.out" } });
-    lightboxTransitionTlRef.current = tl;
-    if (backdrop) {
+    const start = () => {
+      if (cancelled || started) return;
+      const lb = lightboxLayerRef.current;
+      const backdrop = lb ? lightboxBackdrop(lb) : null;
+      // Viewer is a dynamic chunk — the backdrop can mount after this effect.
+      if (!lb || !backdrop) {
+        if (lb && !observer) {
+          observer = new MutationObserver(() => start());
+          observer.observe(lb, { childList: true, subtree: true });
+        }
+        return;
+      }
+      started = true;
+      observer?.disconnect();
+      observer = null;
+
+      const chrome = lightboxChrome(lb);
+      lightboxTransitionTlRef.current?.kill();
+
+      if (reduceMotionRef.current) {
+        snapOpen(backdrop, chrome);
+        lightboxEnteredRef.current = true;
+        return;
+      }
+
+      // Strict Mode remounts once; replaying enter from opacity 0 flashes the viewer.
+      if (lightboxEnteredRef.current) {
+        snapOpen(backdrop, chrome);
+        return;
+      }
+      lightboxEnteredRef.current = true;
+
+      // Grid motion is frozen before this runs, so the blur can ease in with the wash.
+      applyBackdropBlur(backdrop, 0);
+      gsap.set(backdrop, { backgroundColor: lbBackdropClosed() });
+      if (chrome.length) gsap.set(chrome, { autoAlpha: 0 });
+
+      tl = gsap.timeline({ defaults: { ease: "power2.out" } });
+      lightboxTransitionTlRef.current = tl;
+      const blur = { px: 0 };
       tl.to(
         backdrop,
         {
@@ -591,12 +685,26 @@ export function ArchiveExperience({
         },
         0,
       );
-    }
-    if (chrome.length) {
-      tl.to(chrome, { autoAlpha: 1, duration: ARCHIVE_LIGHTBOX_FADE_S }, 0.04);
-    }
+      tl.to(
+        blur,
+        {
+          px: LB_BACKDROP_BLUR_PX,
+          duration: ARCHIVE_LIGHTBOX_FADE_S,
+          onUpdate: () => applyBackdropBlur(backdrop, blur.px),
+        },
+        0,
+      );
+      if (chrome.length) {
+        tl.to(chrome, { autoAlpha: 1, duration: ARCHIVE_LIGHTBOX_FADE_S }, 0.04);
+      }
+    };
+
+    start();
     return () => {
-      tl.kill();
+      cancelled = true;
+      observer?.disconnect();
+      tl?.kill();
+      if (gallery) gsap.killTweensOf(gallery);
     };
   }, [lightboxOpen]);
 

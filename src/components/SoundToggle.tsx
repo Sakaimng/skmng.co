@@ -42,7 +42,7 @@ export function SoundToggle({ className = "" }: { className?: string }) {
   return (
     <button
       type="button"
-      className={`sound-toggle site-chrome-text pointer-events-auto inline-flex cursor-auto items-center gap-2 font-semibold uppercase leading-none tracking-[0.14em] ${className}`.trim()}
+      className={`sound-toggle site-chrome-text pointer-events-auto inline-flex cursor-auto items-center gap-2 font-normal uppercase leading-none tracking-[0.14em] ${className}`.trim()}
       onClick={toggle}
       aria-label={soundOn ? messages.a11y.turnSoundOff : messages.a11y.turnSoundOn}
       aria-pressed={soundOn}

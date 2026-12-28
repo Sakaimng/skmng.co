@@ -1,11 +1,13 @@
-import { RootProviders } from "@/components/RootProviders";
-import { fontVariableClassName } from "@/lib/fonts";
-import { buildRootMetadata } from "@/lib/i18n/rootMetadata";
+import type { Metadata } from "next";
+import {
+  htmlClassName,
+  SiteRootBody,
+  siteMetadata,
+} from "@/components/SiteRootLayout";
 import { localeInitScript } from "@/lib/locale";
 import { themeInitScript } from "@/lib/theme";
-import "../globals.css";
 
-export const metadata = buildRootMetadata("en");
+export const metadata: Metadata = siteMetadata;
 
 export default function EnglishRootLayout({
   children,
@@ -13,11 +15,7 @@ export default function EnglishRootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html
-      lang="en"
-      className={`dark h-full antialiased ${fontVariableClassName}`}
-      suppressHydrationWarning
-    >
+    <html lang="en" className={htmlClassName()} suppressHydrationWarning>
       <head>
         {/*
           Blocking inline boot scripts (theme + locale) must run before paint.
@@ -33,12 +31,7 @@ export default function EnglishRootLayout({
           dangerouslySetInnerHTML={{ __html: localeInitScript }}
         />
       </head>
-      <body
-        className="min-h-full bg-background font-sans text-foreground"
-        suppressHydrationWarning
-      >
-        <RootProviders locale="en">{children}</RootProviders>
-      </body>
+      <SiteRootBody locale="en">{children}</SiteRootBody>
     </html>
   );
 }

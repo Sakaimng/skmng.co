@@ -16,7 +16,7 @@ const pw = require("playwright-core");
 const { chromium, webkit } = pw;
 
 const BASE = process.env.BASE_URL || "http://127.0.0.1:3000";
-const PATHS = (process.env.PATHS || "/,/project,/project/NIIGATA,/info-contact").split(",");
+const PATHS = (process.env.PATHS || "/,/series,/series/NIIGATA,/info-contact").split(",");
 const useWebkit = process.env.BROWSER === "webkit";
 const engine = useWebkit ? webkit : chromium;
 const launchOpts = useWebkit ? {} : { channel: process.env.CHROME_CHANNEL || "chrome" };

@@ -17,6 +17,15 @@ const THUMB_W = 30;
 const THUMB_GAP = 8;
 const THUMB_SLOT = THUMB_W + THUMB_GAP;
 const THUMB_SCALE_PEAK = 1.28;
+/** Resting side sheets sit slightly back so the centre poster reads as focused. */
+const SIDE_SCALE = 0.88;
+const SIDE_OPACITY = 0.48;
+const AIM_PAD = 10;
+/** Camera pull-back while the strip is scrolling, matching the AOD slider. */
+const SCROLL_ZOOM = 0.72;
+const ZOOM_OUT_RATE = 12.4;
+const ZOOM_IN_RATE = 5.2;
+const ZOOM_EPSILON = 0.0015;
 
 type GraphPosterGalleryProps = {
   posters: GraphPoster[];
@@ -29,8 +38,6 @@ type LayoutMetrics = {
   total: number;
   maxPosterW: number;
   posterH: number;
-  /** Optical vertical centre of the exhibition band (clears chrome / dock). */
-  centerY: number;
   sizes: { w: number; h: number }[];
 };
 
@@ -62,30 +69,14 @@ function measureLayout(
 ): LayoutMetrics {
   const mobile = viewW < 768;
   const short = viewH < 700;
-
-  // Desktop keeps the established full-viewport centre + size budget.
-  // Mobile uses a chrome-aware exhibition band so the framed active poster
-  // and neighbour peeks clear the dock / top chrome.
-  let maxH: number;
-  let maxW: number;
-  let gap: number;
-  let centerY: number;
-
-  if (mobile) {
-    const padTop = Math.max(viewH * 0.07, short ? 44 : 56);
-    const padBottom = Math.max(viewH * 0.2, short ? 118 : 140);
-    const usableH = Math.max(160, viewH - padTop - padBottom);
-    centerY = padTop + usableH / 2;
-    maxH = usableH * (short ? 0.9 : 0.94);
-    // Narrower than the old 0.72 budget so neighbours peek like desktop.
-    maxW = viewW * 0.58;
-    gap = Math.max(viewW * 0.045, 16);
-  } else {
-    centerY = viewH / 2;
-    maxH = viewH * (short ? 0.68 : 0.74);
-    maxW = viewW * (viewW < 1100 ? 0.4 : 0.42);
-    gap = Math.max(viewW * 0.055, 48);
-  }
+  // Mobile: keep posters inside the stage so they never crowd the dock.
+  const maxH = viewH * (mobile ? (short ? 0.52 : 0.58) : short ? 0.68 : 0.74);
+  // Desktop rest is a tight 3-up so the strip can pull back as one camera.
+  const maxW = viewW * (mobile ? 0.72 : viewW < 1100 ? 0.34 : 0.32);
+  const gap = Math.max(
+    viewW * (mobile ? 0.036 : 0.014),
+    mobile ? 16 : 14,
+  );
 
   const sizes = posters.map((poster) => {
     const scale = Math.min(maxW / poster.width, maxH / poster.height);
@@ -106,7 +97,6 @@ function measureLayout(
     total: slot * posters.length,
     maxPosterW,
     posterH,
-    centerY,
     sizes,
   };
 }
@@ -121,8 +111,7 @@ function placeThumbsY(root: HTMLElement, layout: LayoutMetrics) {
   const activePoster = root.querySelector<HTMLElement>(
     ".graph-poster[data-active='true']",
   );
-  // Prefer the measured active sheet; fall back to optical band centre.
-  let posterBottom = layout.centerY + layout.posterH / 2;
+  let posterBottom = (layout.viewH + layout.posterH) / 2;
   if (activePoster) {
     const rect = activePoster.getBoundingClientRect();
     if (rect.height > 0) {
@@ -147,9 +136,7 @@ function placeThumbsY(root: HTMLElement, layout: LayoutMetrics) {
     probe.remove();
   }
 
-  // Keep a minimum gap so thumbs never collide with the poster frame.
-  const minGap = layout.viewW < 768 ? 28 : 24;
-  if (lowerBound <= posterBottom + minGap) return;
+  if (lowerBound <= posterBottom + 24) return;
   root.style.setProperty(
     "--graph-thumbs-y",
     `${(posterBottom + lowerBound) / 2}px`,
@@ -163,6 +150,8 @@ export function GraphPosterGallery({ posters }: GraphPosterGalleryProps) {
   const sheetRefs = useRef<(HTMLElement | null)[]>([]);
   const thumbsRef = useRef<HTMLDivElement>(null);
   const thumbBtnRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  const aimRef = useRef<HTMLDivElement>(null);
+  const aimSizeRef = useRef({ w: 0, h: 0, lift: 0 });
 
   const layoutRef = useRef<LayoutMetrics | null>(null);
   const offsetRef = useRef(0);
@@ -189,6 +178,8 @@ export function GraphPosterGallery({ posters }: GraphPosterGalleryProps) {
   const lastLayoutSizeRef = useRef({ w: 0, h: 0 });
   const hoverIndexRef = useRef<number | null>(null);
   const transformCacheRef = useRef<string[]>([]);
+  const zoomRef = useRef(1);
+  const zoomClockRef = useRef(0);
 
   const [active, setActive] = useState(0);
   const [ready, setReady] = useState(false);
@@ -214,10 +205,66 @@ export function GraphPosterGallery({ posters }: GraphPosterGalleryProps) {
     rootRef.current?.classList.toggle("is-moving", on);
   }, []);
 
+  const galleryInMotion = useCallback(() => {
+    const settling = settledTargetRef.current != null;
+    const coasting =
+      !draggingRef.current &&
+      !settling &&
+      Math.abs(velocityRef.current) > 18;
+    return (
+      (draggingRef.current && dragMovedRef.current) ||
+      (thumbSwipingRef.current && thumbSwipeMovedRef.current) ||
+      settling ||
+      coasting ||
+      Math.abs(velocityRef.current) > 0.5
+    );
+  }, []);
+
+  const zoomTarget = useCallback(() => {
+    if (reduceMotionRef.current) return 1;
+    return galleryInMotion() ? SCROLL_ZOOM : 1;
+  }, [galleryInMotion]);
+
+  const easeZoom = useCallback(() => {
+    const now = performance.now();
+    const last = zoomClockRef.current;
+    // Pointer-move and the RAF tick can both land in the same frame.
+    if (last && now - last < 4) return;
+    const dt = last ? Math.min(0.032, (now - last) / 1000) : 0.016;
+    zoomClockRef.current = now;
+    const target = zoomTarget();
+    if (reduceMotionRef.current) {
+      zoomRef.current = 1;
+      return;
+    }
+    const rate = target < zoomRef.current ? ZOOM_OUT_RATE : ZOOM_IN_RATE;
+    const t = 1 - Math.exp(-rate * dt);
+    zoomRef.current += (target - zoomRef.current) * t;
+    if (Math.abs(target - zoomRef.current) < ZOOM_EPSILON) {
+      zoomRef.current = target;
+    }
+  }, [zoomTarget]);
+
+  const zoomBusy = useCallback(() => {
+    if (reduceMotionRef.current) return false;
+    return (
+      Math.abs(zoomRef.current - zoomTarget()) > ZOOM_EPSILON ||
+      Math.abs(zoomRef.current - 1) > ZOOM_EPSILON
+    );
+  }, [zoomTarget]);
+
+  /** Pointer/wheel deltas are screen pixels; the strip lives in unscaled space. */
+  const stripDelta = useCallback((screenDelta: number) => {
+    const zoom = reduceMotionRef.current ? 1 : Math.max(0.5, zoomRef.current);
+    return screenDelta / zoom;
+  }, []);
+
   const applyTransforms = useCallback(() => {
     const layout = layoutRef.current;
     const stage = stageRef.current;
     if (!layout || !stage || layout.total <= 0) return;
+
+    easeZoom();
 
     const base = wrap(offsetRef.current, layout.total);
     const center = layout.viewW / 2;
@@ -228,12 +275,26 @@ export function GraphPosterGallery({ posters }: GraphPosterGalleryProps) {
       !draggingRef.current &&
       !settling &&
       Math.abs(velocityRef.current) > 18;
-    const moving = draggingRef.current || settling || coasting;
+    const zooming = zoomBusy();
+    const moving =
+      draggingRef.current || settling || coasting || zooming;
     // Tilt only from real drag/coast velocity — never from snap ease
     // (that was inventing huge velocity and rotating every settle).
     const tilting =
       draggingRef.current ||
       (coasting && Math.abs(velocityRef.current) > 40);
+    const cameraZoom = zoomRef.current;
+    const zoomSpan = Math.max(0.001, 1 - SCROLL_ZOOM);
+    const focusMix = reduceMotionRef.current
+      ? 1
+      : Math.max(0, Math.min(1, (cameraZoom - SCROLL_ZOOM) / zoomSpan));
+    const motionBlur =
+      draggingRef.current || coasting
+        ? Math.min(
+            2.8,
+            (Math.abs(velocityRef.current) * cameraZoom) / 1400,
+          )
+        : 0;
 
     for (let i = 0; i < count; i += 1) {
       const sheet = sheetRefs.current[i];
@@ -248,45 +309,47 @@ export function GraphPosterGallery({ posters }: GraphPosterGalleryProps) {
       }
 
       const focus = 1 - Math.min(dist / (layout.slot * 1.15), 1);
-      const mobile = layout.viewW < 768;
+      const focusScale = 1 - Math.min(dist / layout.slot, 1);
+      const lit = reduceMotionRef.current
+        ? dist < layout.slot * 0.35
+          ? 1
+          : 0
+        : focusScale;
+      const opacity = SIDE_OPACITY + (1 - SIDE_OPACITY) * lit;
+      const restScale = reduceMotionRef.current
+        ? 1
+        : 1 - (1 - SIDE_SCALE) * (1 - focusScale) * focusMix;
+      const scale = restScale * cameraZoom;
+      // Side sheets shrink around their own centre; pull them in so the rest gutter stays even.
+      const restGapPull =
+        reduceMotionRef.current || Math.abs(x) < 0.5
+          ? 0
+          : Math.sign(x) * (1 - restScale) * size.w * 0.5;
+      const visualX = (x - restGapPull) * cameraZoom;
       // Continuous lift while moving; locked whole-pixel when idle to avoid AA shake.
-      // Mobile lifts a touch more so the framed active sheet reads against the dock.
-      const liftPeak = mobile ? 6 : 4;
-      const lift = moving
-        ? focus * liftPeak
-        : dist < layout.slot * 0.35
-          ? liftPeak
-          : 0;
-      const rawX = center + x - size.w / 2;
-      const rawY = layout.centerY - size.h / 2 - lift;
+      const lift =
+        (moving ? focus * 4 : dist < layout.slot * 0.35 ? 4 : 0) * cameraZoom;
+      const rawX = center + visualX - size.w / 2;
+      const rawY = (layout.viewH - size.h) / 2 - lift;
       const translateX = moving ? rawX : Math.round(rawX);
       const translateY = moving ? rawY : Math.round(rawY);
       const rotate = tilting
         ? Math.max(-0.55, Math.min(0.55, -velocityRef.current * 0.0022))
         : 0;
-      // Stronger neighbour dim on mobile — peeks need clearer focus contrast.
-      const opacity = mobile
-        ? 0.42 + focus * 0.58
-        : 0.55 + focus * 0.45;
-      // No non-1 scale when settled — fractional scaled edges AA as light hairlines.
-      // Mobile-only whisper of focus scale while moving (desktop stays translate-only).
-      const scale =
-        mobile && moving && !reduceMotionRef.current
-          ? 0.94 + focus * 0.06
-          : 1;
+      const scaleCss = scale.toFixed(4);
       const transform =
-        Math.abs(rotate) < 0.01 && Math.abs(scale - 1) < 0.001
-          ? `translate3d(${translateX}px, ${translateY}px, 0)`
-          : Math.abs(rotate) < 0.01
-            ? `translate3d(${translateX}px, ${translateY}px, 0) scale(${scale.toFixed(3)})`
-            : `translate3d(${translateX}px, ${translateY}px, 0) rotate(${rotate.toFixed(3)}deg) scale(${scale.toFixed(3)})`;
+        Math.abs(rotate) < 0.01
+          ? `translate3d(${translateX}px, ${translateY}px, 0) scale(${scaleCss})`
+          : `translate3d(${translateX}px, ${translateY}px, 0) rotate(${rotate.toFixed(3)}deg) scale(${scaleCss})`;
 
       if (transformCacheRef.current[i] !== transform) {
         transformCacheRef.current[i] = transform;
         sheet.style.transform = transform;
       }
       sheet.style.opacity = opacity.toFixed(3);
-      sheet.style.setProperty("--graph-focus", focus.toFixed(3));
+      sheet.style.setProperty("--graph-focus", lit.toFixed(3));
+      const blurCss = motionBlur > 0.12 ? `blur(${motionBlur.toFixed(2)}px)` : "";
+      if (sheet.style.filter !== blurCss) sheet.style.filter = blurCss;
       sheet.style.zIndex = String(Math.max(1, Math.round(1 + focus * 8)));
       const isActive = dist < layout.slot * 0.35;
       const activeFlag = isActive ? "true" : "false";
@@ -320,10 +383,40 @@ export function GraphPosterGallery({ posters }: GraphPosterGalleryProps) {
       }
     }
 
+    const aim = aimRef.current;
+    if (aim && count > 0 && layout.slot > 0) {
+      const pad = layout.viewW < 768 ? 8 : AIM_PAD;
+      const focusSize = layout.sizes[nearest]!;
+      const aimLocked = galleryInMotion() || zoomBusy();
+      // Crop marks stay locked through travel and zoom-in, then refit the landed poster.
+      const w = aimLocked && aimSizeRef.current.w > 0
+        ? aimSizeRef.current.w
+        : focusSize.w + pad * 2;
+      const h = aimLocked && aimSizeRef.current.h > 0
+        ? aimSizeRef.current.h
+        : focusSize.h + pad * 2;
+      const focusLift = aimLocked
+        ? aimSizeRef.current.lift
+        : nearestDist < layout.slot * 0.35
+          ? 4
+          : 0;
+      const prev = aimSizeRef.current;
+      if (
+        Math.abs(prev.w - w) > 0.2 ||
+        Math.abs(prev.h - h) > 0.2 ||
+        Math.abs(prev.lift - focusLift) > 0.2
+      ) {
+        aimSizeRef.current = { w, h, lift: focusLift };
+        aim.style.width = `${w.toFixed(2)}px`;
+        aim.style.height = `${h.toFixed(2)}px`;
+        aim.style.setProperty("--graph-aim-lift", `${focusLift.toFixed(2)}px`);
+      }
+    }
+
     // Commit React active only when idle — avoids re-render storms mid-fling.
     syncActiveUi(nearest, !moving);
     setMoving(moving);
-  }, [count, setMoving, syncActiveUi]);
+  }, [count, easeZoom, galleryInMotion, setMoving, syncActiveUi, zoomBusy]);
 
   const snapIndexForOffset = useCallback(
     (offset: number, layout: LayoutMetrics) => {
@@ -343,6 +436,8 @@ export function GraphPosterGallery({ posters }: GraphPosterGalleryProps) {
     }
   }, []);
 
+  const tickRef = useRef<(now: number) => void>(() => {});
+
   const tick = useCallback(
     (now: number) => {
       rafRef.current = 0;
@@ -353,7 +448,7 @@ export function GraphPosterGallery({ posters }: GraphPosterGalleryProps) {
 
       const layout = layoutRef.current;
       if (!layout) {
-        rafRef.current = requestAnimationFrame(tick);
+        rafRef.current = requestAnimationFrame((time) => tickRef.current(time));
         return;
       }
 
@@ -426,26 +521,36 @@ export function GraphPosterGallery({ posters }: GraphPosterGalleryProps) {
 
       const stillMoving =
         draggingRef.current ||
+        (thumbSwipingRef.current && thumbSwipeMovedRef.current) ||
         settledTargetRef.current != null ||
-        Math.abs(velocityRef.current) > 18;
+        Math.abs(velocityRef.current) > 18 ||
+        zoomBusy();
 
       if (stillMoving) {
-        rafRef.current = requestAnimationFrame(tick);
+        rafRef.current = requestAnimationFrame((time) => tickRef.current(time));
       } else {
         // Final idle pass with pixel-snapped transforms.
         applyTransforms();
         syncActiveUi(activeRef.current, true);
         setMoving(false);
+        const root = rootRef.current;
+        if (root && layoutRef.current) {
+          placeThumbsY(root, layoutRef.current);
+        }
       }
     },
-    [applyTransforms, setMoving, snapIndexForOffset, syncActiveUi],
+    [applyTransforms, setMoving, snapIndexForOffset, syncActiveUi, zoomBusy],
   );
+
+  useLayoutEffect(() => {
+    tickRef.current = tick;
+  }, [tick]);
 
   const ensureTick = useCallback(() => {
     if (lightboxOpenRef.current || rafRef.current) return;
     lastTRef.current = performance.now();
-    rafRef.current = requestAnimationFrame(tick);
-  }, [tick]);
+    rafRef.current = requestAnimationFrame((time) => tickRef.current(time));
+  }, []);
 
   const recompute = useCallback(() => {
     const stage = stageRef.current;
@@ -466,6 +571,7 @@ export function GraphPosterGallery({ posters }: GraphPosterGalleryProps) {
     layoutRef.current = measureLayout(posters, rect.width, rect.height);
     const layout = layoutRef.current;
     transformCacheRef.current = [];
+    aimSizeRef.current = { w: 0, h: 0, lift: 0 };
     for (let i = 0; i < count; i += 1) {
       const sheet = sheetRefs.current[i];
       const size = layout.sizes[i];
@@ -478,6 +584,8 @@ export function GraphPosterGallery({ posters }: GraphPosterGalleryProps) {
     offsetRef.current = idx * (layout.slot || 0);
     settledTargetRef.current = null;
     velocityRef.current = 0;
+    zoomRef.current = 1;
+    zoomClockRef.current = 0;
     applyTransforms();
     placeThumbsY(root, layout);
     // Second pass after paint — dock + transforms are fully settled.
@@ -532,6 +640,7 @@ export function GraphPosterGallery({ posters }: GraphPosterGalleryProps) {
         offsetRef.current = offsetRef.current + delta;
         settledTargetRef.current = null;
         velocityRef.current = 0;
+        zoomRef.current = 1;
         applyTransforms();
         syncActiveUi(targetIndex, true);
         setMoving(false);
@@ -550,6 +659,7 @@ export function GraphPosterGallery({ posters }: GraphPosterGalleryProps) {
       const next = ((index % count) + count) % count;
       lightboxOpenRef.current = true;
       stopRaf();
+      zoomRef.current = 1;
       setMoving(false);
       setLightboxIndex(next);
       goToIndex(next, true);
@@ -675,16 +785,19 @@ export function GraphPosterGallery({ posters }: GraphPosterGalleryProps) {
     ) {
       dragMovedRef.current = true;
       setPosterHovering(null);
+      ensureTick();
     }
     if (!dragMovedRef.current) return;
     const now = performance.now();
     const dx = event.clientX - lastXRef.current;
     const dt = Math.max(0.008, (now - lastTRef.current) / 1000);
-    offsetRef.current -= dx;
-    velocityRef.current = -dx / dt;
+    const stripDx = stripDelta(dx);
+    offsetRef.current -= stripDx;
+    velocityRef.current = -stripDx / dt;
     lastXRef.current = event.clientX;
     lastTRef.current = now;
     applyTransforms();
+    ensureTick();
   };
 
   const endDrag = (event: ReactPointerEvent<HTMLDivElement>) => {
@@ -717,13 +830,13 @@ export function GraphPosterGallery({ posters }: GraphPosterGalleryProps) {
       const layout = layoutRef.current;
       if (!layout || layout.slot <= 0 || THUMB_SLOT <= 0) return;
       const scale = layout.slot / THUMB_SLOT;
-      const delta = pixelDx * scale;
+      const delta = stripDelta(pixelDx * scale);
       settledTargetRef.current = null;
       offsetRef.current += delta;
       velocityRef.current = dt > 0 ? delta / dt : 0;
       applyTransforms();
     },
-    [applyTransforms],
+    [applyTransforms, stripDelta],
   );
 
   /** Touch/pen swipe only — mouse uses click + wheel, no drag scrub. */
@@ -764,6 +877,7 @@ export function GraphPosterGallery({ posters }: GraphPosterGalleryProps) {
       }
       rootRef.current?.classList.add("is-dragging");
       setMoving(true);
+      ensureTick();
     }
     if (!thumbSwipeMovedRef.current) return;
     const now = performance.now();
@@ -814,7 +928,7 @@ export function GraphPosterGallery({ posters }: GraphPosterGalleryProps) {
       if (absX < 0.5 && absY < 0.5) return;
       if (absY > absX * 1.35) return;
       event.preventDefault();
-      const delta = absX >= absY ? event.deltaX : event.deltaY;
+      const delta = stripDelta(absX >= absY ? event.deltaX : event.deltaY);
       settledTargetRef.current = null;
       if (fromThumbs) {
         const layout = layoutRef.current;
@@ -839,7 +953,7 @@ export function GraphPosterGallery({ posters }: GraphPosterGalleryProps) {
       stage.removeEventListener("wheel", onStageWheel);
       thumbs?.removeEventListener("wheel", onThumbWheel);
     };
-  }, [applyTransforms, ensureTick]);
+  }, [applyTransforms, ensureTick, stripDelta]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -945,7 +1059,7 @@ export function GraphPosterGallery({ posters }: GraphPosterGalleryProps) {
                   decoding="async"
                   loading={eagerAround.has(index) ? "eager" : "lazy"}
                   fetchPriority={index === active ? "high" : "low"}
-                  sizes="(max-width: 767px) 62vw, 44vw"
+                  sizes="(max-width: 767px) 82vw, 44vw"
                 />
                 {poster.hoverSrc ? (
                   // eslint-disable-next-line @next/next/no-img-element
@@ -959,7 +1073,7 @@ export function GraphPosterGallery({ posters }: GraphPosterGalleryProps) {
                     decoding="async"
                     loading={eagerAround.has(index) ? "eager" : "lazy"}
                     fetchPriority="low"
-                    sizes="(max-width: 767px) 62vw, 44vw"
+                    sizes="(max-width: 767px) 82vw, 44vw"
                     style={{ opacity: 0, transition: "opacity 70ms ease-out" }}
                     aria-hidden
                   />
@@ -976,6 +1090,12 @@ export function GraphPosterGallery({ posters }: GraphPosterGalleryProps) {
             </figure>
           );
         })}
+        <div ref={aimRef} className="graph-gallery__aim" aria-hidden="true">
+          <span className="graph-gallery__aim-corner graph-gallery__aim-corner--tl" />
+          <span className="graph-gallery__aim-corner graph-gallery__aim-corner--tr" />
+          <span className="graph-gallery__aim-corner graph-gallery__aim-corner--bl" />
+          <span className="graph-gallery__aim-corner graph-gallery__aim-corner--br" />
+        </div>
       </div>
 
       <nav className="graph-gallery__index" aria-label={messages.a11y.graphGallery}>
@@ -1002,10 +1122,10 @@ export function GraphPosterGallery({ posters }: GraphPosterGalleryProps) {
             >
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
-                src={poster.src}
+                src={poster.thumbSrc}
                 alt=""
-                width={poster.width}
-                height={poster.height}
+                width={120}
+                height={160}
                 draggable={false}
                 decoding="async"
                 loading={Math.abs(index - active) <= 2 ? "eager" : "lazy"}

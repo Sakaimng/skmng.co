@@ -6,6 +6,7 @@ import { ShopExperience } from "@/components/ShopExperience";
 import { SrPageIntro } from "@/components/SrOnlySeo";
 import { inprntShop } from "@/lib/inprnt";
 import { SHOP_PUBLIC } from "@/lib/nav";
+import { bilingualAlternates } from "@/lib/seoAlternates";
 import { defaultOgImagePath, defaultOgImageSize, siteUrl } from "@/lib/site";
 
 export const metadata: Metadata = SHOP_PUBLIC
@@ -13,7 +14,7 @@ export const metadata: Metadata = SHOP_PUBLIC
       title: "Shop",
       description:
         "Prints by SKMNG — browse on this site; checkout is handled on INPRNT.",
-      alternates: { canonical: "/shop" },
+      alternates: bilingualAlternates("/shop"),
       openGraph: {
         title: "Shop | SKMNG",
         description:
@@ -46,7 +47,7 @@ export default function ShopPage() {
   }
 
   return (
-    <main className="shop-page-main overflow-x-hidden bg-background">
+    <main className="shop-page-main overflow-x-clip bg-background">
       <SrPageIntro
         heading="Shop"
         paragraphs={[

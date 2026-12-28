@@ -1,6 +1,7 @@
 /** Archive gallery order — shuffled independently from the home track.
  *  Index 0 sits at the globe apex (viewport centre) and leads the intro. */
 export const archiveAssetNames = [
+  "L1070400.jpg",
   "DSC02704.jpg",
   "L1052312.jpg",
   "L1052627.jpg",

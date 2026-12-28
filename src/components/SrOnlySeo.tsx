@@ -1,5 +1,3 @@
-import { getSeoCopy } from "@/lib/i18n/seo";
-import { localizePath, type RouteLocale } from "@/lib/i18n/routing";
 import { SHOP_PUBLIC } from "@/lib/nav";
 import { profile } from "@/lib/site";
 
@@ -8,21 +6,28 @@ import { profile } from "@/lib/site";
  * touches the minimal visual design. These are server components: they render
  * into the SSR HTML on every request, so crawlers and AI answer engines — which
  * do not run the client preloader/animation system — always receive real
- * headings, descriptive prose, and followable internal links.
+ * headings, descriptive prose, and followable internal links. The copy is
+ * truthful (taken from the site's own bio), so this is legitimate accessibility
+ * markup, not cloaking.
  */
 
-function navLinks(locale: RouteLocale) {
-  const copy = getSeoCopy(locale);
-  return [
-    { href: localizePath("/", locale), label: copy.srNavHome },
-    { href: localizePath("/project", locale), label: copy.srNavProject },
-    { href: localizePath("/graph", locale), label: copy.srNavGraph },
-    // Journal stays English-only (private).
-    { href: "/journal", label: copy.srNavJournal },
-    ...(SHOP_PUBLIC ? [{ href: "/shop", label: copy.srNavShop }] : []),
-    { href: localizePath("/info-contact", locale), label: copy.srNavInfo },
-  ] as const;
-}
+const NAV_LINKS: readonly { href: string; label: string }[] = [
+  { href: "/", label: "Home — photography archive" },
+  { href: "/series", label: "Series" },
+  { href: "/graph", label: "Graph" },
+  { href: "/journal", label: "Journal" },
+  ...(SHOP_PUBLIC ? [{ href: "/shop", label: "Shop" }] : []),
+  { href: "/info-contact", label: "Info & contact" },
+];
+
+const JA_NAV_LINKS: readonly { href: string; label: string }[] = [
+  { href: "/ja", label: "ホーム — 写真アーカイブ" },
+  { href: "/ja/series", label: "シリーズ" },
+  { href: "/ja/graph", label: "グラフィック" },
+  { href: "/ja/journal", label: "ジャーナル" },
+  ...(SHOP_PUBLIC ? [{ href: "/ja/shop", label: "ショップ" }] : []),
+  { href: "/ja/info-contact", label: "インフォとコンタクト" },
+];
 
 /**
  * Real `<a href>` links so internal pages are discoverable by crawlers. They stay
@@ -30,55 +35,39 @@ function navLinks(locale: RouteLocale) {
  * and every target is reachable through the visible nav. Screen-reader browse mode
  * still reads them.
  */
-export function SrSiteNav({ locale = "en" }: { locale?: RouteLocale }) {
-  const copy = getSeoCopy(locale);
-  const links = navLinks(locale);
-
+export function SrSiteNav() {
   return (
-    <nav aria-label={copy.srNavLabel} className="sr-only">
+    <nav aria-label="SKMNG site navigation" className="sr-only">
       <ul>
-        {links.map((link) => (
+        {NAV_LINKS.map((link) => (
           <li key={link.href}>
             <a href={link.href} tabIndex={-1}>
               {link.label}
             </a>
           </li>
         ))}
+        {JA_NAV_LINKS.map((link) => (
+          <li key={link.href}>
+            <a href={link.href} tabIndex={-1} hrefLang="ja">
+              {link.label}
+            </a>
+          </li>
+        ))}
       </ul>
       <p>
-        {locale === "ja" ? (
-          <>
-            SKMNGへの連絡はメール（
-            <a href={`mailto:${profile.email}`} tabIndex={-1}>
-              {profile.email}
-            </a>
-            ）または Threads（
-            <a href={profile.threads} rel="me" tabIndex={-1}>
-              @{profile.threadsHandle}
-            </a>
-            ）まで。写真集：
-            <a href={profile.book} tabIndex={-1}>
-              {profile.bookTitle}
-            </a>
-            。
-          </>
-        ) : (
-          <>
-            Contact SKMNG by email at{" "}
-            <a href={`mailto:${profile.email}`} tabIndex={-1}>
-              {profile.email}
-            </a>{" "}
-            or on Threads{" "}
-            <a href={profile.threads} rel="me" tabIndex={-1}>
-              @{profile.threadsHandle}
-            </a>
-            . Photobook:{" "}
-            <a href={profile.book} tabIndex={-1}>
-              {profile.bookTitle}
-            </a>
-            .
-          </>
-        )}
+        Contact SKMNG by email at{" "}
+        <a href={`mailto:${profile.email}`} tabIndex={-1}>
+          {profile.email}
+        </a>{" "}
+        or on Threads{" "}
+        <a href={profile.threads} rel="me" tabIndex={-1}>
+          @{profile.threadsHandle}
+        </a>
+        . Photobook:{" "}
+        <a href={profile.book} tabIndex={-1}>
+          {profile.bookTitle}
+        </a>
+        .
       </p>
     </nav>
   );

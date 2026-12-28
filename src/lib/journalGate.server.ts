@@ -52,14 +52,17 @@ export async function grantJournalAccess() {
     httpOnly: true,
     sameSite: "lax",
     secure: process.env.NODE_ENV === "production",
-    path: "/journal",
+    path: "/",
     maxAge: COOKIE_MAX_AGE_S,
   });
 }
 
 export function safeJournalPath(value: string) {
-  if (!value.startsWith("/journal")) return "/journal";
-  if (value.startsWith("//") || value.includes("\\") || value.includes("://"))
-    return "/journal";
-  return value;
+  const japanese = value === "/ja/journal" || value.startsWith("/ja/journal/");
+  const path = japanese ? value.slice(3) : value;
+  const fallback = japanese ? "/ja/journal" : "/journal";
+  if (!path.startsWith("/journal")) return fallback;
+  if (path.startsWith("//") || path.includes("\\") || path.includes("://"))
+    return fallback;
+  return japanese ? `/ja${path}` : path;
 }

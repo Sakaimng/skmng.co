@@ -131,45 +131,13 @@
 .project-gallery__toggle-button {
   opacity: 0;
   pointer-events: none;
-  font-size: calc(1rem * var(--lang-ui-scale));
-  padding: 0.4rem 0.7rem;
-  border-radius: var(--glass-radius-control);
-  background: var(--glass-tint-clear);
-  border: 1px solid var(--glass-border);
-  box-shadow: var(--glass-shadow);
-  -webkit-backdrop-filter: blur(var(--glass-blur-thin)) saturate(var(--glass-saturate));
-  backdrop-filter: blur(var(--glass-blur-thin)) saturate(var(--glass-saturate));
-  transition:
-    transform var(--duration-press) var(--ease-standard),
-    background-color var(--duration-glass) var(--ease-fluid),
-    opacity var(--duration-glass) var(--ease-fluid);
-}
-
-.project-gallery__toggle-button:active {
-  transform: scale(0.97);
-}
-
-/* The French name is much longer than "Slider"; size only that control. */
-html[lang="fr"] .project-gallery__toggle-button[data-pg-toggle="slider"],
-html[data-locale="fr"] .project-gallery__toggle-button[data-pg-toggle="slider"] {
-  font-size: calc(1rem * 0.64);
-}
-
-/* List / Slider match the nav links (1rem) in Traditional Chinese. */
-html[lang="zh-Hant"] .project-gallery__toggle-button,
-html[data-locale="zh-Hant"] .project-gallery__toggle-button {
   font-size: 1rem;
+  transition: opacity var(--duration-glass) var(--ease-fluid);
 }
 
 .project-gallery__crosshair-label,
   .project-gallery__crosshair-label > span,
-.live-indicator > .site-chrome-text {
-  font-size: calc(1rem * var(--lang-ui-scale));
-}
-
-/* ONLINE matches the language toggle (1rem) in Traditional Chinese. */
-html[lang="zh-Hant"] .live-indicator > .site-chrome-text,
-html[data-locale="zh-Hant"] .live-indicator > .site-chrome-text {
+.live-indicator > .live-indicator-label {
   font-size: 1rem;
 }
 
@@ -558,13 +526,6 @@ html[data-locale="zh-Hant"] .live-indicator > .site-chrome-text {
   left: var(--pc-pad);
   z-index: 40;
   line-height: 1.2;
-  padding: 0.4rem 0.65rem;
-  border-radius: var(--glass-radius-control);
-  background: var(--glass-tint-clear);
-  border: 1px solid var(--glass-border);
-  box-shadow: var(--glass-shadow);
-  -webkit-backdrop-filter: blur(var(--glass-blur-thin)) saturate(var(--glass-saturate));
-  backdrop-filter: blur(var(--glass-blur-thin)) saturate(var(--glass-saturate));
 }
 
 .project-case__veil {
@@ -616,23 +577,18 @@ html[data-locale="zh-Hant"] .live-indicator > .site-chrome-text {
   max-width: 70vw;
   flex: none;
   white-space: nowrap;
-  padding: 0.35rem 0.6rem;
-  border-radius: var(--glass-radius-control);
-  background: var(--glass-tint-clear);
-  border: 1px solid var(--glass-border);
-  box-shadow: var(--glass-shadow);
-  -webkit-backdrop-filter: blur(var(--glass-blur-thin)) saturate(var(--glass-saturate));
-  backdrop-filter: blur(var(--glass-blur-thin)) saturate(var(--glass-saturate));
+}
+
+.project-case__next-cue-row {
+  display: flex;
+  align-items: center;
+  gap: var(--pc-gap);
+  width: 100%;
+  min-width: 0;
 }
 
 .project-case__prev-cue .project-case__cue-label {
-  /* Keep the gradient-fill text treatment; no glass plate here. */
-  padding: 0;
-  border: 0;
-  box-shadow: none;
-  background: none;
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
+  /* Keep the gradient-fill text treatment. */
   background-clip: text;
   -webkit-background-clip: text;
   color: transparent;
@@ -741,49 +697,11 @@ html[data-locale="zh-Hant"] .live-indicator > .site-chrome-text {
   .project-case__mobile-nav button {
     margin: 0;
     min-height: 44px;
-    padding: 0.45rem 0.75rem;
-    border: 1px solid var(--glass-border);
-    border-radius: var(--glass-radius-capsule);
-    background: var(--glass-tint-clear);
-    box-shadow: var(--glass-shadow);
-    -webkit-backdrop-filter: blur(var(--glass-blur-thin)) saturate(var(--glass-saturate));
-    backdrop-filter: blur(var(--glass-blur-thin)) saturate(var(--glass-saturate));
+    padding: 0;
+    border: 0;
+    background: transparent;
     line-height: 1;
     cursor: pointer;
-    transition: transform var(--duration-press) var(--ease-standard);
-  }
-
-  .project-case__mobile-nav button:active {
-    transform: scale(0.97);
-  }
-}
-
-/* The dock light/dark label renders at 1rem in every language, so the page
-   label in the pill (and its Close twin) uses the same size everywhere. */
-@media (max-width: 767px) {
-  html:is([lang], [data-locale]) .mobile-nav-dock__bar-word[data-fit] {
-    font-size: 1rem;
-  }
-}
-
-/* English and French uppercase on mobile matches the dock light/dark label,
-   which renders at 1rem. CJK locales keep their own sizes. */
-@media (max-width: 767px) {
-  html:is([lang="en"], [data-locale="en"], [lang="fr"], [data-locale="fr"]) {
-    --lang-ui-scale: 1;
-  }
-
-  html:is([lang="en"], [data-locale="en"], [lang="fr"], [data-locale="fr"]) .info-about {
-    --info-label: 1rem;
-  }
-
-  html:is([lang="en"], [data-locale="en"], [lang="fr"], [data-locale="fr"]) .mobile-nav-dock__bar-word[data-fit],
-  html:is([lang="en"], [data-locale="en"], [lang="fr"], [data-locale="fr"]) .project-gallery__toggle-button[data-pg-toggle],
-  html:is([lang="en"], [data-locale="en"], [lang="fr"], [data-locale="fr"]) .mobile-nav-dock__label,
-  html:is([lang="en"], [data-locale="en"], [lang="fr"], [data-locale="fr"]) .mobile-nav-dock__label *,
-  html:is([lang="en"], [data-locale="en"], [lang="fr"], [data-locale="fr"]) .mobile-nav-dock__social-label,
-  html:is([lang="en"], [data-locale="en"], [lang="fr"], [data-locale="fr"]) .mobile-nav-dock__social-label * {
-    font-size: 1rem;
   }
 }
 

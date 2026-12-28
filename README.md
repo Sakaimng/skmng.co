@@ -1,37 +1,36 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# SKMNG.CO
 
-## Getting Started
+Photography and graphic-design portfolio for [skmng.co](https://skmng.co), by Kai Ming Wong (WONG KAI MING).
 
-First, run the development server:
+## Stack
+
+- Next.js 16 App Router, React 19, Tailwind CSS 4, GSAP
+- English URLs are unprefixed; Japanese is crawlable under `/ja`
+- 繁體中文, 한국어, and Français switch client-side
+- Images stay unoptimised (`images.unoptimized`) and cold visits use AVIF/WebP files in `public/derived/`
+
+## Local development
 
 ```bash
+npm install
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+The dev server binds to `127.0.0.1`. Port 3000 is the default; use another port if it is already taken.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Scripts
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+| Command | Purpose |
+| --- | --- |
+| `npm run dev` | Development server |
+| `npm run build` | Generate manifests, then `next build` |
+| `npm start` | Production server |
+| `npm run lint` | ESLint |
+| `npx tsc --noEmit` | Type-check |
+| `npm run test:smoke` | Playwright smoke against a running production server |
 
-## Learn More
+## Deployment
 
-To learn more about Next.js, take a look at the following resources:
+Vercel functions are pinned to Tokyo (`hnd1`) in `vercel.json`. Master archives (`raw-assets/`, `raw-graph/`) and `BLOGS/` stay in git and are excluded from the Vercel upload via `.vercelignore`.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
-# skmng.co
+Do not re-enable Vercel Image Optimisation unless quota and billing are confirmed healthy (`NEXT_PUBLIC_VERCEL_IMAGE_OPTIMIZATION=1`).
