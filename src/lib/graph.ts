@@ -37,6 +37,8 @@ export function graphPosterTitle(file: string) {
     .replace(/\.[^.]+$/, "")
     // Drop trailing camera / export dates: "20261127", "2026-11-27"
     .replace(/[\s_-]*\d{4}[-_]?\d{2}[-_]?\d{2}$/, "")
+    // Drop print-export size tags, keep A1 so two Fleur sheets stay distinct.
+    .replace(/\s*[_-]?\s*\d+\s*[x×]\s*\d+\s*mm$/i, "")
     .trim();
   return base.replace(/\sx\s/gi, " × ");
 }

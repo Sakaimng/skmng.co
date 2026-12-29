@@ -147,8 +147,16 @@ body[data-archive-lightbox-guard="1"] .sb-archive {
   pointer-events: auto;
 }
 
-.sb-stage[data-intro="running"] {
+.sb-stage[data-intro="running"],
+.sb-stage[data-returning="1"] {
   pointer-events: none;
+}
+
+/* Cover the camera jump between shuffle-out and shuffle-in. */
+.sb-stage[data-return-swap="1"] .sb-world-card__visual,
+.sb-stage[data-return-swap="1"] .sb-world-card__meta,
+.sb-stage[data-return-swap="1"] .sb-world-plus {
+  opacity: 0 !important;
 }
 
 /* Radial intro — hide frames until GSAP opacity takes over (inline wins). */
@@ -259,22 +267,55 @@ body[data-archive-lightbox-guard="1"] .sb-archive {
   will-change: transform;
 }
 
+/* Ease dim in and out so peer photos do not flash when idle dim or hover
+   starts, or when the pointer crosses a gap between cards. */
+.sb-stage[data-intro="done"] .sb-world-card__visual,
+.sb-stage[data-intro="done"] .sb-world-card__meta,
+.sb-stage[data-intro="done"] .sb-world-plus {
+  transition: opacity 0.45s var(--ease-fluid, ease);
+}
+
+/* After the idle-dim transition so GSAP opacity is not eased for 0.45s.
+   The later rule previously won on equal specificity and left cards visible
+   when the camera jumped back to the intro landing. */
+.sb-stage[data-returning="1"] .sb-world-card__visual,
+.sb-stage[data-returning="1"] .sb-world-card__meta,
+.sb-stage[data-returning="1"] .sb-world-plus,
+.sb-stage[data-return-swap="1"] .sb-world-card__visual,
+.sb-stage[data-return-swap="1"] .sb-world-card__meta,
+.sb-stage[data-return-swap="1"] .sb-world-plus {
+  transition: none;
+}
+
+/*
+ * Idle: dim every photo except the opening centre card. Applied on desktop
+ * and mobile. Hover / keyboard below can still lift one card.
+ */
+.sb-stage[data-intro="done"]:not([data-moving="1"]) .sb-world-card__visual,
+.sb-stage[data-intro="done"]:not([data-moving="1"]) .sb-world-card__meta,
+.sb-stage[data-intro="done"]:not([data-moving="1"]) .sb-world-plus {
+  opacity: 0.16;
+}
+
+.sb-stage[data-intro="done"]:not([data-moving="1"]) .sb-world-card[data-apex="1"] .sb-world-card__visual,
+.sb-stage[data-intro="done"]:not([data-moving="1"]) .sb-world-card[data-apex="1"] .sb-world-card__meta {
+  opacity: 1;
+}
+
+.sb-stage[data-intro="done"][data-moving="1"] .sb-world-card__visual,
+.sb-stage[data-intro="done"][data-moving="1"] .sb-world-card__meta,
+.sb-stage[data-intro="done"][data-moving="1"] .sb-world-plus {
+  opacity: 1;
+}
+
 /*
  * Hover / keyboard dim — desktop fine-pointer only (same idea as the old
  * archive grid). Disabled on touch / coarse pointers and narrow viewports so
  * a tap cannot leave sticky dimmed peers.
  */
 @media (hover: hover) and (pointer: fine) and (min-width: 768px) {
-  /* Ease dim in and out so peer photos do not flash when hover starts or
-     the pointer crosses a gap between cards. */
-  .sb-stage[data-intro="done"] .sb-world-card__visual,
-  .sb-stage[data-intro="done"] .sb-world-card__meta,
-  .sb-stage[data-intro="done"] .sb-world-plus {
-    transition: opacity 0.45s var(--ease-fluid, ease);
-  }
-
-  .sb-stage[data-intro="done"]:not([data-moving="1"]):has(.sb-world-card__hit:hover) .sb-world-card__visual,
-  .sb-stage[data-intro="done"]:not([data-moving="1"]):has(.sb-world-card__hit:hover) .sb-world-card__meta,
+  .sb-stage[data-intro="done"]:not([data-moving="1"]):has(.sb-world-card__hit:hover) .sb-world-card .sb-world-card__visual,
+  .sb-stage[data-intro="done"]:not([data-moving="1"]):has(.sb-world-card__hit:hover) .sb-world-card .sb-world-card__meta,
   .sb-stage[data-intro="done"]:not([data-moving="1"]):has(.sb-world-card__hit:hover) .sb-world-plus {
     opacity: 0.16;
   }
@@ -284,15 +325,17 @@ body[data-archive-lightbox-guard="1"] .sb-archive {
     opacity: 1;
   }
 
-  /* Keyboard: dim peers while a card hit is focus-visible (no pointer hover). */
-  .sb-stage[data-intro="done"]:not([data-moving="1"]):focus-within:not(:has(.sb-world-card__hit:hover)) .sb-world-card__visual,
-  .sb-stage[data-intro="done"]:not([data-moving="1"]):focus-within:not(:has(.sb-world-card__hit:hover)) .sb-world-card__meta,
-  .sb-stage[data-intro="done"]:not([data-moving="1"]):focus-within:not(:has(.sb-world-card__hit:hover)) .sb-world-plus {
+  /* Keyboard: dim peers only while a card hit is actually focus-visible.
+     Lightbox close restores mouse focus without :focus-visible, so idle dim
+     can keep the opening centre card bright. */
+  .sb-stage[data-intro="done"]:not([data-moving="1"]):has(.sb-world-card__hit:focus-visible):not(:has(.sb-world-card__hit:hover)) .sb-world-card .sb-world-card__visual,
+  .sb-stage[data-intro="done"]:not([data-moving="1"]):has(.sb-world-card__hit:focus-visible):not(:has(.sb-world-card__hit:hover)) .sb-world-card .sb-world-card__meta,
+  .sb-stage[data-intro="done"]:not([data-moving="1"]):has(.sb-world-card__hit:focus-visible):not(:has(.sb-world-card__hit:hover)) .sb-world-plus {
     opacity: 0.16;
   }
 
-  .sb-stage[data-intro="done"]:not([data-moving="1"]):focus-within:not(:has(.sb-world-card__hit:hover)) .sb-world-card:has(> .sb-world-card__hit:focus-visible) .sb-world-card__visual,
-  .sb-stage[data-intro="done"]:not([data-moving="1"]):focus-within:not(:has(.sb-world-card__hit:hover)) .sb-world-card:has(> .sb-world-card__hit:focus-visible) .sb-world-card__meta {
+  .sb-stage[data-intro="done"]:not([data-moving="1"]):has(.sb-world-card__hit:focus-visible):not(:has(.sb-world-card__hit:hover)) .sb-world-card:has(> .sb-world-card__hit:focus-visible) .sb-world-card__visual,
+  .sb-stage[data-intro="done"]:not([data-moving="1"]):has(.sb-world-card__hit:focus-visible):not(:has(.sb-world-card__hit:hover)) .sb-world-card:has(> .sb-world-card__hit:focus-visible) .sb-world-card__meta {
     opacity: 1;
   }
 }
@@ -302,20 +345,6 @@ body[data-archive-lightbox-guard="1"] .sb-archive {
   .sb-stage .sb-world-card__meta,
   .sb-stage .sb-world-plus {
     transition: none;
-  }
-}
-
-@media (hover: none), (pointer: coarse), (max-width: 767px) {
-  .sb-stage .sb-world-card__visual,
-  .sb-stage .sb-world-card__meta,
-  .sb-stage .sb-world-plus {
-    transition: none;
-  }
-
-  .sb-stage[data-intro="done"] .sb-world-card__visual,
-  .sb-stage[data-intro="done"] .sb-world-card__meta,
-  .sb-stage[data-intro="done"] .sb-world-plus {
-    opacity: 1;
   }
 }
 

@@ -70,21 +70,25 @@ const MOBILE_ACTIVITY_ATTACK = 0.35;
 const MOBILE_ACTIVITY_RELEASE = 0.12;
 const MOBILE_VEL_DECAY = 0.9;
 const DESKTOP_VEL_DECAY = 0.9;
-/** Below this coast speed, pan may be considered idle (snap still waits for quiet). */
+/** Below this coast speed, pan may be considered idle (return still waits for quiet). */
 const IDLE_SNAP_VEL_EPS = 0.05;
-/** Finish the idle snap once this close to the card centre (world units). */
+/** Treat the camera as already landed once this close to the opening centre. */
 const IDLE_SNAP_POS_EPS = 0.4;
 /**
- * How long input + coast must stay quiet before snap arms. Longer than
- * INPUT_HOLD_MS so trackpad ticks / swipe micro-pauses never yank the camera.
+ * How long input + coast must stay quiet before the idle return arms. Longer
+ * than INPUT_HOLD_MS so trackpad ticks / swipe micro-pauses never interrupt.
  */
 const IDLE_SNAP_QUIET_MS = 380;
 const MOBILE_IDLE_SNAP_QUIET_MS = 560;
-/** Scroll-activity must drain below this before snap can start. */
+/** Scroll-activity must drain below this before the idle return can start. */
 const IDLE_SNAP_ACTIVITY_EPS = 0.025;
-/** Soft pull toward the nearest card — only after idle is confirmed. */
-const IDLE_SNAP_EASE = 0.1;
-const MOBILE_IDLE_SNAP_EASE = 0.12;
+/** Shuffle-fade out of the browsed field. */
+const IDLE_RETURN_OUT_S = 0.2;
+const IDLE_RETURN_OUT_STAGGER_S = 0.008;
+/** Shuffle-fade back into the opening landing field. */
+const IDLE_RETURN_IN_S = 0.26;
+const IDLE_RETURN_IN_STAGGER_S = 0.009;
+const IDLE_RETURN_HOLD_S = 0.02;
 /** Wheel/trackpad dampening (1 = 1:1 with device delta after scale fix). */
 const WHEEL_PAN_GAIN = 0.55;
 /** Finger travel → camera travel multiplier on touch pans. */
@@ -210,43 +214,8 @@ function focusFromCam(
   };
 }
 
-/**
- * Nearest occupied grid card centre to a world-space focus point. Empty cells
- * (past `imageCount`) are skipped so idle snap never lands on a hole.
- */
-function nearestOccupiedCardCenter(
-  focusX: number,
-  focusY: number,
-  cols: number,
-  rows: number,
-  imageCount: number,
-) {
-  if (imageCount <= 0 || cols <= 0 || rows <= 0) return null;
-  const gx0 = Math.round((focusX - CARD_W / 2) / CELL_W);
-  const gy0 = Math.round((focusY - CARD_H / 2) / CELL_H);
-  let bestX = gx0 * CELL_W + CARD_W / 2;
-  let bestY = gy0 * CELL_H + CARD_H / 2;
-  let bestDist = Infinity;
-  let found = false;
-  for (let dy = -2; dy <= 2; dy += 1) {
-    for (let dx = -2; dx <= 2; dx += 1) {
-      const gx = gx0 + dx;
-      const gy = gy0 + dy;
-      const index = wrapMod(gy, rows) * cols + wrapMod(gx, cols);
-      if (index >= imageCount) continue;
-      const cx = gx * CELL_W + CARD_W / 2;
-      const cy = gy * CELL_H + CARD_H / 2;
-      const dist = (cx - focusX) ** 2 + (cy - focusY) ** 2;
-      if (dist < bestDist) {
-        bestDist = dist;
-        bestX = cx;
-        bestY = cy;
-        found = true;
-      }
-    }
-  }
-  return found ? { x: bestX, y: bestY } : null;
-}
+/** World-space centre of the opening apex card (index 0 at the origin). */
+const APEX_CARD_CENTER = { x: CARD_W / 2, y: CARD_H / 2 };
 
 function computeCols(count: number) {
   if (count <= 6) return Math.max(2, count);
@@ -455,6 +424,9 @@ export function ArchiveInfiniteWorld({
   const lastInputAtRef = useRef(0);
   /** `performance.now()` when quiet idle first held; 0 = not armed. */
   const idleSnapQuietSinceRef = useRef(0);
+  const idleReturnActiveRef = useRef(false);
+  const idleReturnGenRef = useRef(0);
+  const idleReturnTlRef = useRef<gsap.core.Timeline | null>(null);
   const enabledRef = useRef(enabled);
   const visibleKeyRef = useRef("");
   const syncBucketRef = useRef("");
@@ -485,16 +457,7 @@ export function ArchiveInfiniteWorld({
     () => Math.max(1, Math.ceil(images.length / cols)),
     [images.length, cols],
   );
-  const layoutRef = useRef({
-    cols,
-    rows,
-    imageCount: images.length,
-  });
   const interactionEnabled = enabled && introDone;
-
-  useLayoutEffect(() => {
-    layoutRef.current = { cols, rows, imageCount: images.length };
-  }, [cols, rows, images.length]);
 
   const bindCardRef = useCallback((key: string, el: HTMLElement | null) => {
     if (!el) {
@@ -651,7 +614,11 @@ export function ArchiveInfiniteWorld({
         `scale(${cardScale.toFixed(3)})`;
       // Depth order comes from the shared preserve-3d context. Per-frame
       // z-index writes forced WebKit to rebuild its layer tree every frame.
-      if (entry.visual && transform !== entry.lastTransform) {
+      if (
+        entry.visual &&
+        (transform !== entry.lastTransform ||
+          entry.visual.style.transform !== transform)
+      ) {
         entry.visual.style.transform = transform;
         entry.lastTransform = transform;
       }
@@ -674,11 +641,71 @@ export function ArchiveInfiniteWorld({
     paintCards();
   }, [paintCamera, paintCards]);
 
+  const clearIdleReturnStyles = useCallback(() => {
+    const stage = stageRef.current;
+    idleReturnTlRef.current?.kill();
+    idleReturnTlRef.current = null;
+    if (!stage) return;
+    const cards = stage.querySelectorAll<HTMLElement>(".sb-world-card");
+    const fades = stage.querySelectorAll<HTMLElement>(
+      ".sb-world-card__visual, .sb-world-card__meta, .sb-world-plus",
+    );
+    gsap.killTweensOf([...cards, ...fades]);
+    // Card roots own the shuffle pose. Visual transforms belong to the globe
+    // paint cache — clearing them leaves lastTransform stale and the field
+    // snaps back to the intro landing on the next forced paint.
+    gsap.set(cards, { clearProps: "transform" });
+    gsap.set(fades, { clearProps: "opacity" });
+    stage.removeAttribute("data-returning");
+    stage.removeAttribute("data-return-swap");
+  }, []);
+
+  const seatLanding = useCallback(() => {
+    const { w, h } = viewportRef.current;
+    if (w <= 0 || h <= 0) return;
+    scrollScaleRef.current = SCALE_IDLE;
+    scrollActivityRef.current = 0;
+    userScrolledRef.current = false;
+    velRef.current.x = 0;
+    velRef.current.y = 0;
+    const next = camToCenterFocus(
+      APEX_CARD_CENTER.x,
+      APEX_CARD_CENTER.y,
+      w,
+      h,
+      SCALE_IDLE,
+    );
+    camRef.current.x = next.x;
+    camRef.current.y = next.y;
+  }, []);
+
+  const collectReturnTargets = useCallback(() => {
+    const cards: HTMLElement[] = [];
+    const fades: HTMLElement[] = [];
+    for (const entry of cardElsRef.current.values()) {
+      if (entry.root.style.visibility === "hidden") continue;
+      cards.push(entry.root);
+      if (entry.visual) fades.push(entry.visual);
+      const meta = entry.root.querySelector<HTMLElement>(".sb-world-card__meta");
+      if (meta) fades.push(meta);
+    }
+    const stage = stageRef.current;
+    const pluses = stage
+      ? [...stage.querySelectorAll<HTMLElement>(".sb-world-plus")].filter(
+          (el) => el.style.visibility !== "hidden",
+        )
+      : [];
+    return { cards, fades, pluses };
+  }, []);
+
   const freezeMotion = useCallback(() => {
     if (rafRef.current) {
       cancelAnimationFrame(rafRef.current);
       rafRef.current = 0;
     }
+    idleReturnGenRef.current += 1;
+    idleReturnActiveRef.current = false;
+    clearIdleReturnStyles();
     touchPanningRef.current = false;
     velRef.current.x = 0;
     velRef.current.y = 0;
@@ -687,9 +714,201 @@ export function ArchiveInfiniteWorld({
     // Hold the current zoom frame — animating scale under the lightbox blur
     // makes backdrop-filter shimmer.
     paintSettled();
-  }, [paintSettled, setMoving]);
+  }, [clearIdleReturnStyles, paintSettled, setMoving]);
 
   const scheduleRef = useRef<() => void>(() => {});
+
+  const startIdleReturn = useCallback(() => {
+    if (idleReturnActiveRef.current) return;
+    const { w, h } = viewportRef.current;
+    if (w <= 0 || h <= 0) return;
+
+    const target = camToCenterFocus(
+      APEX_CARD_CENTER.x,
+      APEX_CARD_CENTER.y,
+      w,
+      h,
+      SCALE_IDLE,
+    );
+    const dist = Math.hypot(
+      target.x - camRef.current.x,
+      target.y - camRef.current.y,
+    );
+    if (dist <= IDLE_SNAP_POS_EPS) {
+      seatLanding();
+      paintSettled();
+      return;
+    }
+
+    if (reduceMotionRef.current) {
+      seatLanding();
+      syncVisible(true);
+      paintSettled();
+      return;
+    }
+
+    idleReturnActiveRef.current = true;
+    const gen = ++idleReturnGenRef.current;
+    const stage = stageRef.current;
+    stage?.setAttribute("data-returning", "1");
+    setMoving(true);
+
+    const play = (timeline: gsap.core.Timeline) =>
+      new Promise<void>((resolve) => {
+        idleReturnTlRef.current = timeline;
+        timeline.eventCallback("onComplete", () => resolve());
+        timeline.eventCallback("onInterrupt", () => resolve());
+      });
+
+    const finish = () => {
+      if (idleReturnGenRef.current !== gen) return;
+      // Drop the moving flag first so idle dim is already the CSS end state
+      // when inline opacities are cleared. Otherwise every card flashes full
+      // brightness, then dims — a second reset after the shuffle-fade.
+      setMoving(false);
+      clearIdleReturnStyles();
+      idleReturnActiveRef.current = false;
+      paintSettled();
+    };
+
+    void (async () => {
+      const outgoing = collectReturnTargets();
+      const out = gsap.timeline();
+      if (outgoing.cards.length) {
+        out.to(
+          outgoing.cards,
+          {
+            x: () => gsap.utils.random(-16, 16),
+            y: () => gsap.utils.random(-10, 26),
+            rotation: () => gsap.utils.random(-8, 8),
+            duration: IDLE_RETURN_OUT_S,
+            ease: "power2.in",
+            stagger: { each: IDLE_RETURN_OUT_STAGGER_S, from: "random" },
+          },
+          0,
+        );
+      }
+      const outFades = [...outgoing.fades, ...outgoing.pluses];
+      if (outFades.length) {
+        out.to(
+          outFades,
+          {
+            opacity: 0,
+            duration: IDLE_RETURN_OUT_S * 0.82,
+            ease: "sine.in",
+            stagger: { each: IDLE_RETURN_OUT_STAGGER_S, from: "random" },
+          },
+          0,
+        );
+      }
+      await play(out);
+      if (idleReturnGenRef.current !== gen) return;
+
+      // Hide the field while the camera jumps, otherwise recycled cards flash
+      // the landing layout at full opacity before the shuffle-in starts.
+      stage?.setAttribute("data-return-swap", "1");
+      const outNodes = [...outgoing.fades, ...outgoing.pluses];
+      if (outNodes.length) gsap.set(outNodes, { opacity: 0 });
+      for (let i = 0; i < 8; i += 1) {
+        await new Promise<void>((resolve) => {
+          requestAnimationFrame(() => resolve());
+        });
+        if (idleReturnGenRef.current !== gen) return;
+        const stillVisible = outNodes.some(
+          (el) => Number(getComputedStyle(el).opacity) > 0.02,
+        );
+        if (!stillVisible) break;
+      }
+      if (idleReturnGenRef.current !== gen) return;
+
+      gsap.set(outgoing.cards, { clearProps: "transform" });
+      seatLanding();
+      syncVisible(true);
+      paintSettled();
+
+      for (let i = 0; i < 12; i += 1) {
+        await new Promise<void>((resolve) => {
+          requestAnimationFrame(() => resolve());
+        });
+        if (idleReturnGenRef.current !== gen) return;
+        const apex = stage?.querySelector(
+          '.sb-world-card[data-apex="1"] .sb-world-card__visual',
+        );
+        if (apex) break;
+      }
+      if (idleReturnGenRef.current !== gen) return;
+
+      const incoming = collectReturnTargets();
+      gsap.set(incoming.cards, {
+        x: () => gsap.utils.random(-18, 18),
+        y: () => gsap.utils.random(16, 34),
+        rotation: () => gsap.utils.random(-9, 9),
+      });
+      const inFades = [...incoming.fades, ...incoming.pluses];
+      if (inFades.length) gsap.set(inFades, { opacity: 0 });
+      stage?.removeAttribute("data-return-swap");
+
+      await new Promise<void>((resolve) => {
+        window.setTimeout(resolve, IDLE_RETURN_HOLD_S * 1000);
+      });
+      if (idleReturnGenRef.current !== gen) return;
+
+      const inn = gsap.timeline();
+      if (incoming.cards.length) {
+        inn.to(
+          incoming.cards,
+          {
+            x: 0,
+            y: 0,
+            rotation: 0,
+            duration: IDLE_RETURN_IN_S,
+            ease: "power3.out",
+            stagger: { each: IDLE_RETURN_IN_STAGGER_S, from: "random" },
+          },
+          0,
+        );
+      }
+      if (incoming.fades.length) {
+        inn.to(
+          incoming.fades,
+          {
+            opacity: (_i, el) =>
+              (el as HTMLElement).closest(".sb-world-card")?.getAttribute(
+                "data-apex",
+              ) === "1"
+                ? 1
+                : 0.16,
+            duration: IDLE_RETURN_IN_S * 0.9,
+            ease: "sine.out",
+            stagger: { each: IDLE_RETURN_IN_STAGGER_S, from: "random" },
+          },
+          0,
+        );
+      }
+      if (incoming.pluses.length) {
+        inn.to(
+          incoming.pluses,
+          {
+            opacity: 0.16,
+            duration: IDLE_RETURN_IN_S * 0.9,
+            ease: "sine.out",
+            stagger: { each: IDLE_RETURN_IN_STAGGER_S, from: "random" },
+          },
+          0,
+        );
+      }
+      await play(inn);
+      finish();
+    })();
+  }, [
+    clearIdleReturnStyles,
+    collectReturnTargets,
+    paintSettled,
+    seatLanding,
+    setMoving,
+    syncVisible,
+  ]);
+
   const schedule = useCallback(() => {
     if (!enabledRef.current || !introDoneRef.current) return;
     if (rafRef.current) return;
@@ -697,6 +916,10 @@ export function ArchiveInfiniteWorld({
       rafRef.current = 0;
       // Lightbox may have frozen mid-frame — never keep coasting under the blur.
       if (!introDoneRef.current || !enabledRef.current) {
+        paintSettled();
+        return;
+      }
+      if (idleReturnActiveRef.current) {
         paintSettled();
         return;
       }
@@ -839,61 +1062,33 @@ export function ArchiveInfiniteWorld({
         idleSnapQuietSinceRef.current = now;
       }
 
-      let snappingToCard = false;
       const idleConfirmed =
         idleCandidate &&
         idleSnapQuietSinceRef.current > 0 &&
         now - idleSnapQuietSinceRef.current >= quietMs;
 
       if (idleConfirmed) {
-        const scale = Math.max(scrollScaleRef.current, 0.2);
-        const focus = focusFromCam(
-          camRef.current.x,
-          camRef.current.y,
+        const targetCam = camToCenterFocus(
+          APEX_CARD_CENTER.x,
+          APEX_CARD_CENTER.y,
           viewW,
           viewH,
-          scale,
+          SCALE_IDLE,
         );
-        const { cols: layoutCols, rows: layoutRows, imageCount } =
-          layoutRef.current;
-        const nearest = nearestOccupiedCardCenter(
-          focus.x,
-          focus.y,
-          layoutCols,
-          layoutRows,
-          imageCount,
+        const dist = Math.hypot(
+          targetCam.x - camRef.current.x,
+          targetCam.y - camRef.current.y,
         );
-        if (nearest) {
-          const targetCam = camToCenterFocus(
-            nearest.x,
-            nearest.y,
-            viewW,
-            viewH,
-            scale,
-          );
-          const dx = targetCam.x - camRef.current.x;
-          const dy = targetCam.y - camRef.current.y;
-          const dist = Math.hypot(dx, dy);
-          if (dist > IDLE_SNAP_POS_EPS) {
-            if (reduceMotionRef.current) {
-              camRef.current.x = targetCam.x;
-              camRef.current.y = targetCam.y;
-            } else {
-              const ease = mobileFeel
-                ? MOBILE_IDLE_SNAP_EASE
-                : IDLE_SNAP_EASE;
-              camRef.current.x += dx * ease;
-              camRef.current.y += dy * ease;
-              snappingToCard = true;
-              keepGoing = true;
-            }
-          } else if (dist > 1e-3) {
-            camRef.current.x = targetCam.x;
-            camRef.current.y = targetCam.y;
-          }
+        if (dist > IDLE_SNAP_POS_EPS) {
+          startIdleReturn();
+          return;
+        }
+        if (dist > 1e-3) {
+          camRef.current.x = targetCam.x;
+          camRef.current.y = targetCam.y;
         }
       } else if (idleCandidate) {
-        // Hold RAF through the quiet wait so snap can start without a gap.
+        // Hold RAF through the quiet wait so the return can start without a gap.
         keepGoing = true;
       }
 
@@ -901,7 +1096,6 @@ export function ArchiveInfiniteWorld({
         userScrolledRef.current &&
         (inputHeld ||
           scaleSettling ||
-          snappingToCard ||
           scrollActivityRef.current > 0.001 ||
           Math.abs(v.x) > IDLE_SNAP_VEL_EPS ||
           Math.abs(v.y) > IDLE_SNAP_VEL_EPS)
@@ -921,7 +1115,7 @@ export function ArchiveInfiniteWorld({
       if (keepGoing && enabledRef.current) scheduleRef.current();
       else setMoving(false);
     });
-  }, [paintSettled, setMoving, syncVisible]);
+  }, [paintSettled, setMoving, startIdleReturn, syncVisible]);
 
   useEffect(() => {
     scheduleRef.current = schedule;
@@ -1309,7 +1503,7 @@ export function ArchiveInfiniteWorld({
 
     const onWheel = (event: WheelEvent) => {
       event.preventDefault();
-      if (!enabledRef.current) return;
+      if (!enabledRef.current || idleReturnActiveRef.current) return;
       const feelGain = mobileFeelRef.current ? MOBILE_PAN_GAIN : WHEEL_PAN_GAIN;
       const invScale = 1 / Math.max(scrollScaleRef.current, 0.2);
       const dx = event.deltaX * feelGain * invScale;
@@ -1378,7 +1572,7 @@ export function ArchiveInfiniteWorld({
     };
 
     const onPointerDown = (event: PointerEvent) => {
-      if (pointerId !== null) return;
+      if (pointerId !== null || idleReturnActiveRef.current) return;
       // Mouse = scroll/trackpad only. Touch/pen = finger pan.
       if (event.pointerType === "mouse") return;
       if (event.button !== 0 && event.button !== -1) return;
@@ -1535,6 +1729,9 @@ export function ArchiveInfiniteWorld({
       }
       introTimelineRef.current?.kill();
       introTimelineRef.current = null;
+      idleReturnGenRef.current += 1;
+      idleReturnTlRef.current?.kill();
+      idleReturnTlRef.current = null;
     };
   }, []);
 
@@ -1628,6 +1825,7 @@ const WorldCard = memo(function WorldCard({
       aria-hidden={interactive ? undefined : true}
       data-world-x={card.worldX}
       data-world-y={card.worldY}
+      data-apex={card.worldX === 0 && card.worldY === 0 ? "1" : undefined}
       ref={setRef}
       style={{
         width: CARD_W * LAYOUT_K,
