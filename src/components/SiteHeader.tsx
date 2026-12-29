@@ -764,7 +764,7 @@ export function SiteHeader({
               type="button"
               onPointerDown={handleNavPointerDown("/")}
               onClick={handleNavClick("/")}
-              className={`nav-link site-chrome-text w-fit shrink-0 cursor-auto whitespace-nowrap leading-none transition md:col-start-1 md:justify-self-end ${
+              className={`nav-link site-chrome-text w-fit shrink-0 cursor-auto whitespace-nowrap leading-none md:col-start-1 md:justify-self-end ${
                 isNavInteractive ? "pointer-events-auto" : "pointer-events-none"
               }`}
               aria-disabled={!isNavInteractive}
@@ -807,7 +807,7 @@ export function SiteHeader({
                     aria-current={isCurrent ? "page" : undefined}
                     aria-disabled={!isNavInteractive}
                     data-nav-href={item.href}
-                    className="nav-link site-chrome-text w-fit shrink-0 cursor-auto whitespace-nowrap leading-none transition"
+                    className="nav-link site-chrome-text w-fit shrink-0 cursor-auto whitespace-nowrap leading-none"
                   >
                     <span
                       className={`nav-split-target nav-item-label inline-block overflow-hidden leading-none ${

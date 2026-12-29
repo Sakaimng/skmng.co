@@ -125,16 +125,9 @@ export function flushSoftNavChromeHandoff() {
     applyWorkChrome(false);
   }
 
-  // If the destination still needs difference, real attrs keep the look —
-  // dropping the freeze is a no-op visually. If not, freeze was holding the
-  // old look; removing it would snap — keep freeze only when still needed.
-  if (hasDifferenceChrome()) {
-    setBlendFreeze(false);
-  } else if (document.body.getAttribute(BLEND_FREEZE_ATTR) === "1") {
-    // Going difference → normal: drop freeze on the next frame so paint has
-    // settled page content under the chrome first.
-    requestAnimationFrame(() => {
-      setBlendFreeze(false);
-    });
-  }
+  // Destination layout effects have already applied archive/work chrome.
+  // Drop the freeze in the same turn so blend mode and label colour switch
+  // together. A delayed unfreeze left one frame of white labels on a light
+  // Graph or Info canvas.
+  setBlendFreeze(false);
 }

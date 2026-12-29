@@ -3,13 +3,14 @@
 // Drop a new master into raw-graph/ or public/graph/ — predev, build, or the
 // dev watcher will optimise it and refresh this manifest.
 // Optional hover twin: `Name copy.jpg` in raw-graph/ overlays `Name.jpg`.
-export const GRAPH_POSTER_URL_VERSION = "44594447e0";
+export const GRAPH_POSTER_URL_VERSION = "ad74d30cb1";
 export const graphPosterManifest = [
   { file: "SKMNG.CO Blood Swan A1 _ 594x841 mm.jpg", width: 1808, height: 2560 },
   { file: "SKMNG.CO cv EN Fleur.jpg", width: 1921, height: 2560, hoverFile: "SKMNG.CO cv EN Fleur copy.jpg" },
   { file: "SKMNG.CO cv EN.jpg", width: 1921, height: 2560 },
   { file: "SKMNG.CO Illution A1 _ 594x841 mm.jpg", width: 1808, height: 2560 },
   { file: "SKMNG.CO POSTER Blood Sin Eye A1 _ 594x841 mm.jpg", width: 1808, height: 2560 },
+  { file: "SKMNG.CO POSTER CARO A1 _ 594x841 mm.jpg", width: 1808, height: 2560 },
   { file: "SKMNG.CO POSTER EMORes A1 _ 594x841 mm.jpg", width: 1808, height: 2560 },
   { file: "SKMNG.CO POSTER Fleur A1 _ 594x841 mm.jpg", width: 1808, height: 2560 },
   { file: "SKMNG.CO POSTER Fleur.jpg", width: 1921, height: 2560 },

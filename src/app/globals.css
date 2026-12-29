@@ -591,22 +591,11 @@ button {
 .site-chrome-text .glitch-hover-target,
 .site-chrome-text .nav-split-target {
   color: var(--site-chrome-text);
-  transition: color 0.45s ease;
-}
-
-/* Brand SKMNG keeps a hard color cut — a 0.45s chrome-token transition
-   after preloader read as a fade-out / blink on desktop. */
-header .nav-link[data-nav-href="/"] .nav-split-target {
+  /* Chrome colour must snap with mix-blend. A 0.45s fade left light-mode
+     nav white-on-white (or mid-grey under difference) during Graph/Series
+     swaps and other internal routes. Theme changes still crossfade via
+     html.theme-transition. */
   transition: none;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .site-chrome-text,
-  .site-chrome-text *,
-  .site-chrome-text .glitch-hover-target,
-  .site-chrome-text .nav-split-target {
-    transition: none;
-  }
 }
 
 @media (hover: hover) and (pointer: fine) {

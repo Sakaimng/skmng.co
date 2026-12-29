@@ -14,6 +14,10 @@ export type GraphPoster = {
   alt: string;
 };
 
+/** Opening sheet — sits in the centre of `/graph` on landing. */
+export const GRAPH_CENTER_POSTER_FILE =
+  "SKMNG.CO POSTER CARO A1 _ 594x841 mm.jpg";
+
 /** Public URL for a poster file under `/public/graph`. */
 export function graphPosterUrl(file: string) {
   const path = `/graph/${file
