@@ -4,7 +4,7 @@
  *
  *   BASE=http://127.0.0.1:3020 npm run test:smoke
  *
- * Covers: home boot, route GETs, journal gate UI, graph. Soft-nav clicks are
+ * Covers: home boot, route GETs, hidden journal, graph. Soft-nav clicks are
  * avoided (archive cards + book popup intercept pointers); navigation is via URL.
  */
 import { chromium } from "playwright-core";
@@ -79,20 +79,14 @@ async function main() {
     await page.waitForTimeout(300);
   }
 
-  // —— Journal gate ——
+  // —— Hidden journal ——
   const journal = await page.goto(`${BASE}/journal`, {
     waitUntil: "domcontentloaded",
   });
-  assert(journal && journal.ok(), `journal: HTTP ${journal?.status()}`);
-  const gate = page.locator(
-    'input[type="password"], form[action*="journal"], [data-journal-gate]',
-  );
-  const unlocked = page.locator(
-    "article, [data-journal-entry], main a[href*='/journal/']",
-  );
+  assert(journal && journal.status() === 404, `journal: HTTP ${journal?.status()}`);
   assert(
-    (await gate.count()) > 0 || (await unlocked.count()) > 0,
-    "journal: neither gate nor entries visible",
+    (await page.locator('input[type="password"]').count()) === 0,
+    "journal: password gate still visible",
   );
 
   // —— Graph ——

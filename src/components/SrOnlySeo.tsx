@@ -1,4 +1,4 @@
-import { SHOP_PUBLIC } from "@/lib/nav";
+import { JOURNAL_PUBLIC, SHOP_PUBLIC } from "@/lib/nav";
 import { profile } from "@/lib/site";
 
 /**
@@ -15,7 +15,7 @@ const NAV_LINKS: readonly { href: string; label: string }[] = [
   { href: "/", label: "Home — photography archive" },
   { href: "/series", label: "Series" },
   { href: "/graph", label: "Graph" },
-  { href: "/journal", label: "Journal" },
+  ...(JOURNAL_PUBLIC ? [{ href: "/journal", label: "Journal" }] : []),
   ...(SHOP_PUBLIC ? [{ href: "/shop", label: "Shop" }] : []),
   { href: "/info-contact", label: "Info & contact" },
 ];
@@ -24,7 +24,7 @@ const JA_NAV_LINKS: readonly { href: string; label: string }[] = [
   { href: "/ja", label: "ホーム — 写真アーカイブ" },
   { href: "/ja/series", label: "シリーズ" },
   { href: "/ja/graph", label: "グラフィック" },
-  { href: "/ja/journal", label: "ジャーナル" },
+  ...(JOURNAL_PUBLIC ? [{ href: "/ja/journal", label: "ジャーナル" }] : []),
   ...(SHOP_PUBLIC ? [{ href: "/ja/shop", label: "ショップ" }] : []),
   { href: "/ja/info-contact", label: "インフォとコンタクト" },
 ];

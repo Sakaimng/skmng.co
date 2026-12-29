@@ -6,6 +6,7 @@ import { JournalArticle } from "@/components/JournalArticle";
 import { JournalPasswordForm } from "@/components/JournalPasswordForm";
 import { isJournalUnlocked } from "@/lib/journalGate.server";
 import { getJournalEntries, getJournalEntry } from "@/lib/journal.server";
+import { JOURNAL_PUBLIC } from "@/lib/nav";
 import { defaultOgImagePath } from "@/lib/site";
 
 export const dynamic = "force-dynamic";
@@ -22,6 +23,10 @@ export async function generateStaticParams() {
 export async function generateMetadata({
   params,
 }: JournalEntryPageProps): Promise<Metadata> {
+  if (!JOURNAL_PUBLIC) {
+    return { title: "Journal", robots: { index: false, follow: false } };
+  }
+
   if (!(await isJournalUnlocked())) {
     return {
       title: "Journal",
@@ -57,6 +62,8 @@ export async function generateMetadata({
 }
 
 export default async function JournalEntryPage({ params }: JournalEntryPageProps) {
+  if (!JOURNAL_PUBLIC) notFound();
+
   const { slug } = await params;
 
   if (!(await isJournalUnlocked())) {
