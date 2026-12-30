@@ -13,7 +13,8 @@
   --mobile-dock-pill-width: 6.75rem;
   --mobile-dock-ease: var(--ease-enter);
   --mobile-dock-panel-ease: cubic-bezier(0.32, 0.72, 0, 1);
-  --mobile-dock-glass-blur: var(--glass-blur-thick);
+  /* Shared by the dock, the menu and the language list. */
+  --mobile-dock-glass-blur: 24px;
   --mobile-dock-glass-saturate: var(--glass-saturate);
   /* Fluid sheet metrics — keep full menu on-screen with no internal scroll. */
   --dock-sheet-max: min(
@@ -593,11 +594,11 @@ html.dark .mobile-nav-dock {
   padding: var(--dock-pad-y) calc(var(--dock-inset) - var(--dock-focus-room));
   border-radius: var(--mobile-dock-radius-panel);
   pointer-events: auto;
-  background: var(--mobile-dock-surface);
+  background: var(--mobile-dock-glass);
   border: 0;
   box-shadow: none;
-  -webkit-backdrop-filter: blur(var(--glass-blur-thick)) saturate(var(--glass-saturate));
-  backdrop-filter: blur(var(--glass-blur-thick)) saturate(var(--glass-saturate));
+  -webkit-backdrop-filter: blur(var(--mobile-dock-glass-blur)) saturate(var(--mobile-dock-glass-saturate));
+  backdrop-filter: blur(var(--mobile-dock-glass-blur)) saturate(var(--mobile-dock-glass-saturate));
 }
 
 .mobile-nav-dock .language-menu__mask {
@@ -792,7 +793,8 @@ html.dark .mobile-nav-dock {
 
 @media (prefers-reduced-transparency: reduce) {
   .mobile-nav-dock__bar,
-  .mobile-nav-dock__glass {
+  .mobile-nav-dock__glass,
+  .mobile-nav-dock .language-menu[data-placement="up"] .language-menu__list {
     background: var(--mobile-dock-surface);
   }
 
