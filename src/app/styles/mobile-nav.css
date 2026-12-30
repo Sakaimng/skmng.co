@@ -1,7 +1,10 @@
 /* ─── Mobile navigation dock (Liquid Glass flagship) ─────────────────────── */
 .mobile-nav-dock {
-  --mobile-dock-bar-bg: var(--glass-tint);
-  --mobile-dock-glass: var(--glass-tint-thick);
+  /* Tinted a step off the page background so the borderless dock and menu
+     still read as separate surfaces. */
+  --mobile-dock-surface: color-mix(in srgb, var(--background) 92%, var(--foreground));
+  --mobile-dock-bar-bg: color-mix(in srgb, var(--mobile-dock-surface) 82%, transparent);
+  --mobile-dock-glass: color-mix(in srgb, var(--mobile-dock-surface) 86%, transparent);
   --mobile-dock-pill: var(--foreground);
   --mobile-dock-pill-fg: var(--background);
   --mobile-dock-radius-bar: 26px;
@@ -37,6 +40,11 @@
   pointer-events: none;
   letter-spacing: 0;
   font-family: var(--site-font-family);
+}
+
+/* Dark mode needs a larger step to register against black. */
+html.dark .mobile-nav-dock {
+  --mobile-dock-surface: color-mix(in srgb, var(--background) 86%, var(--foreground));
 }
 
 .mobile-nav-dock,
@@ -99,6 +107,11 @@
   transition:
     transform var(--duration-press) var(--ease-standard),
     background-color var(--duration-glass) var(--ease-fluid);
+}
+
+/* Inside the open menu the bar only needs a faint lift over the panel. */
+.mobile-nav-dock__bar.is-active {
+  background: color-mix(in srgb, var(--foreground) 5%, transparent);
 }
 
 .mobile-nav-dock__bar:active {
@@ -585,7 +598,7 @@
   padding: var(--dock-pad-y) calc(var(--dock-inset) - var(--dock-focus-room));
   border-radius: var(--mobile-dock-radius-panel);
   pointer-events: auto;
-  background: var(--glass-opaque);
+  background: var(--mobile-dock-surface);
   border: 0;
   box-shadow: none;
   -webkit-backdrop-filter: blur(var(--glass-blur-thick)) saturate(var(--glass-saturate));
@@ -616,6 +629,17 @@
 .mobile-nav-dock__lang-toggle .site-chrome-text,
 .mobile-nav-dock__lang-toggle .site-chrome-text * {
   color: var(--foreground) !important;
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .mobile-nav-dock__bar,
+  .mobile-nav-dock__glass {
+    background: var(--mobile-dock-surface);
+  }
+
+  .mobile-nav-dock__bar.is-active {
+    background: color-mix(in srgb, var(--mobile-dock-surface) 95%, var(--foreground));
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
