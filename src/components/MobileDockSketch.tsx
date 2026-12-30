@@ -58,7 +58,7 @@ function trace(box: Box, from: number, span: number, wobble: number, seed: numbe
     const [px, py, nx, ny] = capsulePoint(box, from + span * k);
     const off =
       drift * (k - 0.5) * 2 +
-      wobble * (0.6 * Math.sin(k * 7 + p1) + 0.4 * Math.sin(k * 17 + p2));
+      wobble * (0.7 * Math.sin(k * 6 + p1) + 0.3 * Math.sin(k * 13 + p2));
     d += `${i ? "L" : "M"}${f(px + nx * off)} ${f(py + ny * off)}`;
   }
   return d;
@@ -87,7 +87,6 @@ function buildSketch({ bar, pill, controls, bleed }: Geometry) {
   const outlines: Stroke[] = [];
   const cy = bar.h / 2;
   const r = bar.h / 2;
-  const pr = pill.h / 2;
   const left = -bleed - 4;
   const right = bar.w + bleed + 4;
 
@@ -112,16 +111,14 @@ function buildSketch({ bar, pill, controls, bleed }: Geometry) {
   // Vertical guides drop in from above, left to right.
   const cols: [number, number][] = [
     [0, 0.34],
-    [r, 0.16],
     [pill.x, 0.3],
-    [bar.w / 2, 0.16],
+    [bar.w / 2, 0.14],
     [pill.x + pill.w, 0.3],
-    [bar.w - r, 0.16],
     [bar.w, 0.34],
   ];
   for (const c of controls) {
     for (const x of [c.left, c.right]) {
-      if (cols.every(([cx]) => Math.abs(cx - x) > 5)) cols.push([x, 0.18]);
+      if (cols.every(([cx]) => Math.abs(cx - x) > 8)) cols.push([x, 0.18]);
     }
   }
   cols.sort((a, b) => a[0] - b[0]);
@@ -144,14 +141,8 @@ function buildSketch({ bar, pill, controls, bleed }: Geometry) {
   });
 
   // Compass circles and centre crosses for the rounded ends.
-  const caps: [number, number][] = [
-    [r, r],
-    [bar.w - r, r],
-    [pill.x + pr, pr],
-    [pill.x + pill.w - pr, pr],
-  ];
-  caps.forEach(([cx, cr], i) => {
-    guides.push({ d: circle(cx, cy, cr), delay: 380 + i * 90, duration: 600, weight: 0.22 });
+  [r, bar.w - r].forEach((cx, i) => {
+    guides.push({ d: circle(cx, cy, r), delay: 380 + i * 120, duration: 600, weight: 0.22 });
   });
   for (const [x, y] of [
     [0, 0],
@@ -165,12 +156,12 @@ function buildSketch({ bar, pill, controls, bleed }: Geometry) {
   // Two pens trace the dock from opposite sides, then a looser second pass.
   outlines.push({ d: trace(bar, 0.02, 0.53, 0.25, 3), delay: 320, duration: 800 });
   outlines.push({ d: trace(bar, 0.52, 0.53, 0.25, 7), delay: 380, duration: 800 });
-  outlines.push({ d: trace(bar, 0.62, -0.62, 1.5, 11), delay: 520, duration: 850, weight: 0.45 });
-  outlines.push({ d: trace(bar, 0.12, -0.5, 1.4, 19), delay: 600, duration: 750, weight: 0.4 });
+  outlines.push({ d: trace(bar, 0.62, -0.62, 1.1, 11), delay: 520, duration: 850, weight: 0.45 });
+  outlines.push({ d: trace(bar, 0.12, -0.5, 1.1, 19), delay: 600, duration: 750, weight: 0.4 });
 
   // The button is drawn in one continuous loop that overshoots its start.
   outlines.push({ d: trace(pill, 0.85, 1.08, 0.2, 23), delay: 720, duration: 650 });
-  outlines.push({ d: trace(pill, 0.3, 1.12, 1.2, 29), delay: 860, duration: 700, weight: 0.5 });
+  outlines.push({ d: trace(pill, 0.3, 1.12, 0.9, 29), delay: 860, duration: 700, weight: 0.5 });
 
   return { guides, marks, outlines };
 }
@@ -242,7 +233,7 @@ export function MobileDockSketch() {
   return (
     <div ref={ref} className="mobile-dock-sketch" aria-hidden>
       {geometry && sketch ? (
-        <svg width={geometry.bar.w} height={geometry.bar.h}>
+        <svg width={geometry.bar.w} height={geometry.bar.h} focusable="false">
           <Strokes strokes={sketch.guides} className="mobile-dock-sketch__guides" />
           <Strokes strokes={sketch.marks} className="mobile-dock-sketch__marks" />
           <Strokes strokes={sketch.outlines} className="mobile-dock-sketch__outlines" />
