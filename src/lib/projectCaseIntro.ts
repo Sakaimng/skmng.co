@@ -208,6 +208,9 @@ export function startProjectCaseIntro({
 
     for (const item of items) item.inView = inViewport(item.host);
     revealBatch(items, COVER_CLEAR_MS);
+    // Thumbnails outside the viewport join the rail as soon as they load.
+    for (const item of thumbs) item.inView = true;
+    revealBatch(thumbs, COVER_CLEAR_MS);
 
     if (railFrame) {
       delete railFrame.dataset.reveal;
@@ -217,8 +220,6 @@ export function startProjectCaseIntro({
       });
     }
 
-    // The viewport is the root: the fixed thumbnail rail is not tracked
-    // reliably against the scroll container.
     observer = new IntersectionObserver(
       (entries) => {
         const batch: Item[] = [];
@@ -230,9 +231,9 @@ export function startProjectCaseIntro({
         }
         revealBatch(batch, 0);
       },
-      { rootMargin: "0px 0px -6% 0px" },
+      { rootMargin: "0px 0px -4% 0px" },
     );
-    for (const item of items) if (!item.shown) observer.observe(item.host);
+    for (const item of frames) if (!item.shown) observer.observe(item.host);
   };
 
   timer = window.setTimeout(() => void begin(), COVER_MAX_WAIT_MS);
