@@ -962,6 +962,8 @@ header .nav-link .nav-split-target::after,
     --info-rail-left: 66.666vw;
     /* Match .theme-toggle-wrap bottom so meta lines up with LIGHT/DARK. */
     --info-rail-bottom: calc(var(--scroll-hint-bottom) + 0.55rem);
+    /* Reserve SOUND + LIGHT width so copyright never runs under chrome. */
+    --info-rail-chrome-reserve: 11.5rem;
     position: absolute;
     /* Fallback ≈ mark top before JS measures. */
     top: calc(100% - var(--info-mark-reserve));
@@ -969,7 +971,9 @@ header .nav-link .nav-split-target::after,
     left: var(--info-rail-left);
     width: min(
       24rem,
-      calc(100vw - var(--info-rail-left) - var(--site-gutter-right))
+      calc(
+        100vw - var(--info-rail-left) - max(var(--site-gutter-right), var(--info-rail-chrome-reserve))
+      )
     );
     max-width: none;
     max-height: none;

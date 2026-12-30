@@ -316,7 +316,8 @@
   --pc-ml-2: 32.6222vw;
   --pc-ml-2-wide: 34.7556vw;
   --pc-mr-1-wide: 14.1778vw;
-  --pc-pad: 2.13333vw;
+  /* Match site gutters on mobile so Prev/Next align with the dock inset. */
+  --pc-pad: var(--site-gutter-left);
   position: relative;
   width: 100%;
   min-height: 100%;
@@ -645,7 +646,7 @@
   /* One shared bottom band so % and Prev/Next share the same vertical axis. */
   .project-case__progress,
   .project-case__mobile-nav {
-    bottom: calc(var(--mobile-dock-clearance) + 0.35rem);
+    bottom: calc(var(--mobile-dock-clearance) + 0.75rem);
     min-height: 44px;
   }
 

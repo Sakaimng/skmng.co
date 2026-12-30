@@ -104,6 +104,22 @@
   transform: translate(-50%, calc(-50% - var(--graph-aim-lift)))
     scale(var(--graph-aim-scale));
   pointer-events: none;
+  /* Ease to the landed poster after unlock; JS holds size while the strip moves. */
+  transition:
+    width var(--site-motion-fast) var(--ease-enter),
+    height var(--site-motion-fast) var(--ease-enter),
+    transform var(--site-motion-fast) var(--ease-enter);
+}
+
+.graph-gallery__aim.is-locked,
+.graph-gallery__aim.is-instant {
+  transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .graph-gallery__aim {
+    transition: none;
+  }
 }
 
 /* After landing, crop marks ease to each poster’s aspect ratio. */
