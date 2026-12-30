@@ -418,15 +418,9 @@ export function MobileNavDock({
                   </ul>
                 </nav>
 
-                <div
-                  className="mobile-nav-dock__rule"
-                  style={{ "--i": menuLinks.length + 1 } as CSSProperties}
-                  aria-hidden
-                />
-
                 <p
                   className="mobile-nav-dock__social-label mobile-nav-dock__mask"
-                  style={{ "--i": menuLinks.length + 2 } as CSSProperties}
+                  style={{ "--i": menuLinks.length + 1 } as CSSProperties}
                 >
                   <span className="mobile-nav-dock__rise">
                     {messages.mobileNav.book}
@@ -436,7 +430,7 @@ export function MobileNavDock({
                 <ul className="mobile-nav-dock__socials">
                   <li
                     className="mobile-nav-dock__mask"
-                    style={{ "--i": menuLinks.length + 3 } as CSSProperties}
+                    style={{ "--i": menuLinks.length + 2 } as CSSProperties}
                   >
                     <span className="mobile-nav-dock__rise">
                       <a
@@ -454,7 +448,7 @@ export function MobileNavDock({
 
                 <p
                   className="mobile-nav-dock__social-label mobile-nav-dock__mask"
-                  style={{ "--i": menuLinks.length + 4 } as CSSProperties}
+                  style={{ "--i": menuLinks.length + 3 } as CSSProperties}
                 >
                   <span className="mobile-nav-dock__rise">
                     {messages.mobileNav.social}
@@ -464,7 +458,7 @@ export function MobileNavDock({
                 <ul className="mobile-nav-dock__socials">
                   <li
                     className="mobile-nav-dock__mask"
-                    style={{ "--i": menuLinks.length + 5 } as CSSProperties}
+                    style={{ "--i": menuLinks.length + 4 } as CSSProperties}
                   >
                     <span className="mobile-nav-dock__rise">
                       <a
@@ -479,7 +473,7 @@ export function MobileNavDock({
                   </li>
                   <li
                     className="mobile-nav-dock__mask"
-                    style={{ "--i": menuLinks.length + 6 } as CSSProperties}
+                    style={{ "--i": menuLinks.length + 5 } as CSSProperties}
                   >
                     <span className="mobile-nav-dock__rise">
                       <a
