@@ -631,104 +631,167 @@ html.dark .mobile-nav-dock {
   color: var(--foreground) !important;
 }
 
-/* Landing intro: the dock rises and opens from the centre, then the MENU
-   pill grows inside it and its label slides up. Individual translate/scale
-   properties leave the existing transform transitions alone. */
+/* Landing intro: construction guides and hand-drawn outlines sketch the dock
+   and its button, labels come into focus, then the surfaces fill in and the
+   drawing fades. Stroke timings live in MobileDockSketch.tsx. */
+.mobile-dock-sketch,
+.mobile-dock-sketch__wash,
+.mobile-nav-dock__bar-draft {
+  display: none;
+}
+
 @media (max-width: 767px) and (prefers-reduced-motion: no-preference) {
-  .mobile-nav-dock[data-intro="1"] .mobile-nav-dock__anchor {
-    animation: dock-intro-rise 0.75s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  .mobile-dock-sketch {
+    position: absolute;
+    inset: 0;
+    z-index: 4;
+    display: block;
+    color: var(--foreground);
+    pointer-events: none;
+  }
+
+  .mobile-dock-sketch svg {
+    position: absolute;
+    top: 0;
+    left: 0;
+    max-width: none;
+    overflow: visible;
+    fill: none;
+    stroke: currentColor;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  .mobile-dock-sketch path {
+    stroke-dasharray: 1 1.2;
+    animation: dock-sketch-draw var(--t) cubic-bezier(0.45, 0.05, 0.25, 1) var(--d) backwards;
+  }
+
+  /* Keeps hairlines legible over the gallery while the drawing is up. */
+  .mobile-dock-sketch__wash {
+    position: absolute;
+    z-index: 1;
+    display: block;
+    pointer-events: none;
+    inset: -70px -12vw -60px;
+    background: linear-gradient(
+      to bottom,
+      transparent,
+      color-mix(in srgb, var(--background) 78%, transparent) 45%
+    );
+    animation: dock-sketch-wash 2.7s ease both;
+  }
+
+  .mobile-dock-sketch__guides {
+    stroke-width: 0.75;
+    animation: dock-sketch-erase 0.6s ease 1.85s forwards;
+  }
+
+  .mobile-dock-sketch__marks {
+    stroke-width: 0.9;
+    stroke-opacity: 0.6;
+    animation: dock-sketch-erase 0.45s ease 1.6s forwards;
+  }
+
+  .mobile-dock-sketch__outlines {
+    stroke-width: 1;
+    stroke-opacity: 0.85;
+    animation: dock-sketch-erase 0.5s ease 2.2s forwards;
   }
 
   .mobile-nav-dock[data-intro="1"] .mobile-nav-dock__bar {
+    animation: dock-sketch-surface 0.6s ease 1.7s backwards;
+  }
+
+  .mobile-nav-dock__bar-draft {
+    --mobile-dock-pill-fg: var(--foreground);
+    position: absolute;
+    top: calc((var(--mobile-dock-bar) - 38px) / 2);
+    left: var(--bar-pill-left);
+    display: block;
+    width: var(--bar-pill-width);
+    height: 38px;
+    pointer-events: none;
     animation:
-      dock-intro-fade 0.4s ease-out backwards,
-      dock-intro-open 0.85s cubic-bezier(0.33, 1, 0.68, 1) 0.05s backwards;
+      dock-sketch-focus 0.6s var(--mobile-dock-ease) 1.15s backwards,
+      dock-sketch-draft-out 0.5s cubic-bezier(0.65, 0, 0.35, 1) 1.9s forwards;
   }
 
   .mobile-nav-dock[data-intro="1"] .mobile-nav-dock__bar-pill {
-    animation:
-      dock-intro-pill-pop 0.65s var(--ease-spring) 0.35s backwards,
-      dock-intro-pill-open 0.6s cubic-bezier(0.33, 1, 0.68, 1) 0.5s backwards;
+    animation: dock-sketch-fill 0.5s cubic-bezier(0.65, 0, 0.35, 1) 1.9s backwards;
   }
 
-  .mobile-nav-dock[data-intro="1"] .mobile-nav-dock__bar-word--rest {
-    animation: dock-intro-word 0.6s cubic-bezier(0.22, 1, 0.36, 1) 0.7s backwards;
+  .mobile-nav-dock[data-intro="1"] .mobile-nav-dock__langbar .language-menu {
+    animation: dock-sketch-focus 0.6s var(--mobile-dock-ease) 0.95s backwards;
   }
 
-  .mobile-nav-dock[data-intro="1"] .mobile-nav-dock__langbar {
-    animation: dock-intro-side-left 0.7s var(--mobile-dock-ease) 0.55s backwards;
+  .mobile-nav-dock[data-intro="1"] .mobile-nav-dock__langbar .sound-toggle {
+    animation: dock-sketch-focus 0.6s var(--mobile-dock-ease) 1.05s backwards;
   }
 
   .mobile-nav-dock[data-intro="1"] .mobile-nav-dock__theme {
-    animation: dock-intro-side-right 0.7s var(--mobile-dock-ease) 0.55s backwards;
+    animation: dock-sketch-focus 0.6s var(--mobile-dock-ease) 1.3s backwards;
   }
 }
 
-@keyframes dock-intro-rise {
+@keyframes dock-sketch-draw {
   from {
-    translate: 0 calc(100% + var(--mobile-dock-bottom));
-  }
-}
-
-@keyframes dock-intro-fade {
-  from {
-    opacity: 0;
-  }
-}
-
-@keyframes dock-intro-open {
-  from {
-    clip-path: inset(0 calc(50% - var(--mobile-dock-bar) / 2) round var(--mobile-dock-radius-bar));
+    stroke-dashoffset: 1.05;
   }
   to {
-    clip-path: inset(0 0 round var(--mobile-dock-radius-bar));
+    stroke-dashoffset: 0;
   }
 }
 
-@keyframes dock-intro-pill-pop {
-  from {
+@keyframes dock-sketch-erase {
+  to {
     opacity: 0;
-    scale: 0.5;
-    translate: 0 14px;
   }
-  35% {
+}
+
+@keyframes dock-sketch-wash {
+  0% {
+    opacity: 0;
+  }
+  20%,
+  70% {
     opacity: 1;
   }
-  to {
-    opacity: 1;
-    scale: 1;
-    translate: 0 0;
+  100% {
+    opacity: 0;
   }
 }
 
-@keyframes dock-intro-pill-open {
+@keyframes dock-sketch-surface {
   from {
-    left: calc(50% - 19px);
-    width: 38px;
-  }
-  to {
-    left: var(--bar-pill-left);
-    width: var(--bar-pill-width);
+    background-color: transparent;
+    -webkit-backdrop-filter: blur(0px) saturate(1);
+    backdrop-filter: blur(0px) saturate(1);
   }
 }
 
-@keyframes dock-intro-word {
-  from {
-    translate: 0 100%;
-  }
-}
-
-@keyframes dock-intro-side-left {
+@keyframes dock-sketch-focus {
   from {
     opacity: 0;
-    translate: 16px 0;
+    filter: blur(5px);
   }
 }
 
-@keyframes dock-intro-side-right {
+@keyframes dock-sketch-fill {
   from {
-    opacity: 0;
-    translate: -16px 0;
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    clip-path: inset(0 0 0 0);
+  }
+}
+
+@keyframes dock-sketch-draft-out {
+  from {
+    clip-path: inset(0 0 0 0);
+  }
+  to {
+    clip-path: inset(0 0 0 100%);
   }
 }
 

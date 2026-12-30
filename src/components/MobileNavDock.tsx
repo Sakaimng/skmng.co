@@ -14,6 +14,7 @@ import Link from "next/link";
 
 import { LanguageToggle } from "@/components/LanguageToggle";
 import { useLocale } from "@/components/LocaleProvider";
+import { MobileDockSketch } from "@/components/MobileDockSketch";
 import { usePageTransition } from "@/components/PageTransitionProvider";
 import { SoundToggle } from "@/components/SoundToggle";
 import { ThemeToggle } from "@/components/ThemeToggle";
@@ -37,7 +38,7 @@ const PANEL_MS = 640;
 /** 50ms hold (type blurs out first) + 320ms fold — see `[data-phase="closing"]` CSS. */
 const PANEL_CLOSE_MS = 370;
 /** Longest intro keyframe chain in mobile-nav.css, plus a little slack. */
-const INTRO_MS = 1500;
+const INTRO_MS = 2800;
 
 function isModifiedClick(event: ReactMouseEvent) {
   return event.metaKey || event.ctrlKey || event.shiftKey || event.altKey;
@@ -517,6 +518,13 @@ export function MobileNavDock({
           </>
         ) : null}
 
+        {introPlaying && !reduceMotion ? (
+          <>
+            <div className="mobile-dock-sketch__wash" aria-hidden />
+            <MobileDockSketch />
+          </>
+        ) : null}
+
         <button
           ref={openerRef}
           type="button"
@@ -531,6 +539,13 @@ export function MobileNavDock({
           disabled={!interactive}
           onClick={toggleMenu}
         >
+          {introPlaying && !reduceMotion ? (
+            // Draft label shown inside the sketched outline until the fill
+            // sweeps over it.
+            <span className="mobile-nav-dock__bar-draft" aria-hidden>
+              <span className="mobile-nav-dock__bar-word">{indicator.label}</span>
+            </span>
+          ) : null}
           <span
             className="mobile-nav-dock__bar-pill"
             aria-hidden
