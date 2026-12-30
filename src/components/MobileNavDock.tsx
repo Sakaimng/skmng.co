@@ -113,7 +113,7 @@ export function MobileNavDock({
     setIntroRequested(playIntro);
     if (playIntro && !hidden) setIntroPlaying(true);
   }
-  if (hidden && introPlaying) setIntroPlaying(false);
+  if ((hidden || phase !== "closed") && introPlaying) setIntroPlaying(false);
 
   useEffect(() => {
     if (!introPlaying) return;
@@ -367,6 +367,7 @@ export function MobileNavDock({
       data-intro={introPlaying ? "1" : undefined}
       onPointerDownCapture={introPlaying ? endIntro : undefined}
       onKeyDownCapture={introPlaying ? endIntro : undefined}
+      onClickCapture={introPlaying ? endIntro : undefined}
       style={{ "--panel-ms": `${PANEL_MS}ms` } as CSSProperties}
     >
       {isVisible ? (

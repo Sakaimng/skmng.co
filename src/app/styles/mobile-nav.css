@@ -636,31 +636,31 @@ html.dark .mobile-nav-dock {
    properties leave the existing transform transitions alone. */
 @media (max-width: 767px) and (prefers-reduced-motion: no-preference) {
   .mobile-nav-dock[data-intro="1"] .mobile-nav-dock__anchor {
-    animation: dock-intro-rise 0.8s var(--mobile-dock-ease) backwards;
+    animation: dock-intro-rise 0.75s cubic-bezier(0.22, 1, 0.36, 1) backwards;
   }
 
   .mobile-nav-dock[data-intro="1"] .mobile-nav-dock__bar {
     animation:
       dock-intro-fade 0.4s ease-out backwards,
-      dock-intro-open 0.9s var(--mobile-dock-ease) backwards;
+      dock-intro-open 0.85s cubic-bezier(0.33, 1, 0.68, 1) 0.05s backwards;
   }
 
   .mobile-nav-dock[data-intro="1"] .mobile-nav-dock__bar-pill {
     animation:
-      dock-intro-pill-pop 0.55s var(--ease-spring) 0.3s backwards,
-      dock-intro-pill-open 0.7s var(--mobile-dock-ease) 0.4s backwards;
+      dock-intro-pill-pop 0.65s var(--ease-spring) 0.35s backwards,
+      dock-intro-pill-open 0.6s cubic-bezier(0.33, 1, 0.68, 1) 0.5s backwards;
   }
 
   .mobile-nav-dock[data-intro="1"] .mobile-nav-dock__bar-word--rest {
-    animation: dock-intro-word 0.7s var(--mobile-dock-ease) 0.6s backwards;
+    animation: dock-intro-word 0.6s cubic-bezier(0.22, 1, 0.36, 1) 0.7s backwards;
   }
 
   .mobile-nav-dock[data-intro="1"] .mobile-nav-dock__langbar {
-    animation: dock-intro-side-left 0.7s var(--mobile-dock-ease) 0.5s backwards;
+    animation: dock-intro-side-left 0.7s var(--mobile-dock-ease) 0.55s backwards;
   }
 
   .mobile-nav-dock[data-intro="1"] .mobile-nav-dock__theme {
-    animation: dock-intro-side-right 0.7s var(--mobile-dock-ease) 0.5s backwards;
+    animation: dock-intro-side-right 0.7s var(--mobile-dock-ease) 0.55s backwards;
   }
 }
 
@@ -688,14 +688,16 @@ html.dark .mobile-nav-dock {
 @keyframes dock-intro-pill-pop {
   from {
     opacity: 0;
-    scale: 0.4;
+    scale: 0.5;
+    translate: 0 14px;
   }
-  40% {
+  35% {
     opacity: 1;
   }
   to {
     opacity: 1;
     scale: 1;
+    translate: 0 0;
   }
 }
 
