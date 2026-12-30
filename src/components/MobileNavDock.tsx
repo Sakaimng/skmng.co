@@ -14,6 +14,7 @@ import Link from "next/link";
 
 import { LanguageToggle } from "@/components/LanguageToggle";
 import { useLocale } from "@/components/LocaleProvider";
+import { MobileDockSketch } from "@/components/MobileDockSketch";
 import { usePageTransition } from "@/components/PageTransitionProvider";
 import { SoundToggle } from "@/components/SoundToggle";
 import { ThemeToggle } from "@/components/ThemeToggle";
@@ -27,6 +28,8 @@ type MobileNavDockProps = {
   currentPath: string;
   interactive: boolean;
   hidden?: boolean;
+  /** True during the post-preloader landing reveal. */
+  playIntro?: boolean;
 };
 
 type MenuPhase = "closed" | "opening" | "open" | "closing";
@@ -34,6 +37,8 @@ type MenuPhase = "closed" | "opening" | "open" | "closing";
 const PANEL_MS = 640;
 /** 50ms hold (type blurs out first) + 320ms fold — see `[data-phase="closing"]` CSS. */
 const PANEL_CLOSE_MS = 370;
+/** Longest intro keyframe chain in mobile-nav.css, plus a little slack. */
+const INTRO_MS = 2800;
 
 function isModifiedClick(event: ReactMouseEvent) {
   return event.metaKey || event.ctrlKey || event.shiftKey || event.altKey;
@@ -88,6 +93,7 @@ export function MobileNavDock({
   currentPath,
   interactive,
   hidden = false,
+  playIntro = false,
 }: MobileNavDockProps) {
   const { navigate, prefetch } = usePageTransition();
   const { locale, messages } = useLocale();
@@ -99,6 +105,24 @@ export function MobileNavDock({
   const panelRef = useRef<HTMLDivElement>(null);
   const themeRef = useRef<HTMLDivElement>(null);
   const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // Latched locally: the desktop nav reveal clears `playIntro` before the
+  // dock intro has finished.
+  const [introPlaying, setIntroPlaying] = useState(playIntro && !hidden);
+  const [introRequested, setIntroRequested] = useState(playIntro);
+  if (playIntro !== introRequested) {
+    setIntroRequested(playIntro);
+    if (playIntro && !hidden) setIntroPlaying(true);
+  }
+  if ((hidden || phase !== "closed") && introPlaying) setIntroPlaying(false);
+
+  useEffect(() => {
+    if (!introPlaying) return;
+    const timeout = window.setTimeout(() => setIntroPlaying(false), INTRO_MS);
+    return () => window.clearTimeout(timeout);
+  }, [introPlaying]);
+
+  const endIntro = useCallback(() => setIntroPlaying(false), []);
 
   const isExpanded = phase === "opening" || phase === "open";
   const isVisible = phase !== "closed";
@@ -341,6 +365,10 @@ export function MobileNavDock({
     <div
       className="mobile-nav-dock md:hidden"
       data-phase={phase}
+      data-intro={introPlaying ? "1" : undefined}
+      onPointerDownCapture={introPlaying ? endIntro : undefined}
+      onKeyDownCapture={introPlaying ? endIntro : undefined}
+      onClickCapture={introPlaying ? endIntro : undefined}
       style={{ "--panel-ms": `${PANEL_MS}ms` } as CSSProperties}
     >
       {isVisible ? (
@@ -490,6 +518,13 @@ export function MobileNavDock({
           </>
         ) : null}
 
+        {introPlaying && !reduceMotion ? (
+          <>
+            <div className="mobile-dock-sketch__wash" aria-hidden />
+            <MobileDockSketch />
+          </>
+        ) : null}
+
         <button
           ref={openerRef}
           type="button"
@@ -504,6 +539,13 @@ export function MobileNavDock({
           disabled={!interactive}
           onClick={toggleMenu}
         >
+          {introPlaying && !reduceMotion ? (
+            // Draft label shown inside the sketched outline until the fill
+            // sweeps over it.
+            <span className="mobile-nav-dock__bar-draft" aria-hidden>
+              <span className="mobile-nav-dock__bar-word">{indicator.label}</span>
+            </span>
+          ) : null}
           <span
             className="mobile-nav-dock__bar-pill"
             aria-hidden

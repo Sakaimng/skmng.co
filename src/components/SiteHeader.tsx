@@ -839,6 +839,7 @@ export function SiteHeader({
         currentPath={currentPath}
         interactive={isNavInteractive}
         hidden={isPreloading}
+        playIntro={playLandingReveal}
       />
     </>
   );
