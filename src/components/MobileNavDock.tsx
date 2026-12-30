@@ -27,6 +27,8 @@ type MobileNavDockProps = {
   currentPath: string;
   interactive: boolean;
   hidden?: boolean;
+  /** True during the post-preloader landing reveal. */
+  playIntro?: boolean;
 };
 
 type MenuPhase = "closed" | "opening" | "open" | "closing";
@@ -34,6 +36,8 @@ type MenuPhase = "closed" | "opening" | "open" | "closing";
 const PANEL_MS = 640;
 /** 50ms hold (type blurs out first) + 320ms fold — see `[data-phase="closing"]` CSS. */
 const PANEL_CLOSE_MS = 370;
+/** Longest intro keyframe chain in mobile-nav.css, plus a little slack. */
+const INTRO_MS = 1500;
 
 function isModifiedClick(event: ReactMouseEvent) {
   return event.metaKey || event.ctrlKey || event.shiftKey || event.altKey;
@@ -88,6 +92,7 @@ export function MobileNavDock({
   currentPath,
   interactive,
   hidden = false,
+  playIntro = false,
 }: MobileNavDockProps) {
   const { navigate, prefetch } = usePageTransition();
   const { locale, messages } = useLocale();
@@ -99,6 +104,24 @@ export function MobileNavDock({
   const panelRef = useRef<HTMLDivElement>(null);
   const themeRef = useRef<HTMLDivElement>(null);
   const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // Latched locally: the desktop nav reveal clears `playIntro` before the
+  // dock intro has finished.
+  const [introPlaying, setIntroPlaying] = useState(playIntro && !hidden);
+  const [introRequested, setIntroRequested] = useState(playIntro);
+  if (playIntro !== introRequested) {
+    setIntroRequested(playIntro);
+    if (playIntro && !hidden) setIntroPlaying(true);
+  }
+  if (hidden && introPlaying) setIntroPlaying(false);
+
+  useEffect(() => {
+    if (!introPlaying) return;
+    const timeout = window.setTimeout(() => setIntroPlaying(false), INTRO_MS);
+    return () => window.clearTimeout(timeout);
+  }, [introPlaying]);
+
+  const endIntro = useCallback(() => setIntroPlaying(false), []);
 
   const isExpanded = phase === "opening" || phase === "open";
   const isVisible = phase !== "closed";
@@ -341,6 +364,9 @@ export function MobileNavDock({
     <div
       className="mobile-nav-dock md:hidden"
       data-phase={phase}
+      data-intro={introPlaying ? "1" : undefined}
+      onPointerDownCapture={introPlaying ? endIntro : undefined}
+      onKeyDownCapture={introPlaying ? endIntro : undefined}
       style={{ "--panel-ms": `${PANEL_MS}ms` } as CSSProperties}
     >
       {isVisible ? (

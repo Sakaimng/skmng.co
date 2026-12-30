@@ -631,6 +631,105 @@ html.dark .mobile-nav-dock {
   color: var(--foreground) !important;
 }
 
+/* Landing intro: the dock rises and opens from the centre, then the MENU
+   pill grows inside it and its label slides up. Individual translate/scale
+   properties leave the existing transform transitions alone. */
+@media (max-width: 767px) and (prefers-reduced-motion: no-preference) {
+  .mobile-nav-dock[data-intro="1"] .mobile-nav-dock__anchor {
+    animation: dock-intro-rise 0.8s var(--mobile-dock-ease) backwards;
+  }
+
+  .mobile-nav-dock[data-intro="1"] .mobile-nav-dock__bar {
+    animation:
+      dock-intro-fade 0.4s ease-out backwards,
+      dock-intro-open 0.9s var(--mobile-dock-ease) backwards;
+  }
+
+  .mobile-nav-dock[data-intro="1"] .mobile-nav-dock__bar-pill {
+    animation:
+      dock-intro-pill-pop 0.55s var(--ease-spring) 0.3s backwards,
+      dock-intro-pill-open 0.7s var(--mobile-dock-ease) 0.4s backwards;
+  }
+
+  .mobile-nav-dock[data-intro="1"] .mobile-nav-dock__bar-word--rest {
+    animation: dock-intro-word 0.7s var(--mobile-dock-ease) 0.6s backwards;
+  }
+
+  .mobile-nav-dock[data-intro="1"] .mobile-nav-dock__langbar {
+    animation: dock-intro-side-left 0.7s var(--mobile-dock-ease) 0.5s backwards;
+  }
+
+  .mobile-nav-dock[data-intro="1"] .mobile-nav-dock__theme {
+    animation: dock-intro-side-right 0.7s var(--mobile-dock-ease) 0.5s backwards;
+  }
+}
+
+@keyframes dock-intro-rise {
+  from {
+    translate: 0 calc(100% + var(--mobile-dock-bottom));
+  }
+}
+
+@keyframes dock-intro-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes dock-intro-open {
+  from {
+    clip-path: inset(0 calc(50% - var(--mobile-dock-bar) / 2) round var(--mobile-dock-radius-bar));
+  }
+  to {
+    clip-path: inset(0 0 round var(--mobile-dock-radius-bar));
+  }
+}
+
+@keyframes dock-intro-pill-pop {
+  from {
+    opacity: 0;
+    scale: 0.4;
+  }
+  40% {
+    opacity: 1;
+  }
+  to {
+    opacity: 1;
+    scale: 1;
+  }
+}
+
+@keyframes dock-intro-pill-open {
+  from {
+    left: calc(50% - 19px);
+    width: 38px;
+  }
+  to {
+    left: var(--bar-pill-left);
+    width: var(--bar-pill-width);
+  }
+}
+
+@keyframes dock-intro-word {
+  from {
+    translate: 0 100%;
+  }
+}
+
+@keyframes dock-intro-side-left {
+  from {
+    opacity: 0;
+    translate: 16px 0;
+  }
+}
+
+@keyframes dock-intro-side-right {
+  from {
+    opacity: 0;
+    translate: -16px 0;
+  }
+}
+
 @media (prefers-reduced-transparency: reduce) {
   .mobile-nav-dock__bar,
   .mobile-nav-dock__glass {
