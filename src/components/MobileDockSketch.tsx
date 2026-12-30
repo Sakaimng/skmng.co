@@ -25,7 +25,10 @@ function seeded(seed: number) {
 }
 
 /** Point on a capsule perimeter; t = 0 is the top-left tangent, clockwise. */
-function capsulePoint({ x, y, w, h }: Box, t: number): [number, number, number, number] {
+function capsulePoint(
+  { x, y, w, h }: Box,
+  t: number,
+): [number, number, number, number] {
   const r = h / 2;
   const straight = Math.max(w - h, 0);
   const arc = Math.PI * r;
@@ -171,6 +174,7 @@ function measure(anchor: HTMLElement): Geometry | null {
   const pill = bar?.querySelector<HTMLElement>(".mobile-nav-dock__bar-pill");
   if (!bar || !pill || !bar.offsetWidth) return null;
   const origin = bar.getBoundingClientRect();
+  const pillRect = pill.getBoundingClientRect();
   const controls: Geometry["controls"] = [];
   anchor
     .querySelectorAll<HTMLElement>(".language-menu__trigger, .sound-toggle, .theme-toggle")
@@ -186,7 +190,12 @@ function measure(anchor: HTMLElement): Geometry | null {
     });
   return {
     bar: { x: 0, y: 0, w: origin.width, h: origin.height },
-    pill: { x: pill.getBoundingClientRect().left - origin.left, y: pill.offsetTop, w: pill.getBoundingClientRect().width, h: pill.offsetHeight },
+    pill: {
+      x: pillRect.left - origin.left,
+      y: pillRect.top - origin.top,
+      w: pillRect.width,
+      h: pillRect.height,
+    },
     controls,
     bleed: origin.left,
   };
@@ -211,32 +220,33 @@ function Strokes({ strokes, className }: { strokes: Stroke[]; className: string 
 /** Temporary construction drawing shown while the dock's landing intro plays. */
 export function MobileDockSketch() {
   const ref = useRef<HTMLDivElement>(null);
-  const [geometry, setGeometry] = useState<Geometry | null>(null);
+  const [drawing, setDrawing] = useState<{
+    bar: Box;
+    sketch: ReturnType<typeof buildSketch>;
+  } | null>(null);
 
   useLayoutEffect(() => {
     const anchor = ref.current?.parentElement;
     if (!anchor) return;
-    const next = measure(anchor);
-    if (!next) return;
-    setGeometry(next);
-    const onResize = () => {
-      if (Math.abs(anchor.getBoundingClientRect().width - next.bar.w) > 1) {
-        setGeometry(measure(anchor));
-      }
+    let width = 0;
+    const draw = () => {
+      const geometry = measure(anchor);
+      if (!geometry || Math.abs(geometry.bar.w - width) < 1) return;
+      width = geometry.bar.w;
+      setDrawing({ bar: geometry.bar, sketch: buildSketch(geometry) });
     };
-    window.addEventListener("resize", onResize);
-    return () => window.removeEventListener("resize", onResize);
+    draw();
+    window.addEventListener("resize", draw);
+    return () => window.removeEventListener("resize", draw);
   }, []);
-
-  const sketch = geometry ? buildSketch(geometry) : null;
 
   return (
     <div ref={ref} className="mobile-dock-sketch" aria-hidden>
-      {geometry && sketch ? (
-        <svg width={geometry.bar.w} height={geometry.bar.h} focusable="false">
-          <Strokes strokes={sketch.guides} className="mobile-dock-sketch__guides" />
-          <Strokes strokes={sketch.marks} className="mobile-dock-sketch__marks" />
-          <Strokes strokes={sketch.outlines} className="mobile-dock-sketch__outlines" />
+      {drawing ? (
+        <svg width={drawing.bar.w} height={drawing.bar.h}>
+          <Strokes strokes={drawing.sketch.guides} className="mobile-dock-sketch__guides" />
+          <Strokes strokes={drawing.sketch.marks} className="mobile-dock-sketch__marks" />
+          <Strokes strokes={drawing.sketch.outlines} className="mobile-dock-sketch__outlines" />
         </svg>
       ) : null}
     </div>

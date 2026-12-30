@@ -677,7 +677,7 @@ html.dark .mobile-nav-dock {
     background: linear-gradient(
       to bottom,
       transparent,
-      color-mix(in srgb, var(--background) 78%, transparent) 45%
+      color-mix(in srgb, var(--background) 85%, transparent) 40%
     );
     animation: dock-sketch-wash 2.7s ease both;
   }
@@ -689,7 +689,7 @@ html.dark .mobile-nav-dock {
 
   .mobile-dock-sketch__marks {
     stroke-width: 0.9;
-    stroke-opacity: 0.6;
+    stroke-opacity: 0.45;
     animation: dock-sketch-erase 0.45s ease 1.6s forwards;
   }
 
@@ -754,7 +754,7 @@ html.dark .mobile-nav-dock {
     opacity: 0;
   }
   20%,
-  70% {
+  78% {
     opacity: 1;
   }
   100% {
@@ -765,8 +765,8 @@ html.dark .mobile-nav-dock {
 @keyframes dock-sketch-surface {
   from {
     background-color: transparent;
-    -webkit-backdrop-filter: blur(0px) saturate(1);
-    backdrop-filter: blur(0px) saturate(1);
+    -webkit-backdrop-filter: blur(0.01px) saturate(1.01);
+    backdrop-filter: blur(0.01px) saturate(1.01);
   }
 }
 
