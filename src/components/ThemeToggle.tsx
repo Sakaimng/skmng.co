@@ -32,17 +32,13 @@ export function ThemeToggle({ className = "" }: { className?: string }) {
   return (
     <button
       type="button"
-      className={`theme-toggle site-chrome-text pointer-events-auto inline-flex cursor-auto items-center gap-2 font-normal uppercase leading-none tracking-[0.14em] ${className}`.trim()}
+      className={`theme-toggle site-chrome-text pointer-events-auto inline-flex cursor-auto items-center font-normal uppercase leading-none tracking-[0.14em] ${className}`.trim()}
       onClick={toggle}
       aria-label={isDark ? messages.a11y.switchToLightMode : messages.a11y.switchToDarkMode}
       aria-pressed={!isDark}
     >
-      <span className="theme-toggle-dot-slot" aria-hidden>
-        <span className="theme-toggle-dot-slide">
-          <span className="theme-toggle-dot" />
-        </span>
-      </span>
-      <span suppressHydrationWarning>
+      <span className="theme-toggle-label" suppressHydrationWarning>
+        <span className="theme-toggle-dot" aria-hidden />
         {isDark ? messages.chrome.lightMode : messages.chrome.darkMode}
       </span>
     </button>

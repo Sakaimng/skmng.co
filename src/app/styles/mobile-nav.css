@@ -210,7 +210,6 @@ html.dark .mobile-nav-dock {
   /* Trailing letter-spacing is pulled back so the glyphs end on the inset. */
   padding: 0 calc(var(--dock-inset) - 0.06em) 0 var(--dock-control-gap);
   justify-content: flex-end;
-  gap: 5px;
   line-height: 1;
   color: var(--foreground) !important;
   font-size: 1rem;
@@ -230,10 +229,6 @@ html.dark .mobile-nav-dock {
 .mobile-nav-dock .mobile-nav-dock__langbar .language-menu__trigger > span,
 .mobile-nav-dock .mobile-nav-dock__langbar .sound-toggle-label {
   translate: 0 1px;
-}
-
-.mobile-nav-dock .mobile-nav-dock__theme .theme-toggle-dot-slot {
-  translate: 0 -0.5px;
 }
 
 .mobile-nav-dock .mobile-nav-dock__theme .theme-toggle::after {

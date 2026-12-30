@@ -1438,8 +1438,30 @@ html:not(.dark)
   }
 }
 
-/* Mode toggle — dot slides in from left on hover (clipped slot) */
-.theme-toggle-dot-slot,
+.theme-toggle-label {
+  display: block;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+/* Same 8px square as .live-indicator-dot. It sits in the label's line box
+   with its bottom on the text baseline, then shifts so its centre meets the
+   middle of the cap height in whichever font renders. */
+.theme-toggle-dot {
+  --theme-dot-size: 8px;
+  display: inline-block;
+  width: var(--theme-dot-size);
+  height: var(--theme-dot-size);
+  /* Negative top margin keeps the square from growing the line box. */
+  margin: calc(var(--theme-dot-size) * -1) 5px 0 0;
+  vertical-align: baseline;
+  border-radius: 0;
+  background: currentColor;
+  translate: 0 calc(var(--theme-dot-size) / 2 - 0.36em);
+  translate: 0 calc(var(--theme-dot-size) / 2 - 0.5cap);
+}
+
+/* Sound toggle — dot slides in from left on hover (clipped slot) */
 .sound-toggle-dot-slot {
   width: 8px;
   height: 8px;
@@ -1447,7 +1469,6 @@ html:not(.dark)
   overflow: hidden;
 }
 
-.theme-toggle-dot-slide,
 .sound-toggle-dot-slide {
   display: block;
   width: 8px;
@@ -1455,7 +1476,6 @@ html:not(.dark)
   will-change: transform;
 }
 
-.theme-toggle-dot,
 .sound-toggle-dot {
   display: block;
   width: 8px;
