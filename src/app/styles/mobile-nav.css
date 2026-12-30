@@ -3,8 +3,8 @@
   /* Tinted a step off the page background so the borderless dock and menu
      still read as separate surfaces. */
   --mobile-dock-surface: color-mix(in srgb, var(--background) 92%, var(--foreground));
-  --mobile-dock-bar-bg: color-mix(in srgb, var(--mobile-dock-surface) 82%, transparent);
-  --mobile-dock-glass: color-mix(in srgb, var(--mobile-dock-surface) 86%, transparent);
+  --mobile-dock-bar-bg: color-mix(in srgb, var(--mobile-dock-surface) 72%, transparent);
+  --mobile-dock-glass: color-mix(in srgb, var(--mobile-dock-surface) 76%, transparent);
   --mobile-dock-pill: var(--foreground);
   --mobile-dock-pill-fg: var(--background);
   --mobile-dock-radius-bar: 26px;
