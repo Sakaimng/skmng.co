@@ -84,11 +84,21 @@ export function InfoContactContent() {
       const railLeft = firstNavLink
         ? Math.round(firstNavLink.getBoundingClientRect().left)
         : Math.round(window.innerWidth * (2 / 3));
+      // Keep meta/copyright clear of SOUND OFF + LIGHT/DARK on the right.
+      const themeWrap = document.querySelector<HTMLElement>(".theme-toggle-wrap");
+      let rightClearance = gutterRight;
+      if (themeWrap && getComputedStyle(themeWrap).display !== "none") {
+        const themeLeft = Math.round(themeWrap.getBoundingClientRect().left);
+        rightClearance = Math.max(
+          gutterRight,
+          window.innerWidth - themeLeft + 16,
+        );
+      }
       const railWidth = Math.max(
         0,
         Math.min(
           24 * 16,
-          Math.floor(window.innerWidth - railLeft - gutterRight),
+          Math.floor(window.innerWidth - railLeft - rightClearance),
         ),
       );
       rail.style.left = `${railLeft}px`;

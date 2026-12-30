@@ -29,6 +29,13 @@ export const messages = {
       openProject: "Open series",
       list: "List",
       slider: "Slider",
+      scrollUpPrev: "Scroll up to previous series",
+      scrollDownNext: "Scroll down to next series",
+      prevProject: "Previous series",
+      nextProject: "Next series",
+    },
+    graph: {
+      empty: "No posters yet.",
     },
     shop: {
       pageTitle: "Shop",
@@ -162,7 +169,7 @@ export const messages = {
   ja: {
     nav: {
       project: "シリーズ",
-      graph: "グラフィック",
+      graph: "グラフ",
       journal: "ジャーナル",
       shop: "ショップ",
       info: "インフォ",
@@ -187,6 +194,13 @@ export const messages = {
       openProject: "シリーズを開く",
       list: "リスト",
       slider: "スライダー",
+      scrollUpPrev: "上にスクロールして前のシリーズへ",
+      scrollDownNext: "下にスクロールして次のシリーズへ",
+      prevProject: "前のシリーズ",
+      nextProject: "次のシリーズ",
+    },
+    graph: {
+      empty: "ポスターはまだありません。",
     },
     shop: {
       pageTitle: "ショップ",
@@ -345,6 +359,13 @@ export const messages = {
       openProject: "開啟系列",
       list: "列表",
       slider: "滑動",
+      scrollUpPrev: "向上捲動至上一系列",
+      scrollDownNext: "向下捲動至下一系列",
+      prevProject: "上一系列",
+      nextProject: "下一系列",
+    },
+    graph: {
+      empty: "尚未有海報。",
     },
     shop: {
       pageTitle: "商店",
@@ -500,6 +521,13 @@ export const messages = {
       openProject: "시리즈 열기",
       list: "리스트",
       slider: "슬라이더",
+      scrollUpPrev: "위로 스크롤해 이전 시리즈로",
+      scrollDownNext: "아래로 스크롤해 다음 시리즈로",
+      prevProject: "이전 시리즈",
+      nextProject: "다음 시리즈",
+    },
+    graph: {
+      empty: "아직 포스터가 없습니다.",
     },
     shop: {
       pageTitle: "숍",
@@ -658,6 +686,13 @@ export const messages = {
       openProject: "Ouvrir la série",
       list: "Liste",
       slider: "Défilement",
+      scrollUpPrev: "Défiler vers le haut pour la série précédente",
+      scrollDownNext: "Défiler vers le bas pour la série suivante",
+      prevProject: "Série précédente",
+      nextProject: "Série suivante",
+    },
+    graph: {
+      empty: "Pas encore d'affiches.",
     },
     shop: {
       pageTitle: "Boutique",

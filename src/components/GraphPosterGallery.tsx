@@ -387,12 +387,15 @@ export function GraphPosterGallery({ posters }: GraphPosterGalleryProps) {
     if (aim && count > 0 && layout.slot > 0) {
       const pad = layout.viewW < 768 ? 8 : AIM_PAD;
       const focusSize = layout.sizes[nearest]!;
-      const aimLocked = galleryInMotion() || zoomBusy();
-      // Crop marks stay locked through travel and zoom-in, then refit the landed poster.
-      const w = aimLocked && aimSizeRef.current.w > 0
+      // Hold through strip travel + camera zoom (`moving`); ease once idle.
+      const aimLocked = moving;
+      const hadSize = aimSizeRef.current.w > 0;
+      // Crop marks hold the previous size through travel + zoom, then ease
+      // (~0.45s via CSS) to the landed poster. Reduced motion fits instantly.
+      const w = aimLocked && hadSize
         ? aimSizeRef.current.w
         : focusSize.w + pad * 2;
-      const h = aimLocked && aimSizeRef.current.h > 0
+      const h = aimLocked && hadSize
         ? aimSizeRef.current.h
         : focusSize.h + pad * 2;
       const focusLift = aimLocked
@@ -400,6 +403,9 @@ export function GraphPosterGallery({ posters }: GraphPosterGalleryProps) {
         : nearestDist < layout.slot * 0.35
           ? 4
           : 0;
+      const instant = reduceMotionRef.current || !hadSize;
+      aim.classList.toggle("is-locked", aimLocked);
+      aim.classList.toggle("is-instant", instant);
       const prev = aimSizeRef.current;
       if (
         Math.abs(prev.w - w) > 0.2 ||

@@ -43,7 +43,8 @@ html:has(.shop-page) .site-header-grid :is(.site-chrome-text, .site-chrome-text 
   grid-template-columns: 1fr auto 1fr;
   align-items: end;
   min-height: 7.5rem;
-  padding: max(5.1rem, var(--site-page-pad-top, 4.75rem)) 1.5rem 1rem;
+  padding: max(5.1rem, var(--site-page-pad-top, 4.75rem))
+    var(--site-gutter-right) 1rem var(--site-gutter-left);
 }
 
 .shop-collection-bar__title {
@@ -135,7 +136,7 @@ html:has(.shop-page) .site-header-grid :is(.site-chrome-text, .site-chrome-text 
   display: grid;
   grid-template-columns: minmax(7.2rem, 12rem) minmax(0, 1fr);
   gap: 0.8rem 1.5rem;
-  padding: 0 1.5rem;
+  padding: 0 var(--site-gutter-right) 0 var(--site-gutter-left);
 }
 
 .shop-filters__label {
@@ -172,7 +173,7 @@ html:has(.shop-page) .site-header-grid :is(.site-chrome-text, .site-chrome-text 
 
 .shop-filters__clear {
   justify-self: start;
-  margin-left: 1.5rem;
+  margin-left: var(--site-gutter-left);
   opacity: 0.55;
 }
 
@@ -261,7 +262,7 @@ html:has(.shop-page) .site-header-grid :is(.site-chrome-text, .site-chrome-text 
 
 .shop-credit {
   margin: 0;
-  padding: 1.2rem 1.5rem 0;
+  padding: 1.2rem var(--site-gutter-right) 0 var(--site-gutter-left);
   font-size: var(--shop-meta);
   letter-spacing: 0;
   color: var(--shop-muted);
@@ -297,7 +298,8 @@ html:has(.shop-page) .site-header-grid :is(.site-chrome-text, .site-chrome-text 
 @media (max-width: 767px) {
   .shop-collection-bar {
     min-height: 6.4rem;
-    padding: max(4.2rem, var(--site-page-pad-top, 3.75rem)) 1.5rem 1rem;
+    padding: max(4.2rem, var(--site-page-pad-top, 3.75rem))
+      var(--site-gutter-right) 1rem var(--site-gutter-left);
   }
 
   .shop-cols--desktop {
@@ -344,12 +346,12 @@ html:has(.shop-page) .site-header-grid :is(.site-chrome-text, .site-chrome-text 
   .shop-filters__group {
     grid-template-columns: minmax(0, 1fr);
     align-content: start;
-    padding: 0 1.5rem;
+    padding: 0 var(--site-gutter-right) 0 var(--site-gutter-left);
   }
 
   .shop-filters__clear {
     grid-column: 1 / -1;
-    margin: 1.6rem 0 0 1.5rem;
+    margin: 1.6rem 0 0 var(--site-gutter-left);
   }
 }
 

@@ -666,13 +666,13 @@ export const WorkProjectScroll = memo(function WorkProjectScroll({
             backgroundImage: `linear-gradient(to right, var(--foreground) ${prevProgress}%, color-mix(in srgb, var(--foreground) 45%, transparent) ${prevProgress}%)`,
           }}
         >
-          Scroll up to previous project
+          {messages.work.scrollUpPrev}
         </p>
       </div>
       <div ref={nextCueRef} className="project-case__next-cue">
         <div className="project-case__next-cue-row">
           <p ref={nextLabelRef} className="project-case__cue-label">
-            Scroll down to next project
+            {messages.work.scrollDownNext}
           </p>
           <TickProgress
             className="project-case__cue-track"
@@ -684,12 +684,12 @@ export const WorkProjectScroll = memo(function WorkProjectScroll({
         <div className="project-case__mobile-nav">
           {atStart && prevProject ? (
             <button type="button" onClick={() => goTo(prevProject.slug)}>
-              Previous project
+              {messages.work.prevProject}
             </button>
           ) : null}
           {atEnd && nextProject ? (
             <button type="button" onClick={() => goTo(nextProject.slug)}>
-              Next project
+              {messages.work.nextProject}
             </button>
           ) : null}
         </div>

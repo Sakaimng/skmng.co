@@ -5,6 +5,7 @@ import { gsap } from "gsap";
 
 import dynamic from "next/dynamic";
 import { GRAPH_LEAVE_OUTRO_EVENT } from "@/components/PageTransitionProvider";
+import { useLocale } from "@/components/LocaleProvider";
 import type { GraphPoster } from "@/lib/graph";
 import { clearGraphSoftEnter, peekGraphSoftEnter } from "@/lib/graphNav";
 
@@ -32,6 +33,7 @@ type GraphExperienceProps = {
  * - Hard load / refresh: local blur intro (never kills in-flight provider tweens)
  */
 export function GraphExperience({ posters }: GraphExperienceProps) {
+  const { messages } = useLocale();
   const rootRef = useRef<HTMLDivElement>(null);
   const leaveTlRef = useRef<gsap.core.Timeline | null>(null);
   const introTweenRef = useRef<gsap.core.Tween | null>(null);
@@ -184,7 +186,7 @@ export function GraphExperience({ posters }: GraphExperienceProps) {
     >
       {!posters.length ? (
         <div className="graph-empty" role="status">
-          No posters yet.
+          {messages.graph.empty}
         </div>
       ) : (
         <GraphPosterGallery posters={posters} />
