@@ -4,7 +4,6 @@ import { useLayoutEffect, useRef } from "react";
 
 import { ContactEmailCopy } from "@/components/ContactEmailCopy";
 import { ContactTextLink } from "@/components/ContactTextLink";
-import { InfoMark1121 } from "@/components/InfoMark1121";
 import { useLocale } from "@/components/LocaleProvider";
 import { profile } from "@/lib/site";
 
@@ -25,8 +24,8 @@ export function InfoContactContent() {
   const bioRef = useRef<HTMLDivElement>(null);
   const railRef = useRef<HTMLDivElement>(null);
 
-  // Desktop: bio right edge → SKMNG end; rail left → first nav link;
-  // rail top → 1121 mark top (clears language dropdown).
+  // Desktop: bio right edge → SKMNG end; rail left → first nav link.
+  // Rail top/bottom stay CSS-driven (page pad → LIGHT/DARK).
   useLayoutEffect(() => {
     const bio = bioRef.current;
     const rail = railRef.current;
@@ -39,7 +38,6 @@ export function InfoContactContent() {
     };
     const clearRail = () => {
       rail.style.removeProperty("left");
-      rail.style.removeProperty("top");
       rail.style.removeProperty("width");
       rail.style.removeProperty("max-width");
     };
@@ -52,13 +50,12 @@ export function InfoContactContent() {
       }
 
       const layout = rootRef.current;
-      const mark = layout?.querySelector<HTMLElement>(".info-about__mark");
       const brand = document.querySelector<HTMLElement>(
         '.site-header-grid .nav-link[data-nav-href="/"]',
       );
       // First route link inside the mid nav (Project) — not the SKMNG brand.
       const firstNavLink = document.querySelector<HTMLElement>(
-        '.site-header-grid nav .nav-link[data-nav-href]',
+        ".site-header-grid nav .nav-link[data-nav-href]",
       );
       if (!layout || !brand) {
         clearBio();
@@ -104,15 +101,6 @@ export function InfoContactContent() {
       rail.style.left = `${railLeft}px`;
       rail.style.width = `${railWidth}px`;
       rail.style.maxWidth = `${railWidth}px`;
-
-      // Practice/contact stack starts with the numeral’s top edge.
-      if (mark) {
-        const layoutTop = layout.getBoundingClientRect().top;
-        const markTop = mark.getBoundingClientRect().top;
-        rail.style.top = `${Math.max(0, Math.round(markTop - layoutTop))}px`;
-      } else {
-        rail.style.removeProperty("top");
-      }
     };
 
     sync();
@@ -120,8 +108,6 @@ export function InfoContactContent() {
     const ro = new ResizeObserver(sync);
     ro.observe(bio);
     ro.observe(rail);
-    const mark = rootRef.current?.querySelector(".info-about__mark");
-    if (mark) ro.observe(mark);
     const header = document.querySelector(".site-header-grid");
     if (header) ro.observe(header);
     window.addEventListener("resize", sync);
@@ -138,11 +124,7 @@ export function InfoContactContent() {
   return (
     <div className="info-about">
       <div ref={rootRef} className="info-about__layout">
-        <div className="info-about__mark" aria-hidden>
-          <InfoMark1121 className="info-about__mark-svg" />
-        </div>
-
-        {/* Mobile: scrolls as one stack above the numeral + dock.
+        {/* Mobile: scrolls as one stack above the dock.
             Desktop: columns position themselves; this wrapper is transparent. */}
         <div className="info-about__scroll">
           <div ref={bioRef} className="info-about__column info-about__column--bio">

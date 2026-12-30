@@ -740,8 +740,7 @@ header .nav-link .nav-split-target::after,
   padding-bottom: max(var(--site-page-pad-bottom), var(--site-chrome-bottom));
 }
 
-/* Info page: single viewport composition — no page scroll.
-   Large “1121” is a bottom-field mark; copy stays clear of its box. */
+/* Info page: single viewport composition — no page scroll. */
 .info-about {
   --info-gap: clamp(0.55rem, 1.8vh, 1.15rem);
   --info-aside-gap-y: clamp(0.55rem, 1.6vh, 1rem);
@@ -750,9 +749,6 @@ header .nav-link .nav-split-target::after,
   --info-label: 1rem;
   --info-meta: 1rem;
   --info-leading: 1.32;
-  /* SVG mark aspect 860/300 — width drives size; reserve = height + gap. */
-  --info-mark-width: min(72vw, 36rem);
-  --info-mark-reserve: calc(var(--info-mark-width) * 300 / 860 + 0.85rem);
   position: relative;
   z-index: 10;
   width: 100%;
@@ -776,27 +772,6 @@ header .nav-link .nav-split-target::after,
   display: contents;
 }
 
-/* Decorative SVG mark sits out of flow so it never forces scroll. */
-.info-about__mark {
-  position: absolute;
-  z-index: 0;
-  left: var(--site-gutter-left);
-  bottom: max(0.5rem, env(safe-area-inset-bottom));
-  width: var(--info-mark-width);
-  max-width: none;
-  pointer-events: none;
-  user-select: none;
-  line-height: 0;
-  color: color-mix(in srgb, var(--foreground) 90%, transparent);
-}
-
-.info-about__mark-svg {
-  display: block;
-  width: 100%;
-  height: auto;
-  overflow: visible;
-}
-
 .info-about__column {
   position: relative;
   z-index: 1;
@@ -806,8 +781,6 @@ header .nav-link .nav-split-target::after,
   width: min(100%, 28rem);
   max-height: 100%;
   min-height: 0;
-  /* Keep copy above the numeral field. */
-  padding-bottom: var(--info-mark-reserve);
 }
 
 .info-about__block--practice .info-about__para {
@@ -925,28 +898,15 @@ header .nav-link .nav-split-target::after,
 /* Desktop: bio on the left (right edge → SKMNG end); practice/contact/meta
    on the right rail (left edge → first nav link). Measured in JS. */
 @media (min-width: 768px) {
-  .info-about {
-    --info-mark-width: min(78vw, 44rem);
-    /* Bio sits over the numeral field; rail does not.
-       Mark bottom matches .theme-toggle-wrap. */
-    --info-mark-bottom: calc(var(--scroll-hint-bottom) + 0.55rem);
-    --info-mark-reserve: calc(
-      var(--info-mark-width) * 300 / 860 + var(--info-mark-bottom) + 1.1rem
-    );
-  }
-
   .info-about__layout {
     padding-bottom: calc(var(--site-chrome-bottom) + 2.5rem);
-  }
-
-  .info-about__mark {
-    bottom: var(--info-mark-bottom);
   }
 
   .info-about__column--bio {
     width: calc(33.333vw - var(--site-gutter-left));
     max-width: none;
-    padding-bottom: var(--info-mark-reserve);
+    /* Clear SOUND / LIGHT chrome; no former numeral reserve. */
+    padding-bottom: calc(var(--scroll-hint-bottom) + 0.55rem);
     /* Flush the label + copy end to the SKMNG brand’s right edge. */
     text-align: end;
   }
@@ -957,16 +917,15 @@ header .nav-link .nav-split-target::after,
   }
 
   .info-about__column--rail {
-    /* SSR/fallback: 3rd grid third. Live left is the first nav link;
-       live top is the 1121 mark top (clears language dropdown). */
+    /* SSR/fallback: 3rd grid third. Live left is the first nav link. */
     --info-rail-left: 66.666vw;
     /* Match .theme-toggle-wrap bottom so meta lines up with LIGHT/DARK. */
     --info-rail-bottom: calc(var(--scroll-hint-bottom) + 0.55rem);
     /* Reserve SOUND + LIGHT width so copyright never runs under chrome. */
     --info-rail-chrome-reserve: 11.5rem;
     position: absolute;
-    /* Fallback ≈ mark top before JS measures. */
-    top: calc(100% - var(--info-mark-reserve));
+    /* Clear language / CONTACT ME row; stretch to LIGHT/DARK. */
+    top: var(--site-page-pad-top);
     bottom: var(--info-rail-bottom);
     left: var(--info-rail-left);
     width: min(
@@ -992,64 +951,43 @@ header .nav-link .nav-split-target::after,
 }
 
 @media (min-width: 1280px) {
-  .info-about {
-    --info-mark-width: min(72vw, calc(66.666vw - var(--site-gutter-left) - 1.5rem));
-    --info-mark-reserve: calc(
-      var(--info-mark-width) * 300 / 860 + var(--info-mark-bottom) + 1.25rem
-    );
-  }
-
   .info-about__column--bio {
     position: absolute;
     top: var(--site-page-pad-top);
-    bottom: calc(var(--site-chrome-bottom) + 2.5rem);
+    bottom: calc(var(--scroll-hint-bottom) + 0.55rem);
     left: var(--site-gutter-left);
     width: calc(33.333vw - var(--site-gutter-left));
     max-width: none;
     max-height: none;
     height: auto;
+    padding-bottom: 0;
   }
-
 }
 
 @media (max-width: 767px) {
-  .info-about {
-    --info-mark-width: 90vw;
-    --info-mark-reserve: calc(90vw * 300 / 860 + 0.75rem);
-  }
-
-  /* Full-height shell so the numeral’s absolute bottom clears the dock. */
+  /* Full-height shell; stacked copy clears the mobile dock. */
   .info-about__layout {
     height: 100%;
     padding-bottom: calc(var(--mobile-dock-clearance) + 0.35rem);
     overflow: hidden;
   }
 
-  /* Stacked copy scrolls above the numeral — not the mark’s containing block. */
   .info-about__scroll {
+    --info-mobile-stack-height: calc(
+      100dvh - var(--site-page-pad-top) - var(--mobile-dock-clearance) - 0.45rem
+    );
     position: relative;
     z-index: 1;
     display: flex;
     flex-direction: column;
     gap: var(--info-gap);
-    max-height: calc(
-      100dvh - var(--site-page-pad-top) - var(--mobile-dock-clearance) - 0.45rem -
-        var(--info-mark-reserve)
-    );
+    min-height: var(--info-mobile-stack-height);
+    max-height: var(--info-mobile-stack-height);
     overflow-x: hidden;
     overflow-y: auto;
     overscroll-behavior: contain;
     -webkit-overflow-scrolling: touch;
     padding-bottom: 0.35rem;
-  }
-
-  /* 90vw SVG numeral, fully above the dock. */
-  .info-about__mark {
-    z-index: 0;
-    left: 5vw;
-    right: auto;
-    width: var(--info-mark-width);
-    bottom: calc(var(--mobile-dock-clearance) + 0.45rem);
   }
 
   .info-about__column {
@@ -1060,10 +998,13 @@ header .nav-link .nav-split-target::after,
     padding-bottom: 0;
   }
 
+  /* Stretch the rail so copyright sits above the dock, not mid-void. */
   .info-about__column--rail {
     position: relative;
     inset: auto;
+    flex: 1 1 auto;
     height: auto;
+    min-height: 0;
   }
 
   .info-about__aside {
@@ -1071,7 +1012,7 @@ header .nav-link .nav-split-target::after,
   }
 }
 
-/* Short viewports: tighten copy rhythm. Numeral already scales via vh clamps. */
+/* Short viewports: tighten copy rhythm. */
 @media (max-height: 700px) {
   .info-about {
     --info-gap: clamp(0.4rem, 1.2vh, 0.7rem);
@@ -1081,13 +1022,6 @@ header .nav-link .nav-split-target::after,
 
   .info-about__body {
     gap: clamp(0.3rem, 0.9vh, 0.55rem);
-  }
-}
-
-/* Very short desktop only — don’t override the mobile 90vw numeral. */
-@media (max-height: 560px) and (min-width: 768px) {
-  .info-about {
-    --info-mark-width: min(48vw, 22rem);
   }
 }
 
