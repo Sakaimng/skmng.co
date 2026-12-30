@@ -1,6 +1,8 @@
 /** Longest the page cover waits for images. Slower images stay hidden and
  *  play their own reveal once they are ready. */
 const COVER_MAX_WAIT_MS = 4000;
+/** Some browsers can stall decode() on an already loaded image. */
+const DECODE_MAX_WAIT_MS = 1500;
 /** Lets the page cover mostly clear before the first image moves. */
 const COVER_CLEAR_MS = 220;
 const FRAME_STAGGER_MS = 160;
@@ -33,11 +35,13 @@ export function whenImageReady(img: HTMLImageElement): Promise<boolean> {
         resolve(true);
         return;
       }
-      // A rejected decode after a successful load still has usable pixels.
-      img.decode().then(
-        () => resolve(true),
-        () => resolve(true),
-      );
+      // The bytes are in; a rejected or stalled decode still has usable pixels.
+      const timer = window.setTimeout(() => resolve(true), DECODE_MAX_WAIT_MS);
+      const done = () => {
+        window.clearTimeout(timer);
+        resolve(true);
+      };
+      img.decode().then(done, done);
     };
     const onError = () => {
       if (applyImageFallback(img)) return;
