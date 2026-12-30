@@ -233,14 +233,12 @@ export const WorkProjectScroll = memo(function WorkProjectScroll({
   // Layout effect so images are hidden before their first paint.
   useLayoutEffect(() => {
     const root = caseRootRef.current;
-    const scrollRoot = scrollRootRef.current ?? root?.parentElement;
-    if (deferHeroReady || !root || !scrollRoot) return;
+    if (deferHeroReady || !root) return;
     return startProjectCaseIntro({
       root,
-      scrollRoot,
       onReady: () => onReadyRef.current?.(),
     });
-  }, [deferHeroReady, project.slug, scrollRootRef]);
+  }, [deferHeroReady, project.slug]);
 
   useEffect(() => {
     const root = scrollRootRef.current;

@@ -88,11 +88,9 @@ function nextFrames(count: number) {
  */
 export function startProjectCaseIntro({
   root,
-  scrollRoot,
   onReady,
 }: {
   root: HTMLElement;
-  scrollRoot: HTMLElement;
   onReady: () => void;
 }) {
   const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -219,6 +217,8 @@ export function startProjectCaseIntro({
       });
     }
 
+    // The viewport is the root: the fixed thumbnail rail is not tracked
+    // reliably against the scroll container.
     observer = new IntersectionObserver(
       (entries) => {
         const batch: Item[] = [];
@@ -230,7 +230,7 @@ export function startProjectCaseIntro({
         }
         revealBatch(batch, 0);
       },
-      { root: scrollRoot, rootMargin: "0px 0px -6% 0px" },
+      { rootMargin: "0px 0px -6% 0px" },
     );
     for (const item of items) if (!item.shown) observer.observe(item.host);
   };
