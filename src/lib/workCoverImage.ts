@@ -1,22 +1,24 @@
 import { getImageProps } from "next/image";
 
 import { COVER_IMAGE_QUALITY } from "@/lib/imageQuality";
+import { getAssetDerivativeUrl } from "@/lib/assetUrls";
 import { recoverAssetUrlFromOptimizerSrc } from "@/lib/imageOptimizerFallback";
 
 const COVER_SIZES = "100vw";
 
 /** Responsive attributes shared by cover preloads and rendered cover images. */
 export function getWorkCoverImageProps(assetUrl: string) {
+  const displayUrl = getAssetDerivativeUrl(assetUrl, "mid", "webp");
   const { props } = getImageProps({
     alt: "",
-    width: 1920,
-    height: 1280,
+    width: 1440,
+    height: 960,
     sizes: COVER_SIZES,
     quality: COVER_IMAGE_QUALITY,
-    src: assetUrl,
+    src: displayUrl,
   });
   return {
-    src: typeof props.src === "string" ? props.src : assetUrl,
+    src: typeof props.src === "string" ? props.src : displayUrl,
     srcSet: props.srcSet,
     sizes: props.sizes,
   };
@@ -38,9 +40,14 @@ export function preloadWorkCover(
     };
     img.onload = finish;
     img.onerror = () => {
+      const jpegMid = getAssetDerivativeUrl(assetUrl, "mid");
       const recovered =
         recoverAssetUrlFromOptimizerSrc(img.src) ??
-        (assetUrl.startsWith("/assets/") ? assetUrl : null);
+        (img.src !== jpegMid
+          ? jpegMid
+          : assetUrl.startsWith("/assets/")
+            ? assetUrl
+            : null);
       if (recovered && img.src !== recovered && img.dataset.skmngImgFallback !== "1") {
         img.dataset.skmngImgFallback = "1";
         img.removeAttribute("srcset");

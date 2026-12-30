@@ -23,10 +23,12 @@ function ShopProduct({
   print,
   soldOutLabel,
   newInLabel,
+  eager = false,
 }: {
   print: ShopPrint;
   soldOutLabel: string;
   newInLabel: string;
+  eager?: boolean;
 }) {
   return (
     <a
@@ -48,6 +50,8 @@ function ShopProduct({
           height={print.image.height}
           alt={print.fullName}
           decoding="async"
+          loading={eager ? "eager" : "lazy"}
+          fetchPriority={eager ? "high" : "low"}
         />
       </div>
       <div className="shop-product__infos">
@@ -265,12 +269,13 @@ export function ShopExperience() {
         data-cols={activeCols}
         aria-label={messages.shop.featuredLabel}
       >
-        {visiblePrints.map((print) => (
+        {visiblePrints.map((print, index) => (
           <ShopProduct
             key={print.id}
             print={print}
             soldOutLabel={messages.shop.soldOut}
             newInLabel={messages.shop.newIn}
+            eager={index < 4}
           />
         ))}
       </section>

@@ -11,6 +11,7 @@ import { SoundToggle } from "@/components/SoundToggle";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { NAV_ITEMS } from "@/lib/nav";
 import { SCRAMBLE_CHARS } from "@/lib/scrambleChars";
+import { profile } from "@/lib/site";
 import {
   hasHomePreloaderStarted,
   HOME_PRELOADER_START_EVENT,
@@ -219,7 +220,7 @@ export function SiteHeader({
    *  a re-fade flicker when the route changes (project→project) mid-load. */
   const workLoadingShownRef = useRef(false);
   const navRevealActiveRef = useRef(false);
-  const { navigate } = usePageTransition();
+  const { navigate, prefetch } = usePageTransition();
   const { messages } = useLocale();
   const navLabels = navItems.map((item) => messages.nav[item.key]);
   const navLabelsKey = navLabels.join("|");
@@ -699,18 +700,24 @@ export function SiteHeader({
         <LanguageToggle />
       </div>
 
-      {/* LIVE — top right */}
+      {/* Contact — top right */}
       <div
-        className={`live-indicator-wrap fixed right-[var(--site-gutter-right)] top-[var(--site-chrome-edge)] z-40 flex items-center pointer-events-none select-none ${
-          isPreloading ? "opacity-0" : "opacity-100"
+        className={`live-indicator-wrap fixed right-[var(--site-gutter-right)] top-[var(--site-chrome-edge)] z-40 flex items-center select-none ${
+          isPreloading
+            ? "pointer-events-none opacity-0"
+            : "pointer-events-auto opacity-100"
         }`}
       >
-        <span className="live-indicator flex items-center gap-2" aria-label={messages.a11y.live}>
+        <a
+          href={`mailto:${profile.email}`}
+          className="live-indicator flex items-center gap-2"
+          aria-label={`${messages.a11y.live}: ${profile.email}`}
+        >
           <span className="live-indicator-dot" aria-hidden />
           <span className="live-indicator-label font-normal uppercase leading-none tracking-[0.14em]">
             {messages.chrome.online}
           </span>
-        </span>
+        </a>
       </div>
 
       {/* Sound + light / dark — bottom right */}
@@ -763,6 +770,8 @@ export function SiteHeader({
             <button
               type="button"
               onPointerDown={handleNavPointerDown("/")}
+              onPointerEnter={() => prefetch("/")}
+              onFocus={() => prefetch("/")}
               onClick={handleNavClick("/")}
               className={`nav-link site-chrome-text w-fit shrink-0 cursor-auto whitespace-nowrap leading-none md:col-start-1 md:justify-self-end ${
                 isNavInteractive ? "pointer-events-auto" : "pointer-events-none"
@@ -802,6 +811,8 @@ export function SiteHeader({
                     key={item.href}
                     type="button"
                     onPointerDown={handleNavPointerDown(item.href)}
+                    onPointerEnter={() => prefetch(item.href)}
+                    onFocus={() => prefetch(item.href)}
                     onClick={handleNavClick(item.href)}
                     aria-label={messages.nav[item.key]}
                     aria-current={isCurrent ? "page" : undefined}

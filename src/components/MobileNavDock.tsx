@@ -89,7 +89,7 @@ export function MobileNavDock({
   interactive,
   hidden = false,
 }: MobileNavDockProps) {
-  const { navigate } = usePageTransition();
+  const { navigate, prefetch } = usePageTransition();
   const { locale, messages } = useLocale();
   const path = stripLocalePrefix(currentPath);
   const menuId = useId();
@@ -206,7 +206,9 @@ export function MobileNavDock({
     closeLanguageMenus({ immediate: true });
     lockBodyScroll();
     setPhase(prefersReducedMotion() ? "open" : "opening");
-  }, [interactive, phase]);
+    prefetch("/");
+    for (const item of NAV_ITEMS) prefetch(item.href);
+  }, [interactive, phase, prefetch]);
 
   const toggleMenu = useCallback(() => {
     if (isExpanded) closeMenu();

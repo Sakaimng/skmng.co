@@ -7,7 +7,7 @@ import { gsap } from "gsap";
 import { PreloaderLogoWordmark } from "@/components/PreloaderLogoWordmark";
 import { useLocale } from "@/components/LocaleProvider";
 import type { AssetImage } from "@/lib/assets";
-import { getArchiveGridUrl } from "@/lib/assetUrls";
+import { getArchiveGridSources } from "@/lib/assetUrls";
 import {
   PRELOADER_COUNTER_DELAY_S,
   PRELOADER_EXIT_SETTLE_S,
@@ -303,7 +303,7 @@ export function SitePreloader({
           {preloadImages.map((image, index) => (
             <span key={image.id} className="relative block size-px">
               <Image
-                src={getArchiveGridUrl(image.name)}
+                src={getArchiveGridSources(image.name).webp}
                 alt=""
                 fill
                 quality={GRID_IMAGE_QUALITY}

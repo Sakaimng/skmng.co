@@ -30,6 +30,7 @@ export default function EnglishRootLayout({
           id="locale-init"
           dangerouslySetInnerHTML={{ __html: localeInitScript }}
         />
+        <link rel="preconnect" href="https://cdn.inprnt.com" />
       </head>
       <SiteRootBody locale="en">{children}</SiteRootBody>
     </html>

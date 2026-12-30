@@ -5,6 +5,7 @@ import { getImageProps } from "next/image";
 
 import { useLocale } from "@/components/LocaleProvider";
 import { GRID_IMAGE_QUALITY } from "@/lib/imageQuality";
+import { getAssetDerivativeUrl } from "@/lib/assetUrls";
 import { getProjectGalleryEntries } from "@/lib/projectGallery";
 import {
   ProjectGalleryEngine,
@@ -69,6 +70,7 @@ export function ProjectGallery({
           slug: entry.slug,
           format: entry.format,
           src: typeof props.src === "string" ? props.src : entry.imageUrl,
+          fallbackSrc: getAssetDerivativeUrl(entry.imageUrl, "mid"),
           srcSet: props.srcSet,
           sizes: props.sizes,
           width: entry.imageWidth,

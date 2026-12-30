@@ -5,6 +5,16 @@
   height: 100dvh;
 }
 
+/* JA labels are the only cluster wide enough to meet the thumb rail at 768px.
+   Drop the Graph nav one step there instead of insetting the whole header,
+   so the poster corridor stays as wide as the side nav allows. */
+@media (min-width: 768px) and (max-width: 900px) {
+  html[data-locale="ja"]:has(.graph-page) .site-header-grid nav .nav-link,
+  html[data-locale="ja"]:has(.graph-page) .site-header-grid nav .nav-link * {
+    font-size: 0.9rem;
+  }
+}
+
 .graph-empty {
   display: grid;
   place-items: center;
@@ -31,14 +41,24 @@
   min-height: 100dvh;
   overflow: hidden;
   opacity: 0;
-  transition: opacity 0.55s var(--ease-enter);
   user-select: none;
   -webkit-user-select: none;
-  touch-action: pan-y;
+  touch-action: none;
 }
 
 .graph-gallery.is-ready {
   opacity: 1;
+}
+
+.graph-gallery:not(.is-landed) .graph-poster,
+.graph-gallery:not(.is-landed) .graph-gallery__aim,
+.graph-gallery:not(.is-landed) .graph-gallery__index {
+  opacity: 0;
+}
+
+.graph-gallery:not(.is-landed) .graph-gallery__stage,
+.graph-gallery:not(.is-landed) .graph-gallery__index {
+  pointer-events: none;
 }
 
 .graph-gallery.is-dragging,
@@ -66,16 +86,32 @@
     var(--background);
 }
 
+@property --graph-aim-lift {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
 .graph-gallery__aim {
   --graph-aim-lift: 0px;
+  --graph-aim-scale: 1;
   position: absolute;
   z-index: 12;
   left: 50%;
   top: 50%;
   width: 0;
   height: 0;
-  transform: translate(-50%, calc(-50% - var(--graph-aim-lift)));
+  transform: translate(-50%, calc(-50% - var(--graph-aim-lift)))
+    scale(var(--graph-aim-scale));
   pointer-events: none;
+}
+
+/* After landing, crop marks ease to each poster’s aspect ratio. */
+.graph-gallery.is-landed .graph-gallery__aim {
+  transition:
+    width var(--site-motion-fast) var(--site-ease),
+    height var(--site-motion-fast) var(--site-ease),
+    --graph-aim-lift var(--site-motion-fast) var(--site-ease);
 }
 
 .graph-gallery__aim-corner {
@@ -225,8 +261,8 @@ html.dark .graph-poster[data-active="true"] .graph-poster__grain {
   opacity: 0.05;
 }
 
-/* Overlay: --graph-thumbs-y is the midpoint between poster bottoms and
-   the nav dock (or bottom chrome on desktop). */
+/* Mobile overlay: --graph-thumbs-y is the midpoint between poster bottoms and
+   the nav dock. Desktop thumbs sit on the right, flush with CONTACT ME. */
 .graph-gallery__index {
   position: absolute;
   z-index: 2;
@@ -252,7 +288,20 @@ html.dark .graph-poster[data-active="true"] .graph-poster__grain {
 
 @media (min-width: 768px) {
   .graph-gallery__index {
-    bottom: calc(var(--site-chrome-bottom) + 1.5rem);
+    left: auto;
+    right: var(--site-gutter-right);
+    top: 50%;
+    bottom: auto;
+    width: auto;
+    height: min(28rem, 72dvh);
+    padding: 0;
+    justify-content: flex-end;
+    transform: translateY(-50%);
+  }
+
+  .graph-gallery.is-ready .graph-gallery__index {
+    top: 50%;
+    transform: translateY(-50%);
   }
 }
 
@@ -274,6 +323,21 @@ html.dark .graph-poster[data-active="true"] .graph-poster__grain {
     #000 86%,
     transparent 100%
   );
+}
+
+@media (min-width: 768px) {
+  .graph-gallery__thumbs {
+    width: calc(var(--graph-thumb-w) * 1.35);
+    height: 100%;
+    margin-inline: 0;
+    mask-image: linear-gradient(
+      180deg,
+      transparent 0%,
+      #000 12%,
+      #000 88%,
+      transparent 100%
+    );
+  }
 }
 
 .graph-gallery__thumb {
@@ -320,7 +384,50 @@ html.dark .graph-poster[data-active="true"] .graph-poster__grain {
   -webkit-user-drag: none;
 }
 
+@media (min-width: 768px) {
+  .graph-gallery__thumb {
+    top: 0;
+    right: 0;
+    left: auto;
+    transform: translate3d(0, -9999px, 0) scale(1);
+    /* Scale inward so the right edge stays flush with CONTACT ME. */
+    transform-origin: 100% 50%;
+  }
+}
+
+/* Mobile: fade the next sheet before it meets the bottom thumb track. */
+@media (max-width: 767px) {
+  .graph-gallery__stage::after {
+    content: "";
+    position: absolute;
+    z-index: 11;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    top: calc(var(--graph-poster-bottom, 62%) + 1.35rem);
+    pointer-events: none;
+    background: linear-gradient(
+      to bottom,
+      transparent 0%,
+      color-mix(in srgb, var(--background) 42%, transparent)
+        calc(
+          (
+              var(--graph-thumbs-y, 68%) - var(--graph-poster-bottom, 62%) -
+                1.35rem - 30px
+            ) * 0.48
+        ),
+      var(--background)
+        calc(
+          var(--graph-thumbs-y, 68%) - var(--graph-poster-bottom, 62%) - 1.35rem -
+            30px
+        ),
+      var(--background) 100%
+    );
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .graph-gallery.is-landed .graph-gallery__aim,
   .graph-gallery__thumb {
     transition: none;
   }

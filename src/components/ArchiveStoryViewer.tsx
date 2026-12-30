@@ -16,6 +16,7 @@ import { gsap } from "gsap";
 import { useLocale } from "@/components/LocaleProvider";
 import { formatMessage } from "@/lib/i18n/messages";
 import type { AssetImage } from "@/lib/assets";
+import { getLightboxDisplayUrl } from "@/lib/assetUrls";
 import { LightboxCloseButton } from "@/components/LightboxCloseButton";
 import { LightboxCrossfadeImage } from "@/components/LightboxCrossfadeImage";
 import { LightboxProgressScrub } from "@/components/LightboxProgressScrub";
@@ -59,6 +60,14 @@ export const ArchiveStoryViewer = memo(function ArchiveStoryViewer({
   titleId: string;
 }) {
   const { messages } = useLocale();
+  const displayImages = useMemo(
+    () =>
+      images.map((image) => ({
+        ...image,
+        url: getLightboxDisplayUrl(image.id),
+      })),
+    [images],
+  );
   const [activeIndex, setActiveIndex] = useState(initialIndex);
   const [navDirection, setNavDirection] = useState<1 | -1>(1);
   /** Intrinsic aspect (w/h) of the active image — letterboxed inside a stable shell. */
@@ -241,11 +250,11 @@ export const ArchiveStoryViewer = memo(function ArchiveStoryViewer({
         );
       }
     };
-    probe.src = image.url;
+    probe.src = getLightboxDisplayUrl(image.id);
   }, []);
 
   useLayoutEffect(() => {
-    const image = images[activeIndex];
+    const image = displayImages[activeIndex];
     if (!image) return;
 
     const cached = aspectCacheRef.current.get(image.id);
@@ -258,10 +267,10 @@ export const ArchiveStoryViewer = memo(function ArchiveStoryViewer({
     }
 
     // Prefetch neighbors so aspect / decode are ready before the next slide.
-    const len = images.length;
+    const len = displayImages.length;
     if (len > 1) {
-      probeAspect(images[(activeIndex + 1) % len]);
-      probeAspect(images[(activeIndex - 1 + len) % len]);
+      probeAspect(displayImages[(activeIndex + 1) % len]);
+      probeAspect(displayImages[(activeIndex - 1 + len) % len]);
     }
 
     if (cached || (image.width && image.height)) return;
@@ -280,7 +289,7 @@ export const ArchiveStoryViewer = memo(function ArchiveStoryViewer({
       cancelled = true;
       probe.onload = null;
     };
-  }, [activeIndex, images, probeAspect]);
+  }, [activeIndex, displayImages, probeAspect]);
 
   // Read the real viewport on the very first client render. The lightbox image
   // requests its `srcset` candidate when it mounts, so a placeholder box here
@@ -370,7 +379,7 @@ export const ArchiveStoryViewer = memo(function ArchiveStoryViewer({
           <div className="sb-viewer__stage">
             {images.length > 0 ? (
               <LightboxCrossfadeImage
-                images={images}
+                images={displayImages}
                 index={activeIndex}
                 direction={navDirection}
                 quality={LIGHTBOX_IMAGE_QUALITY}

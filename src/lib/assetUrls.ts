@@ -79,6 +79,14 @@ export function getAssetDerivativeSources(
   };
 }
 
+/**
+ * Lightbox / case-study display URL: mid WebP (~1440), which is enough for
+ * the ~1100px viewer. Masters stay on disk for SEO and as a load fallback.
+ */
+export function getLightboxDisplayUrl(nameOrUrl: string) {
+  return getAssetDerivativeUrl(nameOrUrl, "mid", "webp");
+}
+
 /** Pre-baked ~512px archive tiles for the home grid. */
 export function getArchiveGridUrl(name: string) {
   const base = name.split("/").pop() || name;

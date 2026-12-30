@@ -36,6 +36,7 @@ export default function JapaneseRootLayout({
           id="locale-init"
           dangerouslySetInnerHTML={{ __html: localeInitScript }}
         />
+        <link rel="preconnect" href="https://cdn.inprnt.com" />
       </head>
       <SiteRootBody locale="ja">{children}</SiteRootBody>
     </html>

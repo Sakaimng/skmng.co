@@ -8,15 +8,27 @@ import {
   useState,
   type PointerEvent as ReactPointerEvent,
 } from "react";
+import { gsap } from "gsap";
+import dynamic from "next/dynamic";
 
-import { GraphPosterLightbox } from "@/components/GraphPosterLightbox";
 import { useLocale } from "@/components/LocaleProvider";
 import type { GraphPoster } from "@/lib/graph";
 
+const GraphPosterLightbox = dynamic(
+  () =>
+    import("@/components/GraphPosterLightbox").then(
+      (m) => m.GraphPosterLightbox,
+    ),
+  { ssr: false },
+);
+
 const THUMB_W = 30;
+const THUMB_H = 42;
 const THUMB_GAP = 8;
-const THUMB_SLOT = THUMB_W + THUMB_GAP;
+const THUMB_SLOT_X = THUMB_W + THUMB_GAP;
+const THUMB_SLOT_Y = THUMB_H + THUMB_GAP;
 const THUMB_SCALE_PEAK = 1.28;
+const MOBILE_MQ = "(max-width: 767px)";
 /** Resting side sheets sit slightly back so the centre poster reads as focused. */
 const SIDE_SCALE = 0.88;
 const SIDE_OPACITY = 0.48;
@@ -26,6 +38,16 @@ const SCROLL_ZOOM = 0.72;
 const ZOOM_OUT_RATE = 12.4;
 const ZOOM_IN_RATE = 5.2;
 const ZOOM_EPSILON = 0.0015;
+/** Landing: shrunk crop marks, then expand, then centre clip, then sides. */
+const LANDING_AIM_SHRINK = 0.68;
+const LANDING_AIM_IN_S = 0.28;
+const LANDING_AIM_EXPAND_S = 0.5;
+const LANDING_CENTER_CLIP_S = 0.68;
+const LANDING_SIDES_S = 0.48;
+const LANDING_CLIP_HIDDEN = "inset(100% 0% 0% 0%)";
+const LANDING_CLIP_VISIBLE = "inset(0% 0% 0% 0%)";
+/** Don't block the landing forever if a poster fails to arrive. */
+const LANDING_IMAGE_WAIT_MS = 10000;
 
 type GraphPosterGalleryProps = {
   posters: GraphPoster[];
@@ -34,6 +56,7 @@ type GraphPosterGalleryProps = {
 type LayoutMetrics = {
   viewW: number;
   viewH: number;
+  mobile: boolean;
   slot: number;
   total: number;
   maxPosterW: number;
@@ -41,11 +64,54 @@ type LayoutMetrics = {
   sizes: { w: number; h: number }[];
 };
 
+function isMobileViewport() {
+  return (
+    typeof window !== "undefined" && window.matchMedia(MOBILE_MQ).matches
+  );
+}
+
+function thumbSlot(mobile: boolean) {
+  return mobile ? THUMB_SLOT_X : THUMB_SLOT_Y;
+}
+
 function prefersReducedMotion() {
   return (
     typeof window !== "undefined" &&
     window.matchMedia("(prefers-reduced-motion: reduce)").matches
   );
+}
+
+async function whenImageReady(img: HTMLImageElement) {
+  if (!img.complete) {
+    await new Promise<void>((resolve) => {
+      const done = () => resolve();
+      img.addEventListener("load", done, { once: true });
+      img.addEventListener("error", done, { once: true });
+    });
+  }
+  try {
+    if (img.naturalWidth > 0 && typeof img.decode === "function") {
+      await img.decode();
+    }
+  } catch {
+    /* decode can reject for broken images — still proceed */
+  }
+}
+
+async function waitForLandingImages(root: HTMLElement) {
+  const images = [
+    ...root.querySelectorAll<HTMLImageElement>(".graph-poster__base"),
+    ...root.querySelectorAll<HTMLImageElement>(".graph-gallery__thumb img"),
+  ];
+  let timeoutId = 0;
+  const timeout = new Promise<void>((resolve) => {
+    timeoutId = window.setTimeout(resolve, LANDING_IMAGE_WAIT_MS);
+  });
+  try {
+    await Promise.race([Promise.all(images.map(whenImageReady)), timeout]);
+  } finally {
+    window.clearTimeout(timeoutId);
+  }
 }
 
 function wrap(value: number, span: number) {
@@ -62,6 +128,30 @@ function nearestEquivalent(x: number, span: number) {
   return v;
 }
 
+/** Cap desktop sheets so the crop frame stays clear of the side nav. */
+function desktopPosterMaxW(viewW: number, fallback: number) {
+  const clear = AIM_PAD + 16;
+  let maxW = Math.min(fallback, viewW / 3 - (AIM_PAD + 16) * 2);
+  if (typeof document !== "undefined") {
+    const header = document.querySelector(".site-header-grid");
+    if (header) {
+      const items = [...header.querySelectorAll("button")]
+        .map((el) => el.getBoundingClientRect())
+        .filter((rect) => rect.width > 4 && rect.top > 60);
+      const center = viewW / 2;
+      const left = items
+        .filter((rect) => rect.right < center)
+        .sort((a, b) => b.right - a.right)[0];
+      const right = items
+        .filter((rect) => rect.left > center)
+        .sort((a, b) => a.left - b.left)[0];
+      if (left) maxW = Math.min(maxW, (center - left.right - clear) * 2);
+      if (right) maxW = Math.min(maxW, (right.left - center - clear) * 2);
+    }
+  }
+  return Math.max(120, maxW);
+}
+
 function measureLayout(
   posters: GraphPoster[],
   viewW: number,
@@ -69,13 +159,14 @@ function measureLayout(
 ): LayoutMetrics {
   const mobile = viewW < 768;
   const short = viewH < 700;
-  // Mobile: keep posters inside the stage so they never crowd the dock.
-  const maxH = viewH * (mobile ? (short ? 0.52 : 0.58) : short ? 0.68 : 0.74);
-  // Desktop rest is a tight 3-up so the strip can pull back as one camera.
-  const maxW = viewW * (mobile ? 0.72 : viewW < 1100 ? 0.34 : 0.32);
+  // Leave a peek of the next sheet; mobile keeps room for the bottom thumb track.
+  const maxH = viewH * (mobile ? (short ? 0.46 : 0.56) : short ? 0.62 : 0.66);
+  const maxW = mobile
+    ? viewW * 0.78
+    : desktopPosterMaxW(viewW, viewW * (viewW < 1100 ? 0.42 : 0.38));
   const gap = Math.max(
-    viewW * (mobile ? 0.036 : 0.014),
-    mobile ? 16 : 14,
+    viewH * (mobile ? 0.028 : 0.022),
+    mobile ? 18 : 20,
   );
 
   const sizes = posters.map((poster) => {
@@ -89,10 +180,11 @@ function measureLayout(
 
   const maxPosterW = sizes.reduce((m, s) => Math.max(m, s.w), 0);
   const posterH = sizes.reduce((m, s) => Math.max(m, s.h), 0);
-  const slot = maxPosterW + gap;
+  const slot = posterH + gap;
   return {
     viewW,
     viewH,
+    mobile,
     slot,
     total: slot * posters.length,
     maxPosterW,
@@ -107,6 +199,11 @@ function padIndex(n: number) {
 
 /** Midpoint between visible poster bottoms and the dock / bottom chrome. */
 function placeThumbsY(root: HTMLElement, layout: LayoutMetrics) {
+  if (!layout.mobile) {
+    root.style.removeProperty("--graph-thumbs-y");
+    root.style.removeProperty("--graph-poster-bottom");
+    return;
+  }
   const rootRect = root.getBoundingClientRect();
   const activePoster = root.querySelector<HTMLElement>(
     ".graph-poster[data-active='true']",
@@ -136,6 +233,7 @@ function placeThumbsY(root: HTMLElement, layout: LayoutMetrics) {
     probe.remove();
   }
 
+  root.style.setProperty("--graph-poster-bottom", `${posterBottom}px`);
   if (lowerBound <= posterBottom + 24) return;
   root.style.setProperty(
     "--graph-thumbs-y",
@@ -158,7 +256,7 @@ export function GraphPosterGallery({ posters }: GraphPosterGalleryProps) {
   const velocityRef = useRef(0);
   const draggingRef = useRef(false);
   const pointerIdRef = useRef<number | null>(null);
-  const lastXRef = useRef(0);
+  const lastYRef = useRef(0);
   const lastTRef = useRef(0);
   const pointerOriginRef = useRef({ x: 0, y: 0 });
   const dragMovedRef = useRef(false);
@@ -167,6 +265,7 @@ export function GraphPosterGallery({ posters }: GraphPosterGalleryProps) {
   const thumbSwipeMovedRef = useRef(false);
   const thumbHitIndexRef = useRef<number | null>(null);
   const thumbLastXRef = useRef(0);
+  const thumbLastYRef = useRef(0);
   const thumbLastTRef = useRef(0);
   const thumbOriginRef = useRef({ x: 0, y: 0 });
   const activeRef = useRef(0);
@@ -183,7 +282,10 @@ export function GraphPosterGallery({ posters }: GraphPosterGalleryProps) {
 
   const [active, setActive] = useState(0);
   const [ready, setReady] = useState(false);
+  const [landed, setLanded] = useState(false);
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
+  const introDoneRef = useRef(false);
+  const introTlRef = useRef<gsap.core.Timeline | null>(null);
 
   const count = posters.length;
 
@@ -267,7 +369,8 @@ export function GraphPosterGallery({ posters }: GraphPosterGalleryProps) {
     easeZoom();
 
     const base = wrap(offsetRef.current, layout.total);
-    const center = layout.viewW / 2;
+    const centerX = layout.viewW / 2;
+    const centerY = layout.viewH / 2;
     let nearest = 0;
     let nearestDist = Infinity;
     const settling = settledTargetRef.current != null;
@@ -300,9 +403,9 @@ export function GraphPosterGallery({ posters }: GraphPosterGalleryProps) {
       const sheet = sheetRefs.current[i];
       if (!sheet) continue;
       const size = layout.sizes[i]!;
-      let x = i * layout.slot - base;
-      x = nearestEquivalent(x, layout.total);
-      const dist = Math.abs(x);
+      let y = i * layout.slot - base;
+      y = nearestEquivalent(y, layout.total);
+      const dist = Math.abs(y);
       if (dist < nearestDist) {
         nearestDist = dist;
         nearest = i;
@@ -320,17 +423,17 @@ export function GraphPosterGallery({ posters }: GraphPosterGalleryProps) {
         ? 1
         : 1 - (1 - SIDE_SCALE) * (1 - focusScale) * focusMix;
       const scale = restScale * cameraZoom;
-      // Side sheets shrink around their own centre; pull them in so the rest gutter stays even.
+      // Neighbour sheets shrink around their own centre; pull them in so the rest gutter stays even.
       const restGapPull =
-        reduceMotionRef.current || Math.abs(x) < 0.5
+        reduceMotionRef.current || Math.abs(y) < 0.5
           ? 0
-          : Math.sign(x) * (1 - restScale) * size.w * 0.5;
-      const visualX = (x - restGapPull) * cameraZoom;
+          : Math.sign(y) * (1 - restScale) * size.h * 0.5;
+      const visualY = (y - restGapPull) * cameraZoom;
       // Continuous lift while moving; locked whole-pixel when idle to avoid AA shake.
       const lift =
         (moving ? focus * 4 : dist < layout.slot * 0.35 ? 4 : 0) * cameraZoom;
-      const rawX = center + visualX - size.w / 2;
-      const rawY = (layout.viewH - size.h) / 2 - lift;
+      const rawX = centerX - size.w / 2;
+      const rawY = centerY + visualY - size.h / 2 - lift;
       const translateX = moving ? rawX : Math.round(rawX);
       const translateY = moving ? rawY : Math.round(rawY);
       const rotate = tilting
@@ -346,7 +449,9 @@ export function GraphPosterGallery({ posters }: GraphPosterGalleryProps) {
         transformCacheRef.current[i] = transform;
         sheet.style.transform = transform;
       }
-      sheet.style.opacity = opacity.toFixed(3);
+      if (introDoneRef.current) {
+        sheet.style.opacity = opacity.toFixed(3);
+      }
       sheet.style.setProperty("--graph-focus", lit.toFixed(3));
       const blurCss = motionBlur > 0.12 ? `blur(${motionBlur.toFixed(2)}px)` : "";
       if (sheet.style.filter !== blurCss) sheet.style.filter = blurCss;
@@ -364,18 +469,26 @@ export function GraphPosterGallery({ posters }: GraphPosterGalleryProps) {
       layout.slot > 0 ? offsetRef.current / layout.slot : 0;
     const thumbs = thumbsRef.current;
     if (thumbs && count > 0) {
-      const loop = count * THUMB_SLOT;
-      const center = thumbs.clientWidth / 2;
+      const slot = thumbSlot(layout.mobile);
+      const loop = count * slot;
+      const center = layout.mobile
+        ? thumbs.clientWidth / 2
+        : thumbs.clientHeight / 2;
       for (let i = 0; i < count; i += 1) {
         const btn = thumbBtnRefs.current[i];
         if (!btn) continue;
-        let dx = i * THUMB_SLOT - slotPos * THUMB_SLOT;
-        dx = nearestEquivalent(dx, loop);
-        const x = center + dx - THUMB_W / 2;
-        const dist = Math.abs(dx) / THUMB_SLOT;
+        let d = i * slot - slotPos * slot;
+        d = nearestEquivalent(d, loop);
+        const dist = Math.abs(d) / slot;
         const focus = Math.max(0, 1 - dist);
         const scale = 1 + (THUMB_SCALE_PEAK - 1) * focus * focus;
-        btn.style.transform = `translate3d(${x.toFixed(2)}px, -50%, 0) scale(${scale.toFixed(3)})`;
+        if (layout.mobile) {
+          const x = center + d - THUMB_W / 2;
+          btn.style.transform = `translate3d(${x.toFixed(2)}px, -50%, 0) scale(${scale.toFixed(3)})`;
+        } else {
+          const y = center + d - THUMB_H / 2;
+          btn.style.transform = `translate3d(0, ${y.toFixed(2)}px, 0) scale(${scale.toFixed(3)})`;
+        }
         const activeFlag = dist < 0.5 ? "true" : "false";
         if (btn.dataset.active !== activeFlag) {
           btn.dataset.active = activeFlag;
@@ -626,10 +739,116 @@ export function GraphPosterGallery({ posters }: GraphPosterGalleryProps) {
     }
   }, [ready, applyTransforms]);
 
+  useLayoutEffect(() => {
+    if (!ready || introDoneRef.current) return;
+    const root = rootRef.current;
+    const aim = aimRef.current;
+    const index = root?.querySelector<HTMLElement>(".graph-gallery__index");
+    if (!root || !aim || count === 0) return;
+
+    let cancelled = false;
+
+    const finishLanding = () => {
+      introTlRef.current = null;
+      introDoneRef.current = true;
+      // Drop the pre-land CSS hide before clearing GSAP inline opacities,
+      // otherwise the crop marks flash off for a frame.
+      root.classList.add("is-landed");
+      sheetRefs.current.forEach((sheet) => {
+        if (!sheet) return;
+        gsap.set(sheet, { clearProps: "clipPath,willChange" });
+      });
+      gsap.set(aim, { clearProps: "opacity,--graph-aim-scale" });
+      if (index) gsap.set(index, { clearProps: "opacity" });
+      applyTransforms();
+      setLanded(true);
+    };
+
+    const playLanding = () => {
+      if (cancelled || introDoneRef.current) return;
+
+      if (reduceMotionRef.current) {
+        finishLanding();
+        return;
+      }
+
+      const center = sheetRefs.current[activeRef.current];
+      const sides = sheetRefs.current.filter(
+        (sheet, i) => sheet && i !== activeRef.current,
+      ) as HTMLElement[];
+
+      sheetRefs.current.forEach((sheet) => {
+        if (!sheet) return;
+        gsap.set(sheet, { opacity: 0 });
+      });
+      if (center) {
+        gsap.set(center, {
+          clipPath: LANDING_CLIP_HIDDEN,
+          willChange: "clip-path",
+        });
+      }
+      gsap.set(aim, {
+        opacity: 0,
+        "--graph-aim-scale": LANDING_AIM_SHRINK,
+      });
+      if (index) gsap.set(index, { opacity: 0 });
+
+      const tl = gsap.timeline({
+        defaults: { ease: "power3.out" },
+        onComplete: finishLanding,
+      });
+      introTlRef.current = tl;
+
+      tl.to(aim, {
+        opacity: 1,
+        duration: LANDING_AIM_IN_S,
+        ease: "power2.out",
+      });
+      tl.to(aim, {
+        "--graph-aim-scale": 1,
+        duration: LANDING_AIM_EXPAND_S,
+      });
+      if (center) {
+        tl.set(center, { opacity: 1 });
+        tl.to(center, {
+          clipPath: LANDING_CLIP_VISIBLE,
+          duration: LANDING_CENTER_CLIP_S,
+        });
+      }
+      if (sides.length) {
+        tl.to(sides, {
+          opacity: SIDE_OPACITY,
+          duration: LANDING_SIDES_S,
+          ease: "power2.out",
+        });
+      }
+      if (index) {
+        tl.to(
+          index,
+          {
+            opacity: 1,
+            duration: LANDING_SIDES_S,
+            ease: "power2.out",
+          },
+          sides.length ? "<" : undefined,
+        );
+      }
+    };
+
+    void waitForLandingImages(root).then(playLanding);
+
+    return () => {
+      cancelled = true;
+      introTlRef.current?.kill();
+      introTlRef.current = null;
+    };
+  }, [applyTransforms, count, ready]);
+
   useEffect(() => () => stopRaf(), [stopRaf]);
 
   const goToIndex = useCallback(
     (index: number, instant = false) => {
+      if (!introDoneRef.current) return;
       const layout = layoutRef.current;
       if (!layout || count === 0) return;
       const targetIndex = ((index % count) + count) % count;
@@ -655,7 +874,7 @@ export function GraphPosterGallery({ posters }: GraphPosterGalleryProps) {
 
   const openLightbox = useCallback(
     (index: number) => {
-      if (count === 0) return;
+      if (!introDoneRef.current || count === 0) return;
       const next = ((index % count) + count) % count;
       lightboxOpenRef.current = true;
       stopRaf();
@@ -722,14 +941,14 @@ export function GraphPosterGallery({ posters }: GraphPosterGalleryProps) {
   );
 
   const onPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
-    if (lightboxOpenRef.current) return;
+    if (lightboxOpenRef.current || !introDoneRef.current) return;
     if (event.button !== 0 && event.pointerType === "mouse") return;
     draggingRef.current = true;
     dragMovedRef.current = false;
     settledTargetRef.current = null;
     pointerIdRef.current = event.pointerId;
     pointerOriginRef.current = { x: event.clientX, y: event.clientY };
-    lastXRef.current = event.clientX;
+    lastYRef.current = event.clientY;
     lastTRef.current = performance.now();
     velocityRef.current = 0;
     event.currentTarget.setPointerCapture(event.pointerId);
@@ -789,12 +1008,12 @@ export function GraphPosterGallery({ posters }: GraphPosterGalleryProps) {
     }
     if (!dragMovedRef.current) return;
     const now = performance.now();
-    const dx = event.clientX - lastXRef.current;
+    const dy = event.clientY - lastYRef.current;
     const dt = Math.max(0.008, (now - lastTRef.current) / 1000);
-    const stripDx = stripDelta(dx);
-    offsetRef.current -= stripDx;
-    velocityRef.current = -stripDx / dt;
-    lastXRef.current = event.clientX;
+    const stripDy = stripDelta(dy);
+    offsetRef.current -= stripDy;
+    velocityRef.current = -stripDy / dt;
+    lastYRef.current = event.clientY;
     lastTRef.current = now;
     applyTransforms();
     ensureTick();
@@ -826,11 +1045,12 @@ export function GraphPosterGallery({ posters }: GraphPosterGalleryProps) {
   };
 
   const scrubByThumbDelta = useCallback(
-    (pixelDx: number, dt: number) => {
+    (pixelDelta: number, dt: number) => {
       const layout = layoutRef.current;
-      if (!layout || layout.slot <= 0 || THUMB_SLOT <= 0) return;
-      const scale = layout.slot / THUMB_SLOT;
-      const delta = stripDelta(pixelDx * scale);
+      const slot = thumbSlot(layout?.mobile ?? isMobileViewport());
+      if (!layout || layout.slot <= 0 || slot <= 0) return;
+      const scale = layout.slot / slot;
+      const delta = stripDelta(pixelDelta * scale);
       settledTargetRef.current = null;
       offsetRef.current += delta;
       velocityRef.current = dt > 0 ? delta / dt : 0;
@@ -841,7 +1061,7 @@ export function GraphPosterGallery({ posters }: GraphPosterGalleryProps) {
 
   /** Touch/pen swipe only — mouse uses click + wheel, no drag scrub. */
   const onThumbPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
-    if (lightboxOpenRef.current) return;
+    if (lightboxOpenRef.current || !introDoneRef.current) return;
     if (event.pointerType === "mouse") return;
     const hit = (event.target as Element | null)?.closest?.("[data-index]");
     thumbHitIndexRef.current = hit
@@ -852,6 +1072,7 @@ export function GraphPosterGallery({ posters }: GraphPosterGalleryProps) {
     thumbPointerIdRef.current = event.pointerId;
     thumbOriginRef.current = { x: event.clientX, y: event.clientY };
     thumbLastXRef.current = event.clientX;
+    thumbLastYRef.current = event.clientY;
     thumbLastTRef.current = performance.now();
     settledTargetRef.current = null;
     velocityRef.current = 0;
@@ -881,10 +1102,14 @@ export function GraphPosterGallery({ posters }: GraphPosterGalleryProps) {
     }
     if (!thumbSwipeMovedRef.current) return;
     const now = performance.now();
-    const dx = event.clientX - thumbLastXRef.current;
+    const mobile = layoutRef.current?.mobile ?? isMobileViewport();
+    const pixelDelta = mobile
+      ? event.clientX - thumbLastXRef.current
+      : event.clientY - thumbLastYRef.current;
     const dt = Math.max(0.008, (now - thumbLastTRef.current) / 1000);
-    scrubByThumbDelta(-dx, dt);
+    scrubByThumbDelta(-pixelDelta, dt);
     thumbLastXRef.current = event.clientX;
+    thumbLastYRef.current = event.clientY;
     thumbLastTRef.current = now;
   };
 
@@ -921,19 +1146,27 @@ export function GraphPosterGallery({ posters }: GraphPosterGalleryProps) {
     if (!stage) return;
 
     const onWheel = (event: WheelEvent, fromThumbs: boolean) => {
-      if (lightboxOpenRef.current) return;
+      if (lightboxOpenRef.current || !introDoneRef.current) return;
       const absX = Math.abs(event.deltaX);
       const absY = Math.abs(event.deltaY);
-      // Prefer horizontal; treat mostly-horizontal diagonals as gallery intent.
       if (absX < 0.5 && absY < 0.5) return;
-      if (absY > absX * 1.35) return;
       event.preventDefault();
-      const delta = stripDelta(absX >= absY ? event.deltaX : event.deltaY);
+      const layout = layoutRef.current;
+      const mobile = layout?.mobile ?? isMobileViewport();
+      // Mobile thumbs stay a horizontal track; the poster strip is vertical.
+      const raw =
+        fromThumbs && mobile
+          ? absX >= absY
+            ? event.deltaX
+            : event.deltaY
+          : absY >= absX
+            ? event.deltaY
+            : event.deltaX;
+      const delta = stripDelta(raw);
       settledTargetRef.current = null;
       if (fromThumbs) {
-        const layout = layoutRef.current;
-        const scale =
-          layout && layout.slot > 0 ? layout.slot / THUMB_SLOT : 1;
+        const slot = thumbSlot(mobile);
+        const scale = layout && layout.slot > 0 ? layout.slot / slot : 1;
         offsetRef.current += delta * scale;
         velocityRef.current = delta * scale * 18;
       } else {
@@ -957,7 +1190,7 @@ export function GraphPosterGallery({ posters }: GraphPosterGalleryProps) {
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (lightboxOpenRef.current) return;
+      if (lightboxOpenRef.current || !introDoneRef.current) return;
       const target = event.target as HTMLElement | null;
       if (
         target &&
@@ -974,10 +1207,10 @@ export function GraphPosterGallery({ posters }: GraphPosterGalleryProps) {
         }
         return;
       }
-      if (event.key === "ArrowRight") {
+      if (event.key === "ArrowDown" || event.key === "ArrowRight") {
         event.preventDefault();
         goToIndex(activeRef.current + 1);
-      } else if (event.key === "ArrowLeft") {
+      } else if (event.key === "ArrowUp" || event.key === "ArrowLeft") {
         event.preventDefault();
         goToIndex(activeRef.current - 1);
       }
@@ -986,12 +1219,14 @@ export function GraphPosterGallery({ posters }: GraphPosterGalleryProps) {
     return () => window.removeEventListener("keydown", onKey);
   }, [goToIndex, openLightbox]);
 
-  // Eager-load neighbours; lazy far sheets via loading attr.
+  // Eager-load every sheet until landing, then keep neighbours warm.
   const eagerAround = new Set(
     [-1, 0, 1].map((d) => (active + d + count) % count),
   );
+  const preloadAll = !landed;
 
-  // Warm the next sheets so swipes do not wait on first decode.
+  // Warm the next display sheets so swipes do not wait on first decode.
+  // Hover twins wait until the landing has finished — they are not on screen.
   useEffect(() => {
     if (typeof window === "undefined" || count === 0) return;
     const warm = [-1, 0, 1, 2].map((d) => posters[(active + d + count) % count]);
@@ -1000,12 +1235,12 @@ export function GraphPosterGallery({ posters }: GraphPosterGalleryProps) {
       if (!poster) continue;
       const img = new window.Image();
       img.decoding = "async";
-      img.src = poster.src;
+      img.src = poster.displaySrc;
       loaders.push(img);
-      if (poster.hoverSrc) {
+      if (landed && poster.displayHoverSrc) {
         const hover = new window.Image();
         hover.decoding = "async";
-        hover.src = poster.hoverSrc;
+        hover.src = poster.displayHoverSrc;
         loaders.push(hover);
       }
     }
@@ -1014,12 +1249,17 @@ export function GraphPosterGallery({ posters }: GraphPosterGalleryProps) {
         img.src = "";
       });
     };
-  }, [active, count, posters]);
+  }, [active, count, landed, posters]);
+
+  useEffect(() => {
+    if (!landed) return;
+    void import("@/components/GraphPosterLightbox");
+  }, [landed]);
 
   return (
     <div
       ref={rootRef}
-      className={`graph-gallery${ready ? " is-ready" : ""}${lightboxIndex != null ? " is-lightbox" : ""}`}
+      className={`graph-gallery${ready ? " is-ready" : ""}${landed ? " is-landed" : ""}${lightboxIndex != null ? " is-lightbox" : ""}`}
       data-graph-gallery
     >
       <div
@@ -1051,21 +1291,29 @@ export function GraphPosterGallery({ posters }: GraphPosterGalleryProps) {
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
                   className="graph-poster__base"
-                  src={poster.src}
+                  src={poster.displaySrc}
                   alt={poster.alt}
                   width={poster.width}
                   height={poster.height}
                   draggable={false}
                   decoding="async"
-                  loading={eagerAround.has(index) ? "eager" : "lazy"}
-                  fetchPriority={index === active ? "high" : "low"}
+                  loading={preloadAll || eagerAround.has(index) ? "eager" : "lazy"}
+                  fetchPriority={
+                    index === active ? "high" : preloadAll ? "auto" : "low"
+                  }
                   sizes="(max-width: 767px) 82vw, 44vw"
+                  onError={(event) => {
+                    const img = event.currentTarget;
+                    if (img.dataset.fallback === "1") return;
+                    img.dataset.fallback = "1";
+                    img.src = poster.src;
+                  }}
                 />
-                {poster.hoverSrc ? (
+                {landed && poster.displayHoverSrc ? (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img
                     className="graph-poster__hover"
-                    src={poster.hoverSrc}
+                    src={poster.displayHoverSrc}
                     alt=""
                     width={poster.width}
                     height={poster.height}
@@ -1076,6 +1324,12 @@ export function GraphPosterGallery({ posters }: GraphPosterGalleryProps) {
                     sizes="(max-width: 767px) 82vw, 44vw"
                     style={{ opacity: 0, transition: "opacity 70ms ease-out" }}
                     aria-hidden
+                    onError={(event) => {
+                      const img = event.currentTarget;
+                      if (img.dataset.fallback === "1" || !poster.hoverSrc) return;
+                      img.dataset.fallback = "1";
+                      img.src = poster.hoverSrc;
+                    }}
                   />
                 ) : null}
                 <span className="graph-poster__grain" aria-hidden="true" />
@@ -1128,7 +1382,9 @@ export function GraphPosterGallery({ posters }: GraphPosterGalleryProps) {
                 height={160}
                 draggable={false}
                 decoding="async"
-                loading={Math.abs(index - active) <= 2 ? "eager" : "lazy"}
+                loading={
+                  preloadAll || Math.abs(index - active) <= 2 ? "eager" : "lazy"
+                }
               />
             </button>
           ))}

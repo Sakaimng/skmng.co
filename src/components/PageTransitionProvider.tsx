@@ -36,6 +36,7 @@ import {
   clearGraphSoftEnter,
   markGraphSoftEnter,
 } from "@/lib/graphNav";
+import { NAV_ITEMS } from "@/lib/nav";
 import { safeSessionStorage } from "@/lib/safeStorage";
 import {
   isJapanesePath,
@@ -71,6 +72,7 @@ type LeaveOutroDetail = {
 
 type PageTransitionContextValue = {
   navigate: (href: string) => void;
+  prefetch: (href: string) => void;
 };
 
 const PageTransitionContext = createContext<PageTransitionContextValue | null>(null);
@@ -304,14 +306,42 @@ export function PageTransitionProvider({
     };
   }, []);
 
+  const localizeDest = useCallback((href: string) => {
+    const destBare = stripLocalePrefix(href);
+    const japanese =
+      isJapanesePath(rawPathRef.current) ||
+      (typeof document !== "undefined" &&
+        document.documentElement.dataset.locale === "ja");
+    return japanese ? localizeHref(destBare, "ja") : destBare;
+  }, []);
+
+  const prefetch = useCallback(
+    (href: string) => {
+      const dest = localizeDest(href);
+      if (stripLocalePrefix(dest) === currentPathRef.current) return;
+      router.prefetch(dest);
+    },
+    [localizeDest, router],
+  );
+
+  useEffect(() => {
+    let cancelled = false;
+    const run = () => {
+      if (cancelled) return;
+      prefetch("/");
+      for (const item of NAV_ITEMS) prefetch(item.href);
+    };
+    const idleId = window.setTimeout(run, 1400);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(idleId);
+    };
+  }, [prefetch]);
+
   const navigate = useCallback(
     (href: string) => {
       const destBare = stripLocalePrefix(href);
-      const japanese =
-        isJapanesePath(rawPathRef.current) ||
-        (typeof document !== "undefined" &&
-          document.documentElement.dataset.locale === "ja");
-      const dest = japanese ? localizeHref(destBare, "ja") : destBare;
+      const dest = localizeDest(href);
       if (destBare === currentPathRef.current || navigatingRef.current) return;
       navigatingRef.current = true;
       // Hold light-mode chrome blend flags across the route swap (no one-frame snap).
@@ -445,10 +475,10 @@ export function PageTransitionProvider({
         },
       });
     },
-    [router],
+    [localizeDest, router],
   );
 
-  const value = useMemo(() => ({ navigate }), [navigate]);
+  const value = useMemo(() => ({ navigate, prefetch }), [navigate, prefetch]);
 
   return (
     <PageTransitionContext.Provider value={value}>

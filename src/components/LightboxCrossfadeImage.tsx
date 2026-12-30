@@ -5,6 +5,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { gsap } from "gsap";
 
 import type { AssetImage } from "@/lib/assets";
+import { getAssetDerivativeUrl, getAssetUrl } from "@/lib/assetUrls";
 import { recoverAssetUrlFromOptimizerSrc } from "@/lib/imageOptimizerFallback";
 
 const CROSSFADE_S = 0.42;
@@ -27,7 +28,7 @@ function LightboxImage({
 }) {
   return (
     <Image
-      key={image.name}
+      key={`${image.name}:${image.url}`}
       src={image.url}
       alt=""
       fill
@@ -38,6 +39,20 @@ function LightboxImage({
       className={objectFitClassName}
       draggable={false}
       style={{ transform: "translateZ(0)", backfaceVisibility: "hidden" }}
+      onError={(event) => {
+        const img = event.currentTarget;
+        const jpeg = getAssetDerivativeUrl(image.id, "mid");
+        const master = getAssetUrl(image.id);
+        const current = img.currentSrc || img.src;
+        if (!current.includes(jpeg) && img.dataset.skmngDerivFallback !== "1") {
+          img.dataset.skmngDerivFallback = "1";
+          img.src = jpeg;
+          return;
+        }
+        if (!current.includes("/assets/")) {
+          img.src = master;
+        }
+      }}
     />
   );
 }
@@ -139,9 +154,11 @@ export function LightboxCrossfadeImage({
     img.fetchPriority = "low";
     img.onerror = () => {
       const failed = img.currentSrc || img.src;
+      const jpeg = getAssetDerivativeUrl(image.id, "mid");
+      const master = getAssetUrl(image.id);
       const recovered =
         recoverAssetUrlFromOptimizerSrc(failed) ??
-        (image.url.startsWith("/assets/") ? image.url : null);
+        (img.src !== jpeg ? jpeg : master);
       if (recovered && img.src !== recovered) {
         img.removeAttribute("srcset");
         img.removeAttribute("sizes");

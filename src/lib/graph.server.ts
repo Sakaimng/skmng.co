@@ -1,6 +1,7 @@
 import { graphPosterManifest } from "@/data/graphPosterManifest";
 import {
   GRAPH_CENTER_POSTER_FILE,
+  graphPosterDisplayUrl,
   graphPosterThumbUrl,
   graphPosterTitle,
   graphPosterUrl,
@@ -33,8 +34,14 @@ export async function getGraphPosters(): Promise<GraphPoster[]> {
       file: row.file,
       title,
       src: graphPosterUrl(row.file),
+      displaySrc: graphPosterDisplayUrl(row.file),
       thumbSrc: graphPosterThumbUrl(row.file),
-      ...(hoverFile ? { hoverSrc: graphPosterUrl(hoverFile) } : {}),
+      ...(hoverFile
+        ? {
+            hoverSrc: graphPosterUrl(hoverFile),
+            displayHoverSrc: graphPosterDisplayUrl(hoverFile),
+          }
+        : {}),
       width: row.width,
       height: row.height,
       alt: `${title} poster`,

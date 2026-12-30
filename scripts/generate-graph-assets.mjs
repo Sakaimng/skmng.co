@@ -12,6 +12,8 @@
  *   - Backs up each master once to `raw-graph/<filename>` (never overwrites backup)
  *   - Rewrites `public/graph/<filename>` as a web master:
  *       max edge 2560px · mozjpeg q90 · 4:4:4 · progressive
+ *   - Writes gallery display sheets to `public/graph/display/*.webp` (max edge 1600)
+ *   - Writes index thumbs to `public/graph/thumbs/*.webp`
  *   - Writes `src/data/graphPosterManifest.ts` (filenames, sizes, hoverFile, cache version)
  *
  * Watch: `node scripts/generate-graph-assets.mjs --watch`
@@ -26,8 +28,12 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "..");
 const PUBLIC_GRAPH = path.join(ROOT, "public", "graph");
 const PUBLIC_GRAPH_THUMBS = path.join(PUBLIC_GRAPH, "thumbs");
+const PUBLIC_GRAPH_DISPLAY = path.join(PUBLIC_GRAPH, "display");
 const RAW_GRAPH = path.join(ROOT, "raw-graph");
 const THUMB_WIDTH = 120;
+/** Gallery sheets paint ~32–72vw; 1600px WebP is enough for retina without the 2560 master. */
+const DISPLAY_MAX_EDGE = 1600;
+const DISPLAY_WEBP_QUALITY = 80;
 const OUT_MANIFEST = path.join(ROOT, "src", "data", "graphPosterManifest.ts");
 
 const IMAGE_EXT = /\.(jpe?g|png|webp)$/i;
@@ -186,6 +192,27 @@ async function writeThumb(file) {
       withoutEnlargement: true,
     })
     .webp({ quality: 72 })
+    .toFile(outPath);
+  return true;
+}
+
+async function writeDisplay(file) {
+  const src = path.join(PUBLIC_GRAPH, file);
+  const stem = file.replace(/\.[^.]+$/, "");
+  const outPath = path.join(PUBLIC_GRAPH_DISPLAY, `${stem}.webp`);
+  await ensureDir(PUBLIC_GRAPH_DISPLAY);
+  const srcStat = await fs.stat(src);
+  const outStat = await fs.stat(outPath).catch(() => null);
+  if (!FORCE && outStat && outStat.mtimeMs >= srcStat.mtimeMs) return false;
+  await sharp(src, { failOn: "none" })
+    .rotate()
+    .resize({
+      width: DISPLAY_MAX_EDGE,
+      height: DISPLAY_MAX_EDGE,
+      fit: "inside",
+      withoutEnlargement: true,
+    })
+    .webp({ quality: DISPLAY_WEBP_QUALITY })
     .toFile(outPath);
   return true;
 }
@@ -421,8 +448,22 @@ async function runOnce() {
   );
 
   await ensureDir(PUBLIC_GRAPH_THUMBS);
+  await ensureDir(PUBLIC_GRAPH_DISPLAY);
+  const displayKeep = new Set();
   for (const row of unique) {
     await writeThumb(row.file);
+    await writeDisplay(row.file);
+    displayKeep.add(`${row.file.replace(/\.[^.]+$/, "")}.webp`);
+    if (row.hoverFile) {
+      await writeDisplay(row.hoverFile);
+      displayKeep.add(`${row.hoverFile.replace(/\.[^.]+$/, "")}.webp`);
+    }
+  }
+  const displayFiles = await fs.readdir(PUBLIC_GRAPH_DISPLAY).catch(() => []);
+  for (const name of displayFiles) {
+    if (!displayKeep.has(name)) {
+      await fs.unlink(path.join(PUBLIC_GRAPH_DISPLAY, name)).catch(() => {});
+    }
   }
   const thumbFiles = await fs.readdir(PUBLIC_GRAPH_THUMBS).catch(() => []);
   const keep = new Set(

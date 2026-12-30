@@ -37,10 +37,10 @@ export function getProjectGalleryEntries(
     const thumbnail = project.images.find(
       (image) => image.url === project.thumbnailUrl,
     );
-    // Mid derivative (~1440) — planes paint ~24–50vw; full masters were multi-MB.
+    // Mid WebP (~1440) — planes paint ~24–50vw; JPEG remains the load fallback.
     const imageUrl = thumbnail
-      ? getAssetDerivativeUrl(thumbnail.id, "mid")
-      : getAssetDerivativeUrl(project.thumbnailUrl, "mid");
+      ? getAssetDerivativeUrl(thumbnail.id, "mid", "webp")
+      : getAssetDerivativeUrl(project.thumbnailUrl, "mid", "webp");
 
     return {
       slug: project.slug,

@@ -11,6 +11,8 @@ export type ProjectGalleryItem = {
   slug: string;
   format: ProjectGalleryFormat;
   src: string;
+  /** JPEG sibling if the WebP derivative 404s. */
+  fallbackSrc?: string;
   srcSet?: string;
   sizes?: string;
   /** Intrinsic image size; corrected from the decoded image on load. */
@@ -43,6 +45,7 @@ type Plane = {
   media: HTMLImageElement;
   tint: HTMLDivElement;
   src: string;
+  fallbackSrc?: string;
   srcSet?: string;
   sizes?: string;
   srcAttached: boolean;
@@ -476,6 +479,7 @@ export class ProjectGalleryEngine {
         media,
         tint,
         src: item.src,
+        fallbackSrc: item.fallbackSrc,
         srcSet: item.srcSet,
         sizes: item.sizes,
         srcAttached: false,
@@ -563,12 +567,36 @@ export class ProjectGalleryEngine {
       return nextDistance < bestDistance ? candidate : best;
     }, plane);
     media.fetchPriority = plane === nearest ? "high" : "low";
-    // Optimizer 402 → raw /assets (Safari otherwise paints "?").
+    // WebP derivative 404 → JPEG mid. Optimizer 402 → raw /assets.
     media.addEventListener("error", () => {
+      if (
+        plane.fallbackSrc &&
+        media.dataset.skmngDerivFallback !== "1" &&
+        media.src !== plane.fallbackSrc
+      ) {
+        media.dataset.skmngDerivFallback = "1";
+        media.removeAttribute("srcset");
+        media.src = plane.fallbackSrc;
+        return;
+      }
       if (applyImageOptimizerFallback(media)) return;
       markImageLoadFailed(media);
     });
     media.src = plane.src;
+  }
+
+  private planeNearPreload(plane: Plane) {
+    const { centerX, centerY, width, height } = this.viewport;
+    const planeWidth = plane.scale.x;
+    const planeHeight = plane.scale.y;
+    const left = centerX + plane.position.x - planeWidth / 2;
+    const top = centerY - plane.position.y - planeHeight / 2;
+    return (
+      left < width * 2 &&
+      left + planeWidth > -width &&
+      top < height * 2 &&
+      top + planeHeight > -height
+    );
   }
 
   /** Size the image box so it cover-fits the plane's current shape. */
@@ -734,18 +762,37 @@ export class ProjectGalleryEngine {
 
     const start = () => {
       this.loadTimeout = null;
+      this.applyLayout(this.scroll.offset);
+
       // Unique project thumbs only — copies share the same file and would
       // inflate the loader gate without attaching a real src first.
-      const unique: Plane[] = [];
-      const seen = new Set<string>();
+      const uniqueBySlug = new Map<string, Plane>();
       for (const plane of this.planes) {
-        if (seen.has(plane.slug)) continue;
-        seen.add(plane.slug);
-        unique.push(plane);
+        if (!uniqueBySlug.has(plane.slug)) uniqueBySlug.set(plane.slug, plane);
       }
-      const total = unique.length;
+
+      const nearbySlugs = new Set<string>();
+      for (const plane of this.planes) {
+        if (this.planeNearPreload(plane)) nearbySlugs.add(plane.slug);
+      }
+
+      const waitPlanes: Plane[] = [];
+      for (const slug of nearbySlugs) {
+        const plane = this.closestPlaneForSlug(slug) ?? uniqueBySlug.get(slug);
+        if (plane) waitPlanes.push(plane);
+      }
+      // Viewport not measured yet, or nothing in range — keep the old full gate.
+      const gate = waitPlanes.length > 0 ? waitPlanes : [...uniqueBySlug.values()];
+      const total = gate.length;
       let loaded = 0;
       let finished = false;
+
+      const attachRest = () => {
+        for (const plane of uniqueBySlug.values()) {
+          const closest = this.closestPlaneForSlug(plane.slug) ?? plane;
+          this.attachSource(closest);
+        }
+      };
 
       const finish = () => {
         if (finished || this.destroyed) return;
@@ -755,6 +802,7 @@ export class ProjectGalleryEngine {
           this.loadSafetyTimeout = null;
         }
         this.onAllLoaded(firstVisit);
+        attachRest();
       };
 
       if (!total) {
@@ -762,7 +810,7 @@ export class ProjectGalleryEngine {
         return;
       }
 
-      for (const plane of unique) {
+      for (const plane of gate) {
         this.attachSource(plane);
         void whenImageReady(plane.media).then(() => {
           if (finished || this.destroyed) return;

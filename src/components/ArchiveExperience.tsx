@@ -309,6 +309,9 @@ export function ArchiveExperience({
   }, []);
 
   useEffect(() => {
+    // Fetch the world chunk during the branded preloader. Do not mount it
+    // under the overlay — that remounted SitePreloader mid-GSAP.
+    void import("@/components/ArchiveInfiniteWorld");
     return () => {
       bootRevealRef.current?.kill();
       if (bookPopupTimerRef.current) {

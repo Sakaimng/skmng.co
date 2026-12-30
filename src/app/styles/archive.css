@@ -1352,6 +1352,16 @@ html:not(.dark)
   color: var(--site-contact-red);
 }
 
+.live-indicator {
+  color: var(--site-contact-red);
+  text-decoration: none;
+}
+
+.live-indicator:focus-visible {
+  outline: 1px solid currentColor;
+  outline-offset: 3px;
+}
+
 .live-indicator-label {
   color: var(--site-contact-red);
 }

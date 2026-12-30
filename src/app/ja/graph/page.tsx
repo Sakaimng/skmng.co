@@ -41,6 +41,9 @@ export default async function JapaneseGraphPage() {
 
   return (
     <main className="graph-page overflow-x-hidden overflow-y-hidden bg-background">
+      {og ? (
+        <link rel="preload" as="image" href={og.displaySrc} />
+      ) : null}
       <SrPageIntro
         heading="グラフィック"
         paragraphs={[

@@ -129,10 +129,11 @@ function ProjectPhoto({
   quality?: number;
   derivative?: "grid" | "mid";
 }) {
-  const src = getAssetDerivativeUrl(image.id, derivative);
+  const webp = getAssetDerivativeUrl(image.id, derivative, "webp");
+  const jpeg = getAssetDerivativeUrl(image.id, derivative);
   return (
     <Image
-      src={src}
+      src={webp}
       alt={alt}
       width={image.width ?? 1920}
       height={image.height ?? 1080}
@@ -142,6 +143,12 @@ function ProjectPhoto({
       loading={eager || early ? "eager" : "lazy"}
       draggable={false}
       className={className}
+      onError={(event) => {
+        const img = event.currentTarget;
+        if (img.dataset.fallback === "1") return;
+        img.dataset.fallback = "1";
+        img.src = jpeg;
+      }}
     />
   );
 }
