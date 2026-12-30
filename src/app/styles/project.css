@@ -421,6 +421,17 @@
   background: color-mix(in srgb, var(--foreground) 4%, transparent);
 }
 
+/* Landing intro (src/lib/projectCaseIntro.ts): images wait out of sight
+   until they have loaded and decoded. */
+.project-case [data-reveal] {
+  background: transparent;
+}
+
+.project-case [data-reveal="pending"] {
+  opacity: 0;
+  pointer-events: none;
+}
+
 .project-case__zoom {
   display: block;
   width: 100%;
