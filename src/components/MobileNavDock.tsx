@@ -471,9 +471,21 @@ export function MobileNavDock({
                       </a>
                     </span>
                   </li>
+                </ul>
+
+                <p
+                  className="mobile-nav-dock__social-label mobile-nav-dock__mask"
+                  style={{ "--i": menuLinks.length + 6 } as CSSProperties}
+                >
+                  <span className="mobile-nav-dock__rise">
+                    {messages.mobileNav.contact}
+                  </span>
+                </p>
+
+                <ul className="mobile-nav-dock__socials">
                   <li
                     className="mobile-nav-dock__mask"
-                    style={{ "--i": menuLinks.length + 6 } as CSSProperties}
+                    style={{ "--i": menuLinks.length + 7 } as CSSProperties}
                   >
                     <span className="mobile-nav-dock__rise">
                       <a

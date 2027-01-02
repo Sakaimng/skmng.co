@@ -162,6 +162,7 @@ export const messages = {
       home: "Home",
       book: "Book",
       social: "Social",
+      contact: "Contact",
     },
     notFound: {
       title: "Page not found",
@@ -329,6 +330,7 @@ export const messages = {
       home: "ホーム",
       book: "写真集",
       social: "ソーシャル",
+      contact: "コンタクト",
     },
     notFound: {
       title: "ページが見つかりません",
@@ -493,6 +495,7 @@ export const messages = {
       home: "首頁",
       book: "攝影集",
       social: "社群",
+      contact: "聯絡",
     },
     notFound: {
       title: "找不到頁面",
@@ -660,6 +663,7 @@ export const messages = {
       home: "홈",
       book: "사진집",
       social: "소셜",
+      contact: "연락",
     },
     notFound: {
       title: "페이지를 찾을 수 없습니다",
@@ -827,6 +831,7 @@ export const messages = {
       home: "Accueil",
       book: "Livre",
       social: "Réseaux",
+      contact: "Contact",
     },
     notFound: {
       title: "Page introuvable",

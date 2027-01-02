@@ -760,12 +760,21 @@ html.theme-transition .mobile-nav-dock .theme-aperture-slit {
   text-align: right;
 }
 
+.mobile-nav-dock__social-label {
+  text-align: left;
+}
+
 .mobile-nav-dock__label > .mobile-nav-dock__rise,
 .mobile-nav-dock__social-label > .mobile-nav-dock__rise {
   padding: var(--dock-row-pad) var(--dock-focus-room);
 }
 
-/* Equal space between the three menu groups. */
+/* Sub-link labels start on the same edge as the nav numbers. */
+.mobile-nav-dock__social-label > .mobile-nav-dock__rise {
+  padding-left: 0;
+}
+
+/* Equal space between the menu groups. */
 .mobile-nav-dock__social-label {
   margin-top: calc(var(--dock-section-gap) + 0.8rem);
 }
@@ -857,6 +866,11 @@ html.theme-transition .mobile-nav-dock .theme-aperture-slit {
   text-align: right;
 }
 
+.mobile-nav-dock__social {
+  padding-inline: 0;
+  text-align: left;
+}
+
 .mobile-nav-dock__link {
   flex: 1;
   min-width: 0;
@@ -908,8 +922,8 @@ html.theme-transition .mobile-nav-dock .theme-aperture-slit {
   display: flex;
   flex-direction: row;
   flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 0 calc(var(--dock-social-gap-x) - var(--dock-focus-room) * 2);
+  justify-content: flex-start;
+  gap: 0 var(--dock-social-gap-x);
 }
 
 .mobile-nav-dock__social {
