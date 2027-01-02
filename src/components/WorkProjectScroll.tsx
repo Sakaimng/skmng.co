@@ -23,6 +23,10 @@ import {
   PROJECT_THUMB_SIZES,
 } from "@/lib/imageQuality";
 import type { AssetImage } from "@/lib/assets";
+import {
+  applyImageFallback,
+  startProjectCaseIntro,
+} from "@/lib/projectCaseIntro";
 import { clearWorkEntryCover } from "@/lib/workNavEvents";
 import type { WorkProject } from "@/lib/works";
 import { getOrderedProjects } from "@/lib/works";
@@ -143,11 +147,9 @@ function ProjectPhoto({
       loading={eager || early ? "eager" : "lazy"}
       draggable={false}
       className={className}
+      data-fallback-src={jpeg}
       onError={(event) => {
-        const img = event.currentTarget;
-        if (img.dataset.fallback === "1") return;
-        img.dataset.fallback = "1";
-        img.src = jpeg;
+        applyImageFallback(event.currentTarget);
       }}
     />
   );
@@ -176,8 +178,6 @@ export const WorkProjectScroll = memo(function WorkProjectScroll({
   const prevLabelRef = useRef<HTMLParagraphElement>(null);
   const nextVeilRef = useRef<HTMLDivElement>(null);
   const prevVeilRef = useRef<HTMLDivElement>(null);
-  const heroReadyRef = useRef(false);
-  const introStartedRef = useRef(false);
   const navArmedRef = useRef(false);
   const navigatingRef = useRef(false);
   const nextTravelRef = useRef(0);
@@ -225,58 +225,20 @@ export const WorkProjectScroll = memo(function WorkProjectScroll({
     };
   }, []);
 
-  useEffect(() => {
-    if (deferHeroReady || introStartedRef.current) return;
+  const onReadyRef = useRef(onInitialHeroReady);
+  useLayoutEffect(() => {
+    onReadyRef.current = onInitialHeroReady;
+  }, [onInitialHeroReady]);
 
-    const column = columnRef.current;
-    if (!column) return;
-
-    let cancelled = false;
-
-    const reveal = () => {
-      if (cancelled || introStartedRef.current) return;
-      introStartedRef.current = true;
-      heroReadyRef.current = true;
-      onInitialHeroReady?.();
-    };
-
-    const hero = column.querySelector<HTMLImageElement>(
-      "[data-case-frame='0'] img",
-    );
-    if (!hero) {
-      reveal();
-      return;
-    }
-
-    let settled = false;
-    const finish = () => {
-      if (settled) return;
-      settled = true;
-      reveal();
-    };
-    const whenDecoded = () => {
-      if (typeof hero.decode === "function") {
-        hero.decode().then(finish, finish);
-        return;
-      }
-      finish();
-    };
-
-    if (hero.complete && hero.naturalWidth > 0) {
-      whenDecoded();
-    } else {
-      hero.addEventListener("load", whenDecoded, { once: true });
-      hero.addEventListener("error", finish, { once: true });
-    }
-    const timer = window.setTimeout(finish, 2500);
-
-    return () => {
-      cancelled = true;
-      window.clearTimeout(timer);
-      hero.removeEventListener("load", whenDecoded);
-      hero.removeEventListener("error", finish);
-    };
-  }, [deferHeroReady, onInitialHeroReady, project.slug]);
+  // Layout effect so images are hidden before their first paint.
+  useLayoutEffect(() => {
+    const root = caseRootRef.current;
+    if (deferHeroReady || !root) return;
+    return startProjectCaseIntro({
+      root,
+      onReady: () => onReadyRef.current?.(),
+    });
+  }, [deferHeroReady, project.slug]);
 
   useEffect(() => {
     const root = scrollRootRef.current;
