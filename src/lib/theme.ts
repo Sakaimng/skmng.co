@@ -39,15 +39,21 @@ export function readThemeMode(): ThemeMode {
   return document.documentElement.classList.contains("dark") ? "dark" : "light";
 }
 
-export function setTheme(mode: ThemeMode, options?: { transition?: boolean }) {
+export function setTheme(
+  mode: ThemeMode,
+  options?: { transition?: boolean; snapshot?: boolean },
+) {
   const root = document.documentElement;
   const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)")
     .matches;
   const wantTransition = Boolean(options?.transition) && !reduceMotion;
   const supportsViewTransition =
     typeof document.startViewTransition === "function";
+  // A snapshot freezes the page, so a live icon animation has to use the
+  // colour crossfade instead.
+  const useSnapshot = options?.snapshot !== false;
 
-  if (wantTransition && supportsViewTransition) {
+  if (wantTransition && supportsViewTransition && useSnapshot) {
     root.classList.add("theme-transition");
     const transition = document.startViewTransition(() => {
       persistAndNotify(mode);

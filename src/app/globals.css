@@ -636,6 +636,26 @@ header nav .nav-link * {
   font-size: 1rem;
 }
 
+/* Hovering one route softens the others. Filter sits on the link so the
+   reveal mask on .nav-split-target does not clip the blur. */
+@media (hover: hover) and (pointer: fine) {
+  header nav .nav-link {
+    transition: filter var(--site-motion-fast) var(--site-ease);
+  }
+
+  header[data-nav-interactive="1"]
+    nav:has(.nav-link:hover)
+    .nav-link:not(:hover):not([aria-disabled="true"]) {
+    filter: blur(2.5px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  header nav .nav-link {
+    transition: none;
+  }
+}
+
 a.contact-link,
 button.contact-link,
 .contact-link {

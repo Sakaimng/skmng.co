@@ -4,7 +4,7 @@
  *
  *   BASE=http://127.0.0.1:3020 npm run test:smoke
  *
- * Covers: home boot, route GETs, hidden journal, graph. Soft-nav clicks are
+ * Covers: home boot, route GETs, hidden journal, hidden shop, graph. Soft-nav clicks are
  * avoided (archive cards + book popup intercept pointers); navigation is via URL.
  */
 import { chromium } from "playwright-core";
@@ -87,6 +87,27 @@ async function main() {
   assert(
     (await page.locator('input[type="password"]').count()) === 0,
     "journal: password gate still visible",
+  );
+
+  // —— Hidden shop ——
+  const shop = await page.goto(`${BASE}/shop`, {
+    waitUntil: "domcontentloaded",
+  });
+  assert(shop && shop.status() === 404, `shop: HTTP ${shop?.status()}`);
+  const jaShop = await page.goto(`${BASE}/ja/shop`, {
+    waitUntil: "domcontentloaded",
+  });
+  assert(jaShop && jaShop.status() === 404, `ja shop: HTTP ${jaShop?.status()}`);
+  await page.goto(`${BASE}/?no-preloader=1`, { waitUntil: "domcontentloaded" });
+  await page.waitForTimeout(800);
+  await dismissBookPopup(page);
+  assert(
+    (await page.locator('a[href="/shop"], a[href="/ja/shop"]').count()) === 0,
+    "shop: still linked from the page",
+  );
+  assert(
+    !(await page.locator("nav, .mobile-nav-dock").innerText()).match(/\bSHOP\b|ショップ/),
+    "shop: still listed in the navigation",
   );
 
   // —— Graph ——

@@ -204,6 +204,14 @@ export function InfoContactContent() {
                 <ul className="info-about__list">
                   <li>
                     <ContactTextLink
+                      href={profile.instagram}
+                      label={messages.a11y.openInstagram}
+                    >
+                      {messages.info.linkInstagram}
+                    </ContactTextLink>
+                  </li>
+                  <li>
+                    <ContactTextLink
                       href={profile.threads}
                       label={messages.a11y.openThreads}
                     >

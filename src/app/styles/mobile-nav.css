@@ -7,32 +7,33 @@
      through while the surfaces still stand off a plain background. */
   --mobile-dock-frost: color-mix(in srgb, var(--background) 88%, var(--foreground));
   --mobile-dock-bar-bg: color-mix(in srgb, var(--mobile-dock-frost) 52%, transparent);
-  --mobile-dock-glass: color-mix(in srgb, var(--mobile-dock-frost) 62%, transparent);
+  --mobile-dock-glass: color-mix(in srgb, var(--mobile-dock-frost) 84%, transparent);
   --mobile-dock-grain: url("data:image/svg+xml,%3Csvg width='160' height='160' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.07'/%3E%3C/svg%3E");
   --mobile-dock-pill: var(--foreground);
   --mobile-dock-pill-fg: var(--background);
-  --mobile-dock-radius-bar: 26px;
+  --mobile-dock-radius-bar: 14px;
   /* Panel shares the bar's edges and corners now that no border separates them. */
   --mobile-dock-radius-panel: var(--mobile-dock-radius-bar);
+  --mobile-dock-radius-pill: 10px;
   --mobile-dock-pill-width: 6.75rem;
   --mobile-dock-ease: var(--ease-enter);
   --mobile-dock-panel-ease: cubic-bezier(0.32, 0.72, 0, 1);
   /* Shared by the dock, the menu and the language list. */
   --mobile-dock-glass-blur: 24px;
   --mobile-dock-glass-saturate: 1.8;
-  /* Fluid sheet metrics — keep full menu on-screen with no internal scroll. */
-  --dock-sheet-max: min(
-    calc(100dvh - var(--mobile-dock-bottom) - 0.35rem),
-    36rem
+  /* Fluid sheet metrics — keep the menu above the dock, with no internal scroll. */
+  --dock-sheet-max: calc(
+    100dvh - var(--mobile-dock-bottom) - var(--mobile-dock-bar) -
+      var(--mobile-dock-gap) - 0.35rem
   );
   /* One shared inset: EN, menu rows and language options start on the same
      left edge, and LIGHT/DARK ends the same distance from the right. */
   --dock-inset: 20px;
   --dock-control-gap: 10px;
   --dock-label-size: 1rem;
-  --dock-link-size: 1rem;
+  --dock-link-size: clamp(2.4rem, 7.4vw, 3.2rem);
   --dock-social-size: 1rem;
-  /* Every menu row shares one line height and pitch. */
+  /* Primary links use their own leading; secondary rows keep the tight pitch. */
   --dock-leading: 14px;
   --dock-row-pad: clamp(3px, 0.8dvh, 7px);
   --dock-section-gap: clamp(6px, 1.8dvh, 16px);
@@ -41,7 +42,6 @@
   --dock-focus-room: 6px;
   /* Row padding + half-leading already sit inside the box. */
   --dock-pad-y: calc(var(--dock-inset) - var(--dock-row-pad) - 3px);
-  --dock-pad-bottom: calc(var(--mobile-dock-bar) + var(--dock-pad-y));
   pointer-events: none;
   letter-spacing: 0;
   font-family: var(--site-font-family);
@@ -65,20 +65,36 @@ html.dark .mobile-nav-dock {
   margin: 0;
   border: 0;
   padding: 0;
-  background: rgba(0, 0, 0, 0.35);
-  opacity: 0;
+  /* Opacity stays at 1: a faded veil drops backdrop-filter, so the blur
+     would never reach the page. */
+  background: transparent;
+  opacity: 1;
+  -webkit-backdrop-filter: blur(0px);
+  backdrop-filter: blur(0px);
   pointer-events: auto;
   cursor: pointer;
-  transition: opacity 0.32s var(--mobile-dock-ease);
+  transition:
+    background-color 0.32s var(--mobile-dock-ease),
+    backdrop-filter 0.32s var(--mobile-dock-ease),
+    -webkit-backdrop-filter 0.32s var(--mobile-dock-ease);
 }
 
 .mobile-nav-dock[data-phase="open"] .mobile-nav-dock__veil,
 .mobile-nav-dock[data-phase="opening"] .mobile-nav-dock__veil {
-  opacity: 1;
+  background: rgba(255, 255, 255, 0.28);
+  -webkit-backdrop-filter: blur(32px);
+  backdrop-filter: blur(32px);
+}
+
+html.dark .mobile-nav-dock[data-phase="open"] .mobile-nav-dock__veil,
+html.dark .mobile-nav-dock[data-phase="opening"] .mobile-nav-dock__veil {
+  background: rgba(0, 0, 0, 0.42);
 }
 
 .mobile-nav-dock[data-phase="closing"] .mobile-nav-dock__veil {
-  opacity: 0;
+  background: transparent;
+  -webkit-backdrop-filter: blur(0px);
+  backdrop-filter: blur(0px);
 }
 
 .mobile-nav-dock__anchor {
@@ -110,9 +126,7 @@ html.dark .mobile-nav-dock {
   cursor: pointer;
   -webkit-backdrop-filter: blur(var(--mobile-dock-glass-blur)) saturate(var(--mobile-dock-glass-saturate));
   backdrop-filter: blur(var(--mobile-dock-glass-blur)) saturate(var(--mobile-dock-glass-saturate));
-  transition:
-    transform var(--duration-press) var(--ease-standard),
-    background-color var(--duration-glass) var(--ease-fluid);
+  transition: background-color var(--duration-glass) var(--ease-fluid);
 }
 
 /* Fine grain gives the frost its texture. */
@@ -124,20 +138,6 @@ html.dark .mobile-nav-dock {
   background-image: var(--mobile-dock-grain);
   pointer-events: none;
   transition: opacity var(--duration-glass) var(--ease-fluid);
-}
-
-/* Inside the open menu the bar only needs a faint lift over the panel. */
-.mobile-nav-dock__bar.is-active {
-  background: color-mix(in srgb, var(--foreground) 7%, transparent);
-}
-
-.mobile-nav-dock__bar.is-active::before {
-  opacity: 0;
-}
-
-.mobile-nav-dock__bar:active {
-  transform: scale(0.985);
-  box-shadow: none;
 }
 
 .mobile-nav-dock__bar:focus-visible {
@@ -155,62 +155,400 @@ html.dark .mobile-nav-dock {
   overflow: hidden;
   width: var(--bar-pill-width);
   height: 38px;
-  border-radius: 19px;
+  border-radius: var(--mobile-dock-radius-pill);
   background: var(--mobile-dock-pill);
   color: var(--mobile-dock-pill-fg);
   font-size: 1rem;
   font-weight: var(--site-font-weight);
   line-height: 1;
   pointer-events: none;
+  transition:
+    background-color 0.34s var(--site-ease),
+    color 0.34s var(--site-ease);
 }
 
 .mobile-nav-dock__bar-pill,
-.mobile-nav-dock__bar-pill span,
-.mobile-nav-dock__bar-word {
-  color: var(--mobile-dock-pill-fg) !important;
-  -webkit-text-fill-color: var(--mobile-dock-pill-fg) !important;
+.mobile-nav-dock__bar-draft,
+.mobile-nav-dock__bar-pill .mobile-nav-dock__icon,
+.mobile-nav-dock__bar-pill .mobile-nav-dock__icon--menu span,
+.mobile-nav-dock__bar-draft .mobile-nav-dock__icon,
+.mobile-nav-dock__bar-draft .mobile-nav-dock__icon--menu span {
+  color: var(--mobile-dock-pill-fg);
 }
 
-/* Beats the dock-wide `text-transform: none`. */
-.mobile-nav-dock .mobile-nav-dock__bar-word {
-  text-transform: uppercase;
+/* Close mark stays on the contact red in both themes. */
+.mobile-nav-dock:is([data-phase="opening"], [data-phase="open"])
+  .mobile-nav-dock__bar-pill {
+  transition-duration: 0.68s;
 }
 
-.mobile-nav-dock__bar-word {
+.mobile-nav-dock:is([data-phase="opening"], [data-phase="open"], [data-phase="closing"])
+  .mobile-nav-dock__bar-pill {
+  background: var(--site-contact-red);
+  color: #fff;
+}
+
+.mobile-nav-dock:is([data-phase="opening"], [data-phase="open"], [data-phase="closing"])
+  .mobile-nav-dock__bar-pill,
+.mobile-nav-dock:is([data-phase="opening"], [data-phase="open"], [data-phase="closing"])
+  .mobile-nav-dock__bar-pill
+  .mobile-nav-dock__icon,
+.mobile-nav-dock:is([data-phase="opening"], [data-phase="open"], [data-phase="closing"])
+  .mobile-nav-dock__bar-pill
+  .mobile-nav-dock__icon--menu
+  span {
+  color: #fff;
+}
+
+.mobile-nav-dock__icon {
   position: absolute;
   inset: 0;
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 2px 0.65rem 0;
-  font-size: 1rem;
-  font-weight: var(--site-font-weight);
-  line-height: 1;
-  white-space: nowrap;
-  transition: transform 0.5s var(--mobile-dock-ease);
+  transition: opacity 0.28s var(--mobile-dock-ease);
 }
 
-.mobile-nav-dock__bar-word--active {
-  transform: translateY(100%);
+.mobile-nav-dock__bar-pill .mobile-nav-dock__icon,
+.mobile-nav-dock__bar-pill .mobile-nav-dock__icon--menu span {
+  transition:
+    opacity 0.28s var(--mobile-dock-ease),
+    color 0.34s var(--site-ease),
+    background-color 0.34s var(--site-ease);
 }
 
-/* Route change: the new name rises into the pill, the old one leaves upward. */
-.mobile-nav-dock__bar-word--from-below {
-  transform: translateY(100%);
+.mobile-nav-dock:is([data-phase="opening"], [data-phase="open"])
+  .mobile-nav-dock__bar-pill
+  .mobile-nav-dock__icon,
+.mobile-nav-dock:is([data-phase="opening"], [data-phase="open"])
+  .mobile-nav-dock__bar-pill
+  .mobile-nav-dock__icon--menu
+  span {
+  transition-duration: 0.28s, 0.68s, 0.68s;
 }
 
-.mobile-nav-dock__bar-word--leave {
-  transform: translateY(-100%);
+.mobile-nav-dock__icon--menu {
+  flex-direction: column;
+  gap: 5px;
 }
 
-.mobile-nav-dock__bar.is-active .mobile-nav-dock__bar-word--rest,
-.mobile-nav-dock__bar.is-active .mobile-nav-dock__bar-word--leave,
-.mobile-nav-dock__bar.is-active .mobile-nav-dock__bar-word--from-below {
-  transform: translateY(-100%);
+.mobile-nav-dock__icon--menu span {
+  display: block;
+  width: 6px;
+  height: 6px;
+  background: currentColor;
 }
 
-.mobile-nav-dock__bar.is-active .mobile-nav-dock__bar-word--active {
-  transform: translateY(0);
+.mobile-nav-dock__icon--close svg {
+  display: block;
+  width: 38px;
+  height: 38px;
+  overflow: visible;
+}
+
+.mobile-nav-dock__close-stroke {
+  transform-box: view-box;
+}
+
+.mobile-nav-dock__close-stroke--tl {
+  transform-origin: 25px 25px;
+}
+
+.mobile-nav-dock__close-stroke--tr {
+  transform-origin: 39px 25px;
+}
+
+.mobile-nav-dock__close-stroke--bl {
+  transform-origin: 25px 39px;
+}
+
+.mobile-nav-dock__close-stroke--br {
+  transform-origin: 39px 39px;
+}
+
+/* Closed: each stroke waits, unseen, on the square it will split out of. */
+.mobile-nav-dock__bar:not(.is-active) .mobile-nav-dock__close-stroke {
+  opacity: 0;
+}
+
+.mobile-nav-dock__bar:not(.is-active) .mobile-nav-dock__close-stroke--tl {
+  transform: translate(7px, -2.26px) rotate(-28deg) scale(0.45);
+}
+
+.mobile-nav-dock__bar:not(.is-active) .mobile-nav-dock__close-stroke--tr {
+  transform: translate(-6px, -2.26px) rotate(28deg) scale(0.45);
+}
+
+.mobile-nav-dock__bar:not(.is-active) .mobile-nav-dock__close-stroke--bl {
+  transform: translate(7px, 3.26px) rotate(28deg) scale(0.45);
+}
+
+.mobile-nav-dock__bar:not(.is-active) .mobile-nav-dock__close-stroke--br {
+  transform: translate(-6px, 3.26px) rotate(-28deg) scale(0.45);
+}
+
+.mobile-nav-dock__bar.is-active .mobile-nav-dock__icon--menu span {
+  opacity: 0;
+}
+
+/*
+  Open: the squares tip onto a corner, stretch into a bar, then split.
+  Each pair of strokes swings out from that bar into the close mark.
+  Phase stays "opening" only briefly, so the same animation also runs on "open".
+*/
+.mobile-nav-dock[data-phase="opening"] .mobile-nav-dock__bar-pill .mobile-nav-dock__icon--menu span:first-child,
+.mobile-nav-dock[data-phase="open"] .mobile-nav-dock__bar-pill .mobile-nav-dock__icon--menu span:first-child {
+  animation: dock-menu-dot-open-top 0.68s var(--site-ease) both;
+}
+
+.mobile-nav-dock[data-phase="opening"] .mobile-nav-dock__bar-pill .mobile-nav-dock__icon--menu span:last-child,
+.mobile-nav-dock[data-phase="open"] .mobile-nav-dock__bar-pill .mobile-nav-dock__icon--menu span:last-child {
+  animation: dock-menu-dot-open-bottom 0.68s var(--site-ease) both;
+}
+
+.mobile-nav-dock[data-phase="opening"] .mobile-nav-dock__close-stroke--tl,
+.mobile-nav-dock[data-phase="open"] .mobile-nav-dock__close-stroke--tl {
+  animation: dock-close-stroke-open-tl 0.68s var(--site-ease) both;
+}
+
+.mobile-nav-dock[data-phase="opening"] .mobile-nav-dock__close-stroke--tr,
+.mobile-nav-dock[data-phase="open"] .mobile-nav-dock__close-stroke--tr {
+  animation: dock-close-stroke-open-tr 0.68s var(--site-ease) both;
+}
+
+.mobile-nav-dock[data-phase="opening"] .mobile-nav-dock__close-stroke--bl,
+.mobile-nav-dock[data-phase="open"] .mobile-nav-dock__close-stroke--bl {
+  animation: dock-close-stroke-open-bl 0.68s var(--site-ease) both;
+}
+
+.mobile-nav-dock[data-phase="opening"] .mobile-nav-dock__close-stroke--br,
+.mobile-nav-dock[data-phase="open"] .mobile-nav-dock__close-stroke--br {
+  animation: dock-close-stroke-open-br 0.68s var(--site-ease) both;
+}
+
+/* Close finishes before the panel phase returns to closed at 370ms. */
+.mobile-nav-dock[data-phase="closing"] .mobile-nav-dock__bar-pill .mobile-nav-dock__icon--menu span:first-child {
+  animation: dock-menu-dot-close-top 0.34s var(--site-ease) both;
+}
+
+.mobile-nav-dock[data-phase="closing"] .mobile-nav-dock__bar-pill .mobile-nav-dock__icon--menu span:last-child {
+  animation: dock-menu-dot-close-bottom 0.34s var(--site-ease) both;
+}
+
+.mobile-nav-dock[data-phase="closing"] .mobile-nav-dock__close-stroke--tl {
+  animation: dock-close-stroke-close-tl 0.34s var(--site-ease) both;
+}
+
+.mobile-nav-dock[data-phase="closing"] .mobile-nav-dock__close-stroke--tr {
+  animation: dock-close-stroke-close-tr 0.34s var(--site-ease) both;
+}
+
+.mobile-nav-dock[data-phase="closing"] .mobile-nav-dock__close-stroke--bl {
+  animation: dock-close-stroke-close-bl 0.34s var(--site-ease) both;
+}
+
+.mobile-nav-dock[data-phase="closing"] .mobile-nav-dock__close-stroke--br {
+  animation: dock-close-stroke-close-br 0.34s var(--site-ease) both;
+}
+
+@keyframes dock-menu-dot-open-top {
+  0% {
+    opacity: 1;
+    transform: rotate(0deg) scale(1);
+  }
+  30% {
+    opacity: 1;
+    transform: rotate(45deg) scale(1.06);
+  }
+  58% {
+    opacity: 1;
+    transform: translateY(-1.5px) rotate(45deg) scale(1.9, 0.32);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-1.5px) rotate(45deg) scale(0.7, 0.18);
+  }
+}
+
+@keyframes dock-menu-dot-open-bottom {
+  0% {
+    opacity: 1;
+    transform: rotate(0deg) scale(1);
+  }
+  30% {
+    opacity: 1;
+    transform: rotate(45deg) scale(1.06);
+  }
+  58% {
+    opacity: 1;
+    transform: translateY(1.5px) rotate(45deg) scale(1.9, 0.32);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(1.5px) rotate(45deg) scale(0.7, 0.18);
+  }
+}
+
+@keyframes dock-menu-dot-close-top {
+  0% {
+    opacity: 0;
+    transform: translateY(-1.5px) rotate(45deg) scale(0.7, 0.18);
+  }
+  42% {
+    opacity: 1;
+    transform: translateY(-1.5px) rotate(45deg) scale(1.9, 0.32);
+  }
+  72% {
+    opacity: 1;
+    transform: rotate(45deg) scale(1.06);
+  }
+  100% {
+    opacity: 1;
+    transform: rotate(0deg) scale(1);
+  }
+}
+
+@keyframes dock-menu-dot-close-bottom {
+  0% {
+    opacity: 0;
+    transform: translateY(1.5px) rotate(45deg) scale(0.7, 0.18);
+  }
+  42% {
+    opacity: 1;
+    transform: translateY(1.5px) rotate(45deg) scale(1.9, 0.32);
+  }
+  72% {
+    opacity: 1;
+    transform: rotate(45deg) scale(1.06);
+  }
+  100% {
+    opacity: 1;
+    transform: rotate(0deg) scale(1);
+  }
+}
+
+@keyframes dock-close-stroke-open-tl {
+  0%,
+  40% {
+    opacity: 0;
+    transform: translate(7px, -2.26px) rotate(-28deg) scale(0.45);
+  }
+  64% {
+    opacity: 1;
+    transform: translate(3.2px, -1px) rotate(-10deg) scale(0.92);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes dock-close-stroke-open-tr {
+  0%,
+  40% {
+    opacity: 0;
+    transform: translate(-6px, -2.26px) rotate(28deg) scale(0.45);
+  }
+  64% {
+    opacity: 1;
+    transform: translate(-2.8px, -1px) rotate(10deg) scale(0.92);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes dock-close-stroke-open-bl {
+  0%,
+  46% {
+    opacity: 0;
+    transform: translate(7px, 3.26px) rotate(28deg) scale(0.45);
+  }
+  68% {
+    opacity: 1;
+    transform: translate(3.2px, 1.4px) rotate(10deg) scale(0.92);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes dock-close-stroke-open-br {
+  0%,
+  46% {
+    opacity: 0;
+    transform: translate(-6px, 3.26px) rotate(-28deg) scale(0.45);
+  }
+  68% {
+    opacity: 1;
+    transform: translate(-2.8px, 1.4px) rotate(-10deg) scale(0.92);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes dock-close-stroke-close-tl {
+  0% {
+    opacity: 1;
+    transform: none;
+  }
+  48% {
+    opacity: 1;
+    transform: translate(3.2px, -1px) rotate(-10deg) scale(0.92);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(7px, -2.26px) rotate(-28deg) scale(0.45);
+  }
+}
+
+@keyframes dock-close-stroke-close-tr {
+  0% {
+    opacity: 1;
+    transform: none;
+  }
+  48% {
+    opacity: 1;
+    transform: translate(-2.8px, -1px) rotate(10deg) scale(0.92);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-6px, -2.26px) rotate(28deg) scale(0.45);
+  }
+}
+
+@keyframes dock-close-stroke-close-bl {
+  0% {
+    opacity: 1;
+    transform: none;
+  }
+  42% {
+    opacity: 1;
+    transform: translate(3.2px, 1.4px) rotate(10deg) scale(0.92);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(7px, 3.26px) rotate(28deg) scale(0.45);
+  }
+}
+
+@keyframes dock-close-stroke-close-br {
+  0% {
+    opacity: 1;
+    transform: none;
+  }
+  42% {
+    opacity: 1;
+    transform: translate(-2.8px, 1.4px) rotate(-10deg) scale(0.92);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-6px, 3.26px) rotate(-28deg) scale(0.45);
+  }
 }
 
 /* Light / dark alone — right end of the bar (SOUND lives with language). */
@@ -226,17 +564,16 @@ html.dark .mobile-nav-dock {
 }
 
 .mobile-nav-dock .mobile-nav-dock__theme .theme-toggle {
-  height: var(--mobile-dock-bar);
-  min-width: 44px;
-  /* Trailing letter-spacing is pulled back so the glyphs end on the inset. */
-  padding: 0 calc(var(--dock-inset) - 0.06em) 0 var(--dock-control-gap);
-  justify-content: flex-end;
-  line-height: 1;
+  --theme-pill: 38px;
+  height: var(--theme-pill);
+  min-width: var(--theme-pill);
+  width: var(--theme-pill);
+  margin-right: 8px;
+  padding: 0;
+  justify-content: center;
+  border-radius: calc(var(--theme-pill) * 13 / 64);
+  background: transparent;
   color: var(--foreground) !important;
-  font-size: 1rem;
-  font-weight: var(--site-font-weight);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
 }
@@ -245,10 +582,11 @@ html.dark .mobile-nav-dock {
   color: inherit !important;
 }
 
-/* Optical centring: cap height sits 1px above the middle of the line box. */
-.mobile-nav-dock .mobile-nav-dock__theme .theme-toggle > span:last-child,
-.mobile-nav-dock .mobile-nav-dock__langbar .language-menu__trigger > span,
-.mobile-nav-dock .mobile-nav-dock__langbar .sound-toggle-label {
+.mobile-nav-dock .mobile-nav-dock__theme .theme-toggle-label {
+  display: none;
+}
+
+.mobile-nav-dock .mobile-nav-dock__langbar .language-menu__trigger > span {
   translate: 0 1px;
 }
 
@@ -257,8 +595,46 @@ html.dark .mobile-nav-dock {
 }
 
 .mobile-nav-dock .mobile-nav-dock__theme .theme-toggle:focus-visible {
-  outline-offset: -4px;
-  border-radius: var(--mobile-dock-radius-bar);
+  outline-offset: 3px;
+  border-radius: calc(var(--theme-pill) * 13 / 64);
+}
+
+.mobile-nav-dock .theme-aperture {
+  display: block;
+  /* Same box as the close mark, so the frame can sit at that mark's scale. */
+  width: 38px;
+  height: 38px;
+}
+
+.mobile-nav-dock .theme-aperture svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+/* Open: the wide diagonal channel. Closed: the same channel pinched to a slit.
+   Scale runs on the channel's thickness, then the group turns onto the diagonal. */
+.mobile-nav-dock .theme-aperture-slit {
+  transform-box: view-box;
+  transform-origin: 32px 32px;
+  transform: rotate(-40deg) scaleY(1);
+  transition: transform 0.42s var(--site-ease);
+}
+
+.mobile-nav-dock .theme-aperture.is-closed .theme-aperture-slit {
+  transform: rotate(-40deg) scaleY(0.2);
+}
+
+/* The theme crossfade rewrites transitions on every node; keep the channel moving. */
+html.theme-transition .mobile-nav-dock .theme-aperture-slit {
+  transition: transform 0.42s var(--site-ease);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mobile-nav-dock .theme-aperture-slit {
+    transition: none;
+  }
 }
 
 /* Sibling of the clipped sheet — never place backdrop-filter under clip-path. */
@@ -266,9 +642,10 @@ html.dark .mobile-nav-dock {
   position: absolute;
   z-index: 0;
   right: 0;
-  bottom: 0;
+  /* Separate card above the dock, same gap as the language list. */
+  bottom: calc(var(--mobile-dock-bar) + var(--mobile-dock-gap));
   left: 0;
-  height: var(--mobile-dock-bar);
+  height: 0;
   border-radius: var(--mobile-dock-radius-panel);
   background: var(--mobile-dock-grain), var(--mobile-dock-glass);
   border: 0;
@@ -282,13 +659,15 @@ html.dark .mobile-nav-dock {
 
 .mobile-nav-dock__glass[data-phase="opening"],
 .mobile-nav-dock__glass[data-phase="open"] {
-  height: var(--dock-sheet-height, var(--dock-sheet-max));
+  /* Stay shut until the sheet height is measured. The max fallback made the
+     glass shoot past the menu and settle back. */
+  height: var(--dock-sheet-height, 0px);
 }
 
 /* Fade the glass out as the fold lands instead of letting it vanish when the
    glass unmounts. */
 .mobile-nav-dock__glass[data-phase="closing"] {
-  height: var(--mobile-dock-bar);
+  height: 0;
   opacity: 0;
   transition:
     height 0.32s var(--mobile-dock-panel-ease) 0.05s,
@@ -299,23 +678,19 @@ html.dark .mobile-nav-dock {
   position: absolute;
   z-index: 1;
   right: 0;
-  bottom: 0;
+  bottom: calc(var(--mobile-dock-bar) + var(--mobile-dock-gap));
   left: 0;
   display: flex;
   flex-direction: column;
   width: auto;
   max-height: var(--dock-sheet-max);
-  padding: var(--dock-pad-y) calc(var(--dock-inset) - var(--dock-focus-room))
-    var(--dock-pad-bottom);
+  padding: var(--dock-pad-y) calc(var(--dock-inset) - var(--dock-focus-room));
   border-radius: var(--mobile-dock-radius-panel);
   background: transparent;
   color: var(--foreground);
   pointer-events: auto;
   overflow: hidden;
-  clip-path: inset(
-    calc(100% - var(--mobile-dock-bar)) 0 0
-      round var(--mobile-dock-radius-panel)
-  );
+  clip-path: inset(100% 0 0 round var(--mobile-dock-radius-panel));
   transition: clip-path 0.64s var(--mobile-dock-panel-ease);
 }
 
@@ -324,10 +699,7 @@ html.dark .mobile-nav-dock {
 }
 
 .mobile-nav-dock__sheet[data-phase="closing"] {
-  clip-path: inset(
-    calc(100% - var(--mobile-dock-bar)) 0 0
-      round var(--mobile-dock-radius-panel)
-  );
+  clip-path: inset(100% 0 0 round var(--mobile-dock-radius-panel));
   transition-duration: 0.32s;
   transition-delay: 0.05s;
 }
@@ -371,8 +743,6 @@ html.dark .mobile-nav-dock {
 .mobile-nav-dock .mobile-nav-dock__label *,
 .mobile-nav-dock .mobile-nav-dock__social-label,
 .mobile-nav-dock .mobile-nav-dock__social-label *,
-.mobile-nav-dock .mobile-nav-dock__link,
-.mobile-nav-dock .mobile-nav-dock__link *,
 .mobile-nav-dock .mobile-nav-dock__social,
 .mobile-nav-dock .mobile-nav-dock__social *,
 .mobile-nav-dock .language-menu,
@@ -387,6 +757,7 @@ html.dark .mobile-nav-dock {
   font-weight: 400;
   letter-spacing: 0;
   opacity: 0.62;
+  text-align: right;
 }
 
 .mobile-nav-dock__label > .mobile-nav-dock__rise,
@@ -396,7 +767,7 @@ html.dark .mobile-nav-dock {
 
 /* Equal space between the three menu groups. */
 .mobile-nav-dock__social-label {
-  margin-top: var(--dock-section-gap);
+  margin-top: calc(var(--dock-section-gap) + 0.8rem);
 }
 
 .mobile-nav-dock__links {
@@ -407,9 +778,42 @@ html.dark .mobile-nav-dock {
   flex-direction: column;
 }
 
+.mobile-nav-dock__row {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 1.2rem;
+  padding-block: clamp(0.35rem, 1.1dvh, 0.7rem);
+}
+
+/* The rise wrapper sets display:block; keep the numbered row on one line. */
+.mobile-nav-dock__rise.mobile-nav-dock__row {
+  display: flex;
+}
+
+.mobile-nav-dock__index {
+  flex: none;
+  font-size: 1rem;
+  line-height: 1;
+  letter-spacing: 0.04em;
+  color: var(--foreground);
+  opacity: 0.36;
+}
+
 .mobile-nav-dock__mask {
   overflow: hidden;
   line-height: var(--dock-leading);
+}
+
+.mobile-nav-dock__links .mobile-nav-dock__mask {
+  line-height: 1.05;
+}
+
+/* Masks clip overflow, so flex would otherwise squash the rows. */
+.mobile-nav-dock__content > *,
+.mobile-nav-dock__links > li,
+.mobile-nav-dock__socials > li {
+  flex-shrink: 0;
 }
 
 .mobile-nav-dock__rise {
@@ -450,16 +854,43 @@ html.dark .mobile-nav-dock {
   line-height: var(--dock-leading);
   padding: var(--dock-row-pad) var(--dock-focus-room);
   color: var(--foreground);
+  text-align: right;
 }
 
 .mobile-nav-dock__link {
+  flex: 1;
+  min-width: 0;
+  padding-block: 0;
   font-size: var(--dock-link-size);
+  line-height: 1.05;
+  letter-spacing: -0.03em;
+  text-transform: none;
 }
 
-.mobile-nav-dock__link[aria-current="page"] {
-  text-decoration: underline;
-  text-underline-offset: 0.18em;
-  text-decoration-thickness: 1px;
+.mobile-nav-dock__link:not([aria-current="page"]) {
+  opacity: 0.38;
+}
+
+/* Same sibling soften as the desktop nav. Blur the row, not the masked word,
+   so the reveal clip does not cut the filter. */
+@media (hover: hover) and (pointer: fine) {
+  .mobile-nav-dock__links > li {
+    transition: filter var(--site-motion-fast) var(--site-ease);
+  }
+
+  .mobile-nav-dock[data-phase="open"]
+    .mobile-nav-dock__links:has(.mobile-nav-dock__link:hover)
+    > li:not(:has(.mobile-nav-dock__link:hover)) {
+    /* The row is the reveal mask; let the blur paint past its clip. */
+    overflow: visible;
+    filter: blur(2.5px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mobile-nav-dock__links > li {
+    transition: none;
+  }
 }
 
 /* Inset ring so the reveal mask never clips it. */
@@ -477,6 +908,7 @@ html.dark .mobile-nav-dock {
   display: flex;
   flex-direction: row;
   flex-wrap: wrap;
+  justify-content: flex-end;
   gap: 0 calc(var(--dock-social-gap-x) - var(--dock-focus-room) * 2);
 }
 
@@ -484,7 +916,7 @@ html.dark .mobile-nav-dock {
   font-size: var(--dock-social-size);
 }
 
-/* Language + sound — left of MENU (EN · ON/OFF · MENU). The cell spans the
+/* Language + sound — left of MENU (EN · sound · MENU). The cell spans the
    bar so the language list can open upward at full width; only controls
    take pointer events. */
 .mobile-nav-dock__langbar {
@@ -531,18 +963,23 @@ html.dark .mobile-nav-dock {
   border-radius: var(--mobile-dock-radius-bar);
 }
 
-/* SOUND — short ON/OFF between language and the centred MENU pill. */
+/* SOUND — 5×5 dot mark between language and the centred MENU pill.
+   Proportions follow the 64px reference: 4px dots, 2px gaps. */
 .mobile-nav-dock .mobile-nav-dock__langbar .sound-toggle {
-  height: var(--mobile-dock-bar);
-  min-width: 44px;
-  padding: 0 var(--dock-control-gap);
-  justify-content: flex-start;
-  gap: 5px;
+  --sound-pill: 38px;
+  position: relative;
+  top: calc((var(--mobile-dock-bar) - var(--sound-pill)) / 2);
+  align-self: flex-start;
+  width: var(--sound-pill);
+  height: var(--sound-pill);
+  min-width: var(--sound-pill);
+  margin-left: 8px;
+  padding: 0;
+  justify-content: center;
+  gap: 0;
+  border-radius: calc(var(--sound-pill) * 13 / 64);
+  background: transparent;
   color: var(--foreground) !important;
-  font-size: 1rem;
-  font-weight: var(--site-font-weight);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
   cursor: pointer;
   pointer-events: auto;
   -webkit-tap-highlight-color: transparent;
@@ -557,33 +994,93 @@ html.dark .mobile-nav-dock {
 }
 
 .mobile-nav-dock .mobile-nav-dock__langbar .sound-toggle:focus-visible {
-  outline-offset: -4px;
-  border-radius: var(--mobile-dock-radius-bar);
+  outline-offset: 3px;
+  border-radius: calc(var(--sound-pill) * 13 / 64);
 }
 
-.mobile-nav-dock .mobile-nav-dock__langbar .sound-toggle-dot-slot {
+.mobile-nav-dock .mobile-nav-dock__langbar .sound-toggle-dot-slot,
+.mobile-nav-dock .mobile-nav-dock__langbar .sound-toggle-label,
+.mobile-nav-dock .mobile-nav-dock__langbar .sound-toggle-wave {
   display: none;
 }
 
-/* Short ON/OFF in the dock — one ::before string, never both. */
-.mobile-nav-dock .mobile-nav-dock__langbar .sound-toggle-label::before {
-  content: attr(data-short);
+.mobile-nav-dock .mobile-nav-dock__langbar .sound-toggle-grid {
+  display: grid;
+  grid-template-columns: repeat(5, calc(var(--sound-pill) * 4 / 64));
+  grid-template-rows: repeat(5, calc(var(--sound-pill) * 4 / 64));
+  gap: calc(var(--sound-pill) * 2 / 64);
 }
 
-/* Keep the wave visible next to the short ON/OFF label in the dock. */
-/* Bars rest on the label's baseline. */
-.mobile-nav-dock .mobile-nav-dock__langbar .sound-toggle-wave {
-  height: 0.75em;
-  margin-left: 0;
-  translate: 0 -0.5px;
+.mobile-nav-dock .mobile-nav-dock__langbar .sound-toggle-grid > span {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.22;
 }
 
-.mobile-nav-dock .mobile-nav-dock__langbar .sound-toggle-wave > span {
-  height: 0.75em;
-  width: 1.5px;
+.mobile-nav-dock .mobile-nav-dock__langbar .sound-toggle-grid > span:nth-child(n + 21) {
+  opacity: 0.88;
 }
 
-/* Mid phones: slightly wider bar + shorter MENU so EN + ON/OFF clear the pill. */
+.mobile-nav-dock .mobile-nav-dock__langbar .sound-toggle-grid.is-on > span {
+  animation: sound-grid-dot 0.9s ease-in-out infinite;
+}
+
+.mobile-nav-dock .mobile-nav-dock__langbar .sound-toggle-grid.is-on > span:nth-child(5n + 1) {
+  animation-delay: 0s;
+}
+
+.mobile-nav-dock .mobile-nav-dock__langbar .sound-toggle-grid.is-on > span:nth-child(5n + 2) {
+  animation-delay: 0.12s;
+}
+
+.mobile-nav-dock .mobile-nav-dock__langbar .sound-toggle-grid.is-on > span:nth-child(5n + 3) {
+  animation-delay: 0.28s;
+}
+
+.mobile-nav-dock .mobile-nav-dock__langbar .sound-toggle-grid.is-on > span:nth-child(5n + 4) {
+  animation-delay: 0.08s;
+}
+
+.mobile-nav-dock .mobile-nav-dock__langbar .sound-toggle-grid.is-on > span:nth-child(5n + 5) {
+  animation-delay: 0.2s;
+}
+
+.mobile-nav-dock .mobile-nav-dock__langbar .sound-toggle-grid.is-on > span:nth-child(-n + 5) {
+  animation-duration: 1.05s;
+}
+
+.mobile-nav-dock .mobile-nav-dock__langbar .sound-toggle-grid.is-on > span:nth-child(n + 21) {
+  animation: none;
+  opacity: 0.88;
+}
+
+@keyframes sound-grid-dot {
+  0%,
+  100% {
+    opacity: 0.22;
+  }
+  40% {
+    opacity: 0.88;
+  }
+  70% {
+    opacity: 0.4;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mobile-nav-dock .mobile-nav-dock__langbar .sound-toggle-grid.is-on > span {
+    animation: none;
+  }
+
+  .mobile-nav-dock .mobile-nav-dock__langbar .sound-toggle-grid.is-on > span:nth-child(n + 11) {
+    opacity: 0.88;
+  }
+}
+
+/* Mid phones: slightly wider bar + shorter pill so EN and the sound pill clear the button. */
 @media (max-width: 390px) {
   :root {
     --mobile-dock-inset-x: 6%;
@@ -826,6 +1323,21 @@ html.dark .mobile-nav-dock {
 }
 
 @media (prefers-reduced-transparency: reduce) {
+  .mobile-nav-dock__veil {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+
+  .mobile-nav-dock[data-phase="open"] .mobile-nav-dock__veil,
+  .mobile-nav-dock[data-phase="opening"] .mobile-nav-dock__veil {
+    background: rgba(255, 255, 255, 0.72);
+  }
+
+  html.dark .mobile-nav-dock[data-phase="open"] .mobile-nav-dock__veil,
+  html.dark .mobile-nav-dock[data-phase="opening"] .mobile-nav-dock__veil {
+    background: rgba(0, 0, 0, 0.72);
+  }
+
   .mobile-nav-dock__bar,
   .mobile-nav-dock__glass,
   .mobile-nav-dock .language-menu[data-placement="up"] .language-menu__list {
@@ -835,10 +1347,6 @@ html.dark .mobile-nav-dock {
   .mobile-nav-dock__bar::before {
     display: none;
   }
-
-  .mobile-nav-dock__bar.is-active {
-    background: color-mix(in srgb, var(--mobile-dock-surface) 95%, var(--foreground));
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -847,9 +1355,13 @@ html.dark .mobile-nav-dock {
   .mobile-nav-dock__sheet,
   .mobile-nav-dock__content,
   .mobile-nav-dock__rise,
-  .mobile-nav-dock__bar-word {
+  .mobile-nav-dock__bar-pill,
+  .mobile-nav-dock__icon,
+  .mobile-nav-dock__icon--menu span,
+  .mobile-nav-dock__close-stroke {
     transition-duration: 0.01ms !important;
     transition-delay: 0ms !important;
+    animation: none !important;
   }
 
   .mobile-nav-dock__sheet[data-phase="opening"],

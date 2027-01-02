@@ -1461,6 +1461,11 @@ html:not(.dark)
   translate: 0 calc(var(--theme-dot-size) / 2 - 0.5cap);
 }
 
+/* Dock-only aperture. Desktop keeps the LIGHT / DARK label. */
+.theme-aperture {
+  display: none;
+}
+
 /* Sound toggle — dot slides in from left on hover (clipped slot) */
 .sound-toggle-dot-slot {
   width: 8px;
@@ -1484,10 +1489,14 @@ html:not(.dark)
   background: currentColor;
 }
 
-/* Desktop / default: full “SOUND ON/OFF”. Mobile dock swaps to short ON/OFF. */
+/* Desktop / default: full “SOUND ON/OFF”. The dock swaps this for the dot grid. */
 .sound-toggle {
   align-items: center;
   line-height: 1;
+}
+
+.sound-toggle-grid {
+  display: none;
 }
 
 .sound-toggle-label {

@@ -7,8 +7,7 @@ export default function robots(): MetadataRoute.Robots {
     rules: {
       userAgent: "*",
       allow: "/",
-      // Hidden journal and password-gated leftovers stay out of crawl budgets.
-      // Shop stays private until SHOP_PUBLIC is flipped on.
+      // Hidden journal, shop, and password-gated leftovers stay out of crawl budgets.
       disallow: [
         "/journal",
         "/journal/",

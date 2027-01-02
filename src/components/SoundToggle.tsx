@@ -71,6 +71,15 @@ export function SoundToggle({ className = "" }: { className?: string }) {
         <span />
         <span />
       </span>
+      {/* Mobile dock mark: five columns of five dots, bottom row lit. */}
+      <span
+        className={`sound-toggle-grid${soundOn ? " is-on" : ""}`}
+        aria-hidden
+      >
+        {Array.from({ length: 25 }, (_, index) => (
+          <span key={index} />
+        ))}
+      </span>
     </button>
   );
 }

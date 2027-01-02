@@ -20,7 +20,7 @@ import { SoundToggle } from "@/components/SoundToggle";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { syncBackgroundAudioPlayback } from "@/lib/backgroundAudio";
 import { closeLanguageMenus } from "@/lib/languageMenu";
-import { NAV_ITEMS, getActiveNavItem } from "@/lib/nav";
+import { NAV_ITEMS } from "@/lib/nav";
 import { localizeHref, stripLocalePrefix } from "@/lib/localePath";
 import { profile } from "@/lib/site";
 
@@ -126,52 +126,7 @@ export function MobileNavDock({
 
   const isExpanded = phase === "opening" || phase === "open";
   const isVisible = phase !== "closed";
-  const activeItem = getActiveNavItem(path);
-  const pageFit = activeItem ? activeItem.key : "home";
-  // Home has no page to indicate, so the button reads "Menu" there.
-  const pageLabel = activeItem ? messages.nav[activeItem.key] : messages.mobileNav.menu;
-  const [indicator, setIndicator] = useState({ label: pageLabel, fit: pageFit });
-  const [indicatorLeaving, setIndicatorLeaving] = useState<{
-    label: string;
-    fit: string;
-  } | null>(null);
-  const [indicatorEntered, setIndicatorEntered] = useState(true);
-  const indicatorRef = useRef(indicator);
-  useLayoutEffect(() => {
-    indicatorRef.current = indicator;
-  }, [indicator]);
   const reduceMotion = prefersReducedMotion();
-
-  // Route changes slide the old page name up out of the pill and the new one
-  // up into it, the same motion as the Close swap.
-  if (indicator.label !== pageLabel || indicator.fit !== pageFit) {
-    const next = { label: pageLabel, fit: pageFit };
-    if (reduceMotion) {
-      setIndicator(next);
-    } else {
-      setIndicatorLeaving(indicator);
-      setIndicator(next);
-      setIndicatorEntered(false);
-    }
-  }
-
-  useEffect(() => {
-    if (indicatorEntered) return;
-    let second = 0;
-    const first = requestAnimationFrame(() => {
-      second = requestAnimationFrame(() => setIndicatorEntered(true));
-    });
-    return () => {
-      cancelAnimationFrame(first);
-      cancelAnimationFrame(second);
-    };
-  }, [indicatorEntered, indicator.label]);
-
-  useEffect(() => {
-    if (!indicatorLeaving) return;
-    const timeout = window.setTimeout(() => setIndicatorLeaving(null), 520);
-    return () => window.clearTimeout(timeout);
-  }, [indicatorLeaving]);
 
   // Desktop specular highlight on the dock bar — CSS vars only, no React state.
   useEffect(() => {
@@ -408,10 +363,8 @@ export function MobileNavDock({
               data-phase={phase}
             >
               <div className="mobile-nav-dock__content">
-                <p id={titleId} className="mobile-nav-dock__label mobile-nav-dock__mask">
-                  <span className="mobile-nav-dock__rise" style={{ "--i": 0 } as CSSProperties}>
-                    {messages.mobileNav.menu}
-                  </span>
+                <p id={titleId} className="sr-only">
+                  {messages.mobileNav.menu}
                 </p>
 
                 <nav aria-label={messages.a11y.mobileNav}>
@@ -428,7 +381,10 @@ export function MobileNavDock({
                           className="mobile-nav-dock__mask"
                           style={{ "--i": index + 1 } as CSSProperties}
                         >
-                          <span className="mobile-nav-dock__rise">
+                          <span className="mobile-nav-dock__rise mobile-nav-dock__row">
+                            <span className="mobile-nav-dock__index" aria-hidden>
+                              {String(index + 1).padStart(2, "0")}.
+                            </span>
                             <Link
                               href={localizeHref(item.href, locale)}
                               className="mobile-nav-dock__link"
@@ -490,6 +446,22 @@ export function MobileNavDock({
                   >
                     <span className="mobile-nav-dock__rise">
                       <a
+                        href={profile.instagram}
+                        className="mobile-nav-dock__social"
+                        target="_blank"
+                        rel="noreferrer"
+                        aria-label={messages.a11y.openInstagram}
+                      >
+                        Instagram
+                      </a>
+                    </span>
+                  </li>
+                  <li
+                    className="mobile-nav-dock__mask"
+                    style={{ "--i": menuLinks.length + 5 } as CSSProperties}
+                  >
+                    <span className="mobile-nav-dock__rise">
+                      <a
                         href={profile.threads}
                         className="mobile-nav-dock__social"
                         target="_blank"
@@ -501,7 +473,7 @@ export function MobileNavDock({
                   </li>
                   <li
                     className="mobile-nav-dock__mask"
-                    style={{ "--i": menuLinks.length + 5 } as CSSProperties}
+                    style={{ "--i": menuLinks.length + 6 } as CSSProperties}
                   >
                     <span className="mobile-nav-dock__rise">
                       <a
@@ -540,10 +512,13 @@ export function MobileNavDock({
           onClick={toggleMenu}
         >
           {introPlaying && !reduceMotion ? (
-            // Draft label shown inside the sketched outline until the fill
+            // Draft icon shown inside the sketched outline until the fill
             // sweeps over it.
             <span className="mobile-nav-dock__bar-draft" aria-hidden>
-              <span className="mobile-nav-dock__bar-word">{indicator.label}</span>
+              <span className="mobile-nav-dock__icon mobile-nav-dock__icon--menu">
+                <span />
+                <span />
+              </span>
             </span>
           ) : null}
           <span
@@ -551,34 +526,32 @@ export function MobileNavDock({
             aria-hidden
             style={{ color: "var(--background)" }}
           >
-            {indicatorLeaving ? (
-              <span
-                key={`${indicatorLeaving.fit}:${indicatorLeaving.label}`}
-                className="mobile-nav-dock__bar-word mobile-nav-dock__bar-word--leave"
-                data-fit={indicatorLeaving.fit}
-                style={{ color: "var(--background)", WebkitTextFillColor: "var(--background)" }}
-              >
-                {indicatorLeaving.label}
-              </span>
-            ) : null}
-            <span
-              key={`${indicator.fit}:${indicator.label}`}
-              className={`mobile-nav-dock__bar-word mobile-nav-dock__bar-word--rest${
-                indicatorLeaving && !indicatorEntered
-                  ? " mobile-nav-dock__bar-word--from-below"
-                  : ""
-              }`}
-              data-fit={indicator.fit}
-              style={{ color: "var(--background)", WebkitTextFillColor: "var(--background)" }}
-            >
-              {indicator.label}
+            <span className="mobile-nav-dock__icon mobile-nav-dock__icon--menu">
+              <span />
+              <span />
             </span>
-            <span
-              className="mobile-nav-dock__bar-word mobile-nav-dock__bar-word--active"
-              data-fit="close"
-              style={{ color: "var(--background)", WebkitTextFillColor: "var(--background)" }}
-            >
-              {messages.mobileNav.close}
+            <span className="mobile-nav-dock__icon mobile-nav-dock__icon--close">
+              <svg viewBox="0 0 64 64" aria-hidden>
+                <g
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="3.8"
+                  strokeLinecap="round"
+                >
+                  <g className="mobile-nav-dock__close-stroke mobile-nav-dock__close-stroke--tl">
+                    <line x1="22.6" y1="22.6" x2="27.4" y2="27.4" />
+                  </g>
+                  <g className="mobile-nav-dock__close-stroke mobile-nav-dock__close-stroke--tr">
+                    <line x1="40.4" y1="22.6" x2="35.6" y2="27.4" />
+                  </g>
+                  <g className="mobile-nav-dock__close-stroke mobile-nav-dock__close-stroke--bl">
+                    <line x1="22.6" y1="40.4" x2="27.4" y2="35.6" />
+                  </g>
+                  <g className="mobile-nav-dock__close-stroke mobile-nav-dock__close-stroke--br">
+                    <line x1="40.4" y1="40.4" x2="35.6" y2="35.6" />
+                  </g>
+                </g>
+              </svg>
             </span>
           </span>
         </button>

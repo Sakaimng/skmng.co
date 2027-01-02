@@ -1,12 +1,10 @@
 /**
- * Flip `SHOP_LAUNCHED` to `true` when the shop is ready for public launch.
- * Until then, `/shop` stays hidden in production but is available in local
- * `next dev` so you can still edit and preview it.
+ * Flip `SHOP_LAUNCHED` to `true` when the shop should be reachable again.
+ * Until then, `/shop` is omitted from nav and returns not found.
  */
 const SHOP_LAUNCHED = false;
 
-export const SHOP_PUBLIC =
-  SHOP_LAUNCHED || process.env.NODE_ENV === "development";
+export const SHOP_PUBLIC = SHOP_LAUNCHED;
 
 /**
  * Flip `JOURNAL_LAUNCHED` to `true` when the journal should be reachable again.

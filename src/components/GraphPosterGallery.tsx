@@ -44,6 +44,8 @@ const LANDING_AIM_IN_S = 0.28;
 const LANDING_AIM_EXPAND_S = 0.5;
 const LANDING_CENTER_CLIP_S = 0.68;
 const LANDING_SIDES_S = 0.48;
+/** Shadow stays clipped by the landing wipe, so it fades in after the poster lands. */
+const LANDING_SHADOW_S = 0.64;
 const LANDING_CLIP_HIDDEN = "inset(100% 0% 0% 0%)";
 const LANDING_CLIP_VISIBLE = "inset(0% 0% 0% 0%)";
 /** Don't block the landing forever if a poster fails to arrive. */
@@ -753,6 +755,7 @@ export function GraphPosterGallery({ posters }: GraphPosterGalleryProps) {
     if (!root || !aim || count === 0) return;
 
     let cancelled = false;
+    const sheets = sheetRefs.current;
 
     const finishLanding = () => {
       introTlRef.current = null;
@@ -763,6 +766,7 @@ export function GraphPosterGallery({ posters }: GraphPosterGalleryProps) {
       sheetRefs.current.forEach((sheet) => {
         if (!sheet) return;
         gsap.set(sheet, { clearProps: "clipPath,willChange" });
+        sheet.style.removeProperty("--graph-cast");
       });
       gsap.set(aim, { clearProps: "opacity,--graph-aim-scale" });
       if (index) gsap.set(index, { clearProps: "opacity" });
@@ -788,6 +792,8 @@ export function GraphPosterGallery({ posters }: GraphPosterGalleryProps) {
         gsap.set(sheet, { opacity: 0 });
       });
       if (center) {
+        // The wipe clips the cast shadow, so hold it off until the poster is open.
+        center.style.setProperty("--graph-cast", "0");
         gsap.set(center, {
           clipPath: LANDING_CLIP_HIDDEN,
           willChange: "clip-path",
@@ -820,6 +826,20 @@ export function GraphPosterGallery({ posters }: GraphPosterGalleryProps) {
           clipPath: LANDING_CLIP_VISIBLE,
           duration: LANDING_CENTER_CLIP_S,
         });
+        // inset(0) still clips the shadow; drop the clip while the cast is off,
+        // then fade the shadow in.
+        tl.add(() => {
+          gsap.set(center, { clearProps: "clipPath" });
+        });
+        const cast = { value: 0 };
+        tl.to(cast, {
+          value: 1,
+          duration: LANDING_SHADOW_S,
+          ease: "power2.out",
+          onUpdate: () => {
+            center.style.setProperty("--graph-cast", cast.value.toFixed(3));
+          },
+        });
       }
       if (sides.length) {
         tl.to(sides, {
@@ -847,6 +867,10 @@ export function GraphPosterGallery({ posters }: GraphPosterGalleryProps) {
       cancelled = true;
       introTlRef.current?.kill();
       introTlRef.current = null;
+      if (!introDoneRef.current) {
+        const center = sheets[activeRef.current];
+        center?.style.removeProperty("--graph-cast");
+      }
     };
   }, [applyTransforms, count, ready]);
 

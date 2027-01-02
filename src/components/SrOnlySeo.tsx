@@ -59,6 +59,10 @@ export function SrSiteNav() {
         <a href={`mailto:${profile.email}`} tabIndex={-1}>
           {profile.email}
         </a>{" "}
+        on Instagram{" "}
+        <a href={profile.instagram} rel="me" tabIndex={-1}>
+          @{profile.instagramHandle}
+        </a>{" "}
         or on Threads{" "}
         <a href={profile.threads} rel="me" tabIndex={-1}>
           @{profile.threadsHandle}

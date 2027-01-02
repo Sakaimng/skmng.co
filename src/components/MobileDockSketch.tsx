@@ -2,7 +2,7 @@
 
 import { useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 
-type Box = { x: number; y: number; w: number; h: number };
+type Box = { x: number; y: number; w: number; h: number; r: number };
 type Geometry = {
   bar: Box;
   pill: Box;
@@ -24,41 +24,62 @@ function seeded(seed: number) {
   };
 }
 
-/** Point on a capsule perimeter; t = 0 is the top-left tangent, clockwise. */
-function capsulePoint(
-  { x, y, w, h }: Box,
+function cornerRadius({ w, h, r }: Box) {
+  return Math.max(0, Math.min(r, w / 2, h / 2));
+}
+
+/** Point on a rounded-rect perimeter; t = 0 is the top-left tangent, clockwise. */
+function roundRectPoint(
+  box: Box,
   t: number,
 ): [number, number, number, number] {
-  const r = h / 2;
-  const straight = Math.max(w - h, 0);
-  const arc = Math.PI * r;
-  const total = 2 * straight + 2 * arc;
+  const { x, y, w, h } = box;
+  const r = cornerRadius(box);
+  const top = Math.max(w - 2 * r, 0);
+  const side = Math.max(h - 2 * r, 0);
+  const quarter = (Math.PI / 2) * r;
+  const total = 2 * top + 2 * side + 4 * quarter;
   let d = (((t % 1) + 1) % 1) * total;
-  if (d <= straight) return [x + r + d, y, 0, -1];
-  d -= straight;
-  if (d <= arc) {
+  if (d <= top) return [x + r + d, y, 0, -1];
+  d -= top;
+  if (d <= quarter && r > 0) {
     const a = -Math.PI / 2 + d / r;
     return [x + w - r + Math.cos(a) * r, y + r + Math.sin(a) * r, Math.cos(a), Math.sin(a)];
   }
-  d -= arc;
-  if (d <= straight) return [x + w - r - d, y + h, 0, 1];
-  d -= straight;
-  const a = Math.PI / 2 + d / r;
+  d -= quarter;
+  if (d <= side) return [x + w, y + r + d, 1, 0];
+  d -= side;
+  if (d <= quarter && r > 0) {
+    const a = d / r;
+    return [x + w - r + Math.cos(a) * r, y + h - r + Math.sin(a) * r, Math.cos(a), Math.sin(a)];
+  }
+  d -= quarter;
+  if (d <= top) return [x + w - r - d, y + h, 0, 1];
+  d -= top;
+  if (d <= quarter && r > 0) {
+    const a = Math.PI / 2 + d / r;
+    return [x + r + Math.cos(a) * r, y + h - r + Math.sin(a) * r, Math.cos(a), Math.sin(a)];
+  }
+  d -= quarter;
+  if (d <= side) return [x, y + h - r - d, -1, 0];
+  d -= side;
+  const a = Math.PI + (r > 0 ? d / r : 0);
   return [x + r + Math.cos(a) * r, y + r + Math.sin(a) * r, Math.cos(a), Math.sin(a)];
 }
 
-/** A pen stroke along part of a capsule, with a gentle hand wobble. */
+/** A pen stroke along part of a rounded rect, with a gentle hand wobble. */
 function trace(box: Box, from: number, span: number, wobble: number, seed: number) {
   const rand = seeded(seed);
   const p1 = rand() * Math.PI;
   const p2 = rand() * Math.PI;
   const drift = rand() * wobble;
-  const perimeter = 2 * (box.w - box.h) + Math.PI * box.h;
+  const r = cornerRadius(box);
+  const perimeter = 2 * Math.max(box.w - 2 * r, 0) + 2 * Math.max(box.h - 2 * r, 0) + 2 * Math.PI * r;
   const steps = Math.max(24, Math.ceil((perimeter * Math.abs(span)) / 5));
   let d = "";
   for (let i = 0; i <= steps; i++) {
     const k = i / steps;
-    const [px, py, nx, ny] = capsulePoint(box, from + span * k);
+    const [px, py, nx, ny] = roundRectPoint(box, from + span * k);
     const off =
       drift * (k - 0.5) * 2 +
       wobble * (0.7 * Math.sin(k * 6 + p1) + 0.3 * Math.sin(k * 13 + p2));
@@ -89,7 +110,7 @@ function buildSketch({ bar, pill, controls, bleed }: Geometry) {
   const marks: Stroke[] = [];
   const outlines: Stroke[] = [];
   const cy = bar.h / 2;
-  const r = bar.h / 2;
+  const r = cornerRadius(bar);
   const left = -bleed - 4;
   const right = bar.w + bleed + 4;
 
@@ -143,9 +164,19 @@ function buildSketch({ bar, pill, controls, bleed }: Geometry) {
     marks.push({ d: rule(x - 3, dimY + 3, x + 3, dimY - 3), delay: 620 + i * 50, duration: 200 });
   });
 
-  // Compass circles and centre crosses for the rounded ends.
-  [r, bar.w - r].forEach((cx, i) => {
-    guides.push({ d: circle(cx, cy, r), delay: 380 + i * 120, duration: 600, weight: 0.22 });
+  // Compass circles on the corner centres.
+  [
+    [r, r],
+    [bar.w - r, r],
+    [r, bar.h - r],
+    [bar.w - r, bar.h - r],
+  ].forEach(([cx, cornerY], i) => {
+    guides.push({
+      d: circle(cx, cornerY, r),
+      delay: 380 + i * 80,
+      duration: 600,
+      weight: 0.22,
+    });
   });
   for (const [x, y] of [
     [0, 0],
@@ -188,13 +219,16 @@ function measure(anchor: HTMLElement): Geometry | null {
         right: Math.max(...boxes.map((b) => b.right)) - origin.left,
       });
     });
+  const radius = (el: HTMLElement) =>
+    Number.parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0;
   return {
-    bar: { x: 0, y: 0, w: origin.width, h: origin.height },
+    bar: { x: 0, y: 0, w: origin.width, h: origin.height, r: radius(bar) },
     pill: {
       x: pillRect.left - origin.left,
       y: pillRect.top - origin.top,
       w: pillRect.width,
       h: pillRect.height,
+      r: radius(pill),
     },
     controls,
     bleed: origin.left,

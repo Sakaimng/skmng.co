@@ -285,12 +285,17 @@ export function PageTransitionProvider({
     const overlay = overlayRef.current;
     const pageShell = pageShellRef.current;
 
-    const onReloadKey = (event: KeyboardEvent) => {
-      if (!isReloadKeyboardEvent(event)) return;
-      event.preventDefault();
+    const reloadSite = () => {
+      if (isHardRefreshOutroRunning()) return;
       runHardRefreshOutro(pageShell, overlay, () => {
         window.location.reload();
       });
+    };
+
+    const onReloadKey = (event: KeyboardEvent) => {
+      if (!isReloadKeyboardEvent(event)) return;
+      event.preventDefault();
+      reloadSite();
     };
 
     const onPageHide = () => {
@@ -298,11 +303,32 @@ export function PageTransitionProvider({
       applyHardRefreshOutroInstant(pageShell, overlay);
     };
 
+    // Layout is measured at load. A settled viewport change rebuilds it.
+    // Height-only shifts under 120px are left alone so a mobile browser bar
+    // does not reload the page.
+    const startWidth = window.innerWidth;
+    const startHeight = window.innerHeight;
+    let resizeTimer = 0;
+
+    const onViewportResize = () => {
+      window.clearTimeout(resizeTimer);
+      resizeTimer = window.setTimeout(() => {
+        const widthChanged = window.innerWidth !== startWidth;
+        const heightChanged =
+          Math.abs(window.innerHeight - startHeight) >= 120;
+        if (!widthChanged && !heightChanged) return;
+        reloadSite();
+      }, 220);
+    };
+
     window.addEventListener("keydown", onReloadKey);
     window.addEventListener("pagehide", onPageHide);
+    window.addEventListener("resize", onViewportResize);
     return () => {
+      window.clearTimeout(resizeTimer);
       window.removeEventListener("keydown", onReloadKey);
       window.removeEventListener("pagehide", onPageHide);
+      window.removeEventListener("resize", onViewportResize);
     };
   }, []);
 
